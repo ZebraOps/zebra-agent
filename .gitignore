@@ -1,0 +1,20 @@
+# 凭据：永远不提交
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 前端 / node
+node_modules/
+dist/
+
+# 本地产物
+out/
+logs/
+*.log
+*.png.bak
