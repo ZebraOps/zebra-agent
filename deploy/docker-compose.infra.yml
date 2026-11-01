@@ -1,0 +1,98 @@
+# ZebraOps 本地基础设施（开发机 · Windows + Docker Desktop）
+#
+# 跑法（在 F:/code/ZebraAgent 下）：
+#   docker compose -f deploy/docker-compose.infra.yml --env-file deploy/.env up -d
+#
+# 包含：PostgreSQL 16(+pgvector) / Jenkins LTS / registry:2
+#
+# 注意：Docker Hub 在本机不通，镜像统一从国内镜像源拉（REGISTRY_MIRROR，默认 daocloud）。
+# registry-mirrors 对 compose 的 pull 不生效，必须把镜像名写成 mirror/owner/repo。
+# 不含：GitLab（用官方 gitlab.com）、Harbor（Windows 上安装器不友好，见 README）
+#
+# 端口注意：Windows 的 Hyper-V/WinNAT 会保留大段端口（本机 8007-8306 全被占），
+# Docker 报 "attempt to access a socket in a way forbidden" 就是撞上保留段。
+# 用 `netsh interface ipv4 show excludedportrange protocol=tcp` 查，别再挑 8080/8085。
+
+name: zebraops-infra
+
+services:
+  postgres:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/pgvector/pgvector:pg16
+    container_name: zebra-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USER:-zebra}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in deploy/.env}
+      POSTGRES_DB: postgres
+      TZ: Asia/Shanghai
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - max_connections=100
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-zebra} -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  jenkins:
+    build:
+      context: ./jenkins
+      dockerfile: Dockerfile
+    image: zebra-jenkins:local
+    container_name: zebra-jenkins
+    restart: unless-stopped
+    user: root                      # 让 /var/jenkins_home 归卷，且能用宿主 docker socket
+    environment:
+      JAVA_OPTS: >-
+        -Xmx512m -Xms256m
+        -Djenkins.install.runSetupWizard=false
+        -Duser.timezone=Asia/Shanghai
+      TZ: Asia/Shanghai
+      JENKINS_ADMIN_PASS: ${JENKINS_ADMIN_PASS:-admin-local-2026}
+      GITLAB_USER: ${GITLAB_USER:-iamnumachen}
+      GITLAB_TOKEN: ${GITLAB_TOKEN:-}
+      GITLAB_NAMESPACE: ${GITLAB_NAMESPACE:-zebra-ops}
+    ports:
+      - "9080:8080"          # 宿主机 9080：8080 落在 Windows Hyper-V 保留端口段(8007-8106)，绑不上
+      - "50000:50000"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/login >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  # Harbor 的轻量替代：本地镜像仓库。ZebraCICD 推镜像我这里够用；
+  # 需要 Harbor 的项目隔离/扫描/复制时再换（Windows 上 Harbor 建议放 WSL2 里跑）。
+  registry:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/library/registry:2
+    container_name: zebra-registry
+    restart: unless-stopped
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+      TZ: Asia/Shanghai
+    ports:
+      - "5000:5000"
+    volumes:
+      - registry_data:/var/lib/registry
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5000/v2/ >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+  jenkins_home:
+  registry_data:
