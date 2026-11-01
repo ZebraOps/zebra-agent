@@ -18,6 +18,15 @@ def rbac_routes():
     base = os.path.join(ROOT, "ZebraRBAC", "app", "api", "v1", "endpoints")
     router = open(os.path.join(ROOT, "ZebraRBAC", "app", "api", "v1", "router.py"), encoding="utf-8").read()
     prefixes = dict(re.findall(r'include_router\(\s*(\w+)\.router,\s*prefix="([^"]+)"', router))
+    # 应用级前缀：app.include_router(api_router, prefix="/api")，漏了它会和真实路径对不上
+    main_py = open(os.path.join(ROOT, "ZebraRBAC", "app", "main.py"), encoding="utf-8").read()
+    app_prefix = ""
+    for line in main_py.splitlines():
+        if "include_router(api_router" in line and "prefix=" in line:
+            found = re.search(r'prefix=["\']([^"\']+)', line)
+            if found:
+                app_prefix = found.group(1)
+            break
     out = []
     for fn in sorted(os.listdir(base)):
         if not fn.endswith(".py") or fn == "__init__.py":
@@ -26,7 +35,7 @@ def rbac_routes():
         prefix = prefixes.get(mod, "/" + mod)
         src = open(os.path.join(base, fn), encoding="utf-8").read()
         for method, path in re.findall(r'@router\.(get|post|put|patch|delete)\(\s*["\']([^"\']*)', src):
-            full = (prefix + path).replace("//", "/")
+            full = (app_prefix + prefix + path).replace("//", "/")
             out.append(dict(svc="rbac", method=method.upper(), path=full,
                             source=f"app/api/v1/endpoints/{fn}"))
     return out

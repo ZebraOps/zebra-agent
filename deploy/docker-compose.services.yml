@@ -1,0 +1,86 @@
+# ZebraOps 业务服务（Gateway + CICD）本地运行
+# 依赖 infra 已起：docker compose -f deploy/docker-compose.infra.yml up -d
+# 用法：docker compose -f deploy/docker-compose.services.yml --env-file deploy/.env up -d --build
+#
+# RBAC / RAG 是 Python，走本机 venv 直跑（deploy/local/run-python.sh），
+# 容器通过 host.docker.internal 访问它们。
+
+name: zebraops-services
+
+services:
+  gateway:
+    build:
+      context: ../../zebraops/ZebraGateway
+      dockerfile_inline: |
+        FROM docker.m.daocloud.io/library/golang:1.24.6 AS build
+        WORKDIR /src
+        ENV GOPROXY=https://goproxy.cn,direct GOTOOLCHAIN=local CGO_ENABLED=0
+        COPY go.mod go.sum ./
+        RUN go mod download
+        COPY . .
+        RUN go build -o /out/gateway .
+
+        FROM docker.m.daocloud.io/library/alpine:3.20
+        RUN apk add --no-cache ca-certificates tzdata curl
+        WORKDIR /app
+        COPY --from=build /out/gateway /app/gateway
+        COPY config /app/config
+        EXPOSE 4121
+        ENTRYPOINT ["/app/gateway"]
+    image: zebra-gateway:local
+    container_name: zebra-gateway
+    restart: unless-stopped
+    environment:
+      ZEBRA_GW_APP_PORT: "4121"
+      ZEBRA_GW_APP_JWTSECRET: ${JWT_SECRET}
+      ZEBRA_GW_APP_RBACURL: http://host.docker.internal:4122
+      ZEBRA_GW_APP_DATABASEURL: postgres://zebra:${PG_PASSWORD}@zebra-pg:5432/zebra_gateway?sslmode=disable
+      TZ: Asia/Shanghai
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "4121:4121"
+    networks:
+      - infra
+
+  cicd:
+    build:
+      context: ../../zebraops/ZebraCICD
+      dockerfile_inline: |
+        FROM docker.m.daocloud.io/library/golang:1.25.0 AS build
+        WORKDIR /src
+        ENV GOPROXY=https://goproxy.cn,direct GOTOOLCHAIN=local CGO_ENABLED=0
+        COPY go.mod go.sum ./
+        RUN go mod download
+        COPY . .
+        RUN go build -o /out/cicd .
+
+        FROM docker.m.daocloud.io/library/alpine:3.20
+        RUN apk add --no-cache ca-certificates tzdata curl
+        WORKDIR /app
+        COPY --from=build /out/cicd /app/cicd
+        COPY config /app/config
+        EXPOSE 4123
+        ENTRYPOINT ["/app/cicd"]
+    image: zebra-cicd:local
+    container_name: zebra-cicd
+    restart: unless-stopped
+    environment:
+      ZEBRA_APP_PORT: "4123"
+      ZEBRA_APP_DATABASEURL: postgres://zebra:${PG_PASSWORD}@zebra-pg:5432/zebra_cicd?sslmode=disable
+      ZEBRA_APP_GITLABURL: ${GITLAB_URL}
+      ZEBRA_APP_GITLABTOKEN: ${GITLAB_TOKEN}
+      ZEBRA_APP_JENKINSURL: http://zebra-jenkins:8080/
+      ZEBRA_APP_JENKINSUSER: admin
+      ZEBRA_APP_JENKINSPASS: ${JENKINS_ADMIN_PASS}
+      ZEBRA_APP_HARBORURL: zebra-registry:5000
+      TZ: Asia/Shanghai
+    ports:
+      - "4123:4123"
+    networks:
+      - infra
+
+networks:
+  infra:
+    name: zebraops-infra_default
+    external: true
