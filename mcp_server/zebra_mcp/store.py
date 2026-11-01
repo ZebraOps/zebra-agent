@@ -1,0 +1,199 @@
+"""审计 + 审批的持久化层（PostgreSQL）。
+
+一条链路：
+    agent_trace（一次会话）→ agent_tool_call（每次调用）→ agent_approval（写操作审批）
+
+设计原则：写操作没有审批人就不许入库（agent_tool_call 上有 CHECK 约束兜底），
+所以这里宁可抛错，也不静默放行。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+try:
+    import psycopg2
+    import psycopg2.extras
+except ImportError:                     # 允许在没装 psycopg2 的机器上只用 JSONL 审计
+    psycopg2 = None
+
+
+def _load_env_file() -> None:
+    """从 deploy/local/stack.env 补 PG 凭据（本地开发便利，缺就跳过）。"""
+    if os.environ.get("PG_PASSWORD") or os.environ.get("ZEBRA_PG_DSN"):
+        return
+    env = Path(__file__).resolve().parents[2] / "deploy" / "local" / "stack.env"
+    if not env.exists():
+        return
+    for line in env.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("export ") and "=" in line:
+            k, v = line[len("export "):].split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def dsn() -> str | None:
+    _load_env_file()
+    if os.environ.get("ZEBRA_PG_DSN"):
+        return os.environ["ZEBRA_PG_DSN"]
+    pw = os.environ.get("PG_PASSWORD")
+    if not pw:
+        return None
+    user = os.environ.get("PG_USER", "zebra")
+    host = os.environ.get("PG_HOST", "127.0.0.1")
+    port = os.environ.get("PG_PORT", "5432")
+    db = os.environ.get("ZEBRA_PG_DB", "zebra_cicd")
+    return f"postgresql://{user}:{pw}@{host}:{port}/{db}"
+
+
+def args_digest(args: dict) -> str:
+    payload = json.dumps(args, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+class Store:
+    """审计与审批。PG 不可用时退化为"只写 JSONL"，但写操作会被拒绝。"""
+
+    def __init__(self, jsonl_path: Path, actor: str = "zebra-mcp"):
+        self.jsonl_path = jsonl_path
+        self.actor = actor
+        self._conn = None
+        self._trace_id: str | None = None
+        self._step = 0
+        self._dsn = dsn()
+        if self._dsn and psycopg2:
+            try:
+                self._conn = psycopg2.connect(self._dsn, connect_timeout=5)
+                self._conn.autocommit = True
+                self._ensure_trace()
+            except Exception as exc:                     # noqa: BLE001
+                print(f"[zebra-mcp] PG 不可用，审计退化为 JSONL：{exc}", flush=True)
+                self._conn = None
+
+    # ---------- trace ----------
+    def _ensure_trace(self) -> None:
+        if self._trace_id:
+            return
+        self._trace_id = f"mcp-{uuid.uuid4().hex[:12]}"
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO agent_trace (trace_id, session_id, actor_open_id, agent_identity, goal, status)
+                   VALUES (%s, %s, %s, %s, %s, 'running')""",
+                (self._trace_id, self._trace_id, self.actor, "zebra-mcp",
+                 "MCP 工具会话（每次 server 启动一条 trace，便于把同一进程的调用串起来）"),
+            )
+
+    @property
+    def available(self) -> bool:
+        return self._conn is not None
+
+    # ---------- 工具调用审计 ----------
+    def log_call(self, *, tool: str, action: str, perm: str, risk: str, args: dict,
+                 dry_run: bool, http_status: int | None, duration_ms: float,
+                 approved_by: str | None = None, approval_id: int | None = None,
+                 verify_status: str | None = None, error: str | None = None) -> None:
+        record = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "trace_id": self._trace_id,
+            "tool": tool,
+            "action": action,
+            "perm": perm,
+            "risk": risk,
+            "args": args,
+            "dry_run": dry_run,
+            "approved_by": approved_by,
+            "http_status": http_status,
+            "duration_ms": round(duration_ms, 1),
+            "error": error,
+        }
+        self.jsonl_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.jsonl_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+        if not self.available:
+            return
+        self._step += 1
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO agent_tool_call
+                   (trace_id, step_no, tool, perm, risk, args, dry_run, approved_by,
+                    result, error, duration_ms, verify_status, approval_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (self._trace_id, self._step, tool, perm, risk,
+                 json.dumps(args, ensure_ascii=False), dry_run, approved_by,
+                 json.dumps({"http_status": http_status}, ensure_ascii=False), error,
+                 int(duration_ms), verify_status, approval_id),
+            )
+
+    def log_event(self, **fields) -> None:
+        """只写 JSONL 的事件（例如 pending_approval）。
+
+        故意不写 agent_tool_call：那张表有 CHECK 约束「risk != read 必须有审批人」，
+        而"发起审批"本身还没有审批人。审批请求留在 agent_approval 里。
+        """
+        record = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                  "trace_id": self._trace_id, **fields}
+        self.jsonl_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.jsonl_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    # ---------- 审批 ----------
+    def create_approval(self, *, tool: str, action: str, perm: str, risk: str, args: dict) -> int:
+        if not self.available:
+            raise RuntimeError("PG 不可用，无法创建审批单；写操作一律拒绝")
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO agent_approval (tool, action, perm, risk, args, args_digest, requested_by)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (tool, action, perm, risk, json.dumps(args, ensure_ascii=False),
+                 args_digest(args), self.actor),
+            )
+            return cur.fetchone()[0]
+
+    def get_approval(self, approval_id: int) -> dict | None:
+        if not self.available:
+            return None
+        with self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM agent_approval WHERE id = %s", (approval_id,))
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+    def mark_executed(self, approval_id: int, *, ok: bool, result: Any, error: str | None = None) -> None:
+        if not self.available:
+            return
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """UPDATE agent_approval
+                   SET status=%s, executed_at=now(), result=%s, error=%s
+                   WHERE id=%s""",
+                ("executed" if ok else "failed", json.dumps(result, ensure_ascii=False), error, approval_id),
+            )
+
+    # ---------- 给 CLI 用的 ----------
+    def decide(self, approval_id: int, approve: bool, by: str) -> bool:
+        if not self.available:
+            raise RuntimeError("PG 不可用")
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """UPDATE agent_approval SET status=%s, decided_by=%s, decided_at=now()
+                   WHERE id=%s AND status='pending'""",
+                ("approved" if approve else "rejected", by, approval_id),
+            )
+            return cur.rowcount > 0
+
+    def list_pending(self, limit: int = 20) -> list[dict]:
+        if not self.available:
+            return []
+        with self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """SELECT id, created_at, tool, action, perm, risk, args, status, requested_by
+                   FROM agent_approval WHERE status='pending'
+                   ORDER BY created_at DESC LIMIT %s""",
+                (limit,),
+            )
+            return [dict(r) for r in cur.fetchall()]

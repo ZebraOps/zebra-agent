@@ -81,5 +81,17 @@ else
   echo "  [FAIL] 登录失败"; FAIL=1
 fi
 
+echo "== 契约与工具目录是否漂移 =="
+if python "$AGENT/contracts/check_contracts.py" >/tmp/cc.log 2>&1; then
+  echo "  [ok]   契约校验通过"
+else
+  echo "  [FAIL] 契约校验失败（见 /tmp/cc.log）"; FAIL=1
+fi
+if python "$AGENT/tools/gen_catalog.py" --check >/tmp/cat.log 2>&1; then
+  echo "  [ok]   工具目录与契约一致"
+else
+  echo "  [FAIL] 工具目录已漂移：重跑 python tools/gen_catalog.py"; FAIL=1
+fi
+
 [ $FAIL = 0 ] && echo "== 全部通过 ==" || echo "== 有失败项（加 --fix 可自动修）=="
 exit $FAIL
