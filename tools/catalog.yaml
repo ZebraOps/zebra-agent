@@ -1,0 +1,1556 @@
+version: 1
+generated_from: contracts/routes_actual.yaml
+rules:
+  grouping: 按 (服务, 资源) 聚合，动作用参数表达
+  excluded:
+  - GET /docs
+  - GET /docs/swagger.json
+  - GET /health
+  - GET /swagger/*any
+  - POST /api/login/access-token
+  - POST /api/login/refresh-token
+  - POST /api/login/swagger-token
+  risk_max: 取该工具所有动作中的最高风险
+stats:
+  routes_total: 168
+  routes_excluded: 9
+  routes_exposed: 159
+  tools: 24
+  actions: 159
+  read: 64
+  write: 63
+  destructive: 32
+tools:
+- name: cicd_applications
+  service: cicd
+  resource: applications
+  risk_max: destructive
+  description: cicd 的 applications：支持 create_applications, create_template, delete_one, delete_one_2, get_one, get_one_2,
+    list_applications, list_environment, list_template, update_one, update_one_2
+  actions:
+  - action: list
+    method: GET
+    path: /api/application/template
+    gw_path: /cicd/api/application/template
+    perm: cicd:application:template:list
+    risk: read
+    params: []
+    id: list_template
+  - action: get
+    method: GET
+    path: /api/application/template/{id}
+    gw_path: /cicd/api/application/template/{id}
+    perm: cicd:application:template:get
+    risk: read
+    params:
+    - id
+    id: get_one
+  - action: list
+    method: GET
+    path: /api/application/template/environment
+    gw_path: /cicd/api/application/template/environment
+    perm: cicd:application:template:list
+    risk: read
+    params: []
+    id: list_environment
+  - action: list
+    method: GET
+    path: /api/applications
+    gw_path: /cicd/api/applications
+    perm: cicd:applications:list
+    risk: read
+    params: []
+    id: list_applications
+  - action: get
+    method: GET
+    path: /api/applications/{id}
+    gw_path: /cicd/api/applications/{id}
+    perm: cicd:applications:get
+    risk: read
+    params:
+    - id
+    id: get_one_2
+  - action: create
+    method: POST
+    path: /api/application/template
+    gw_path: /cicd/api/application/template
+    perm: cicd:application:template:create
+    risk: write
+    params: []
+    id: create_template
+  - action: update
+    method: PUT
+    path: /api/application/template/{id}
+    gw_path: /cicd/api/application/template/{id}
+    perm: cicd:application:template:update
+    risk: write
+    params:
+    - id
+    id: update_one
+  - action: create
+    method: POST
+    path: /api/applications
+    gw_path: /cicd/api/applications
+    perm: cicd:applications:create
+    risk: write
+    params: []
+    id: create_applications
+  - action: update
+    method: PUT
+    path: /api/applications/{id}
+    gw_path: /cicd/api/applications/{id}
+    perm: cicd:applications:update
+    risk: write
+    params:
+    - id
+    id: update_one_2
+  - action: delete
+    method: DELETE
+    path: /api/application/template/{id}
+    gw_path: /cicd/api/application/template/{id}
+    perm: cicd:application:template:delete
+    risk: destructive
+    params:
+    - id
+    id: delete_one
+  - action: delete
+    method: DELETE
+    path: /api/applications/{id}
+    gw_path: /cicd/api/applications/{id}
+    perm: cicd:applications:delete
+    risk: destructive
+    params:
+    - id
+    id: delete_one_2
+- name: cicd_deploys
+  service: cicd
+  resource: deploys
+  risk_max: write
+  description: cicd 的 deploys：支持 create, get
+  actions:
+  - action: get
+    method: GET
+    path: /api/deploys/{id}
+    gw_path: /cicd/api/deploys/{id}
+    perm: cicd:deploys:get
+    risk: read
+    params:
+    - id
+    id: get
+  - action: create
+    method: POST
+    path: /api/deploys
+    gw_path: /cicd/api/deploys
+    perm: cicd:deploys:create
+    risk: write
+    params: []
+    id: create
+- name: cicd_environments
+  service: cicd
+  resource: environments
+  risk_max: destructive
+  description: cicd 的 environments：支持 create, delete, get, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/environments
+    gw_path: /cicd/api/environments
+    perm: cicd:environments:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/environments/{id}
+    gw_path: /cicd/api/environments/{id}
+    perm: cicd:environments:get
+    risk: read
+    params:
+    - id
+    id: get
+  - action: create
+    method: POST
+    path: /api/environments
+    gw_path: /cicd/api/environments
+    perm: cicd:environments:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/environments/{id}
+    gw_path: /cicd/api/environments/{id}
+    perm: cicd:environments:update
+    risk: write
+    params:
+    - id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/environments/{id}
+    gw_path: /cicd/api/environments/{id}
+    perm: cicd:environments:delete
+    risk: destructive
+    params:
+    - id
+    id: delete
+- name: cicd_image_registries
+  service: cicd
+  resource: image_registries
+  risk_max: destructive
+  description: cicd 的 image_registries：支持 create, delete, get, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/image-registries
+    gw_path: /cicd/api/image-registries
+    perm: cicd:image_registries:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/image-registries/{id}
+    gw_path: /cicd/api/image-registries/{id}
+    perm: cicd:image_registries:get
+    risk: read
+    params:
+    - id
+    id: get
+  - action: create
+    method: POST
+    path: /api/image-registries
+    gw_path: /cicd/api/image-registries
+    perm: cicd:image_registries:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/image-registries/{id}
+    gw_path: /cicd/api/image-registries/{id}
+    perm: cicd:image_registries:update
+    risk: write
+    params:
+    - id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/image-registries/{id}
+    gw_path: /cicd/api/image-registries/{id}
+    perm: cicd:image_registries:delete
+    risk: destructive
+    params:
+    - id
+    id: delete
+- name: cicd_k8s
+  service: cicd
+  resource: k8s
+  risk_max: destructive
+  description: cicd 的 k8s：支持 connect, create, delete, get_one, get_pods, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/k8s/clusters
+    gw_path: /cicd/api/k8s/clusters
+    perm: cicd:k8s:clusters:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/k8s/clusters/{id}
+    gw_path: /cicd/api/k8s/clusters/{id}
+    perm: cicd:k8s:clusters:get
+    risk: read
+    params:
+    - id
+    id: get_one
+  - action: get
+    method: GET
+    path: /api/k8s/clusters/{id}/pods
+    gw_path: /cicd/api/k8s/clusters/{id}/pods
+    perm: cicd:k8s:clusters:get
+    risk: read
+    params:
+    - id
+    id: get_pods
+  - action: create
+    method: POST
+    path: /api/k8s/clusters
+    gw_path: /cicd/api/k8s/clusters
+    perm: cicd:k8s:clusters:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/k8s/clusters/{id}
+    gw_path: /cicd/api/k8s/clusters/{id}
+    perm: cicd:k8s:clusters:update
+    risk: write
+    params:
+    - id
+    id: update
+  - action: connect
+    method: POST
+    path: /api/k8s/clusters/{id}/connect
+    gw_path: /cicd/api/k8s/clusters/{id}/connect
+    perm: cicd:k8s:clusters:connect
+    risk: write
+    params:
+    - id
+    id: connect
+  - action: delete
+    method: DELETE
+    path: /api/k8s/clusters/{id}
+    gw_path: /cicd/api/k8s/clusters/{id}
+    perm: cicd:k8s:clusters:delete
+    risk: destructive
+    params:
+    - id
+    id: delete
+- name: cicd_languages
+  service: cicd
+  resource: languages
+  risk_max: destructive
+  description: cicd 的 languages：支持 create, delete, get, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/languages
+    gw_path: /cicd/api/languages
+    perm: cicd:languages:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/languages/{id}
+    gw_path: /cicd/api/languages/{id}
+    perm: cicd:languages:get
+    risk: read
+    params:
+    - id
+    id: get
+  - action: create
+    method: POST
+    path: /api/languages
+    gw_path: /cicd/api/languages
+    perm: cicd:languages:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/languages/{id}
+    gw_path: /cicd/api/languages/{id}
+    perm: cicd:languages:update
+    risk: write
+    params:
+    - id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/languages/{id}
+    gw_path: /cicd/api/languages/{id}
+    perm: cicd:languages:delete
+    risk: destructive
+    params:
+    - id
+    id: delete
+- name: cicd_linux_machines
+  service: cicd
+  resource: linux_machines
+  risk_max: destructive
+  description: cicd 的 linux_machines：支持 connect, create, delete, get_containers, get_one, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/linux-machines
+    gw_path: /cicd/api/linux-machines
+    perm: cicd:linux_machines:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/linux-machines/{id}
+    gw_path: /cicd/api/linux-machines/{id}
+    perm: cicd:linux_machines:get
+    risk: read
+    params:
+    - id
+    id: get_one
+  - action: get
+    method: GET
+    path: /api/linux-machines/{id}/containers
+    gw_path: /cicd/api/linux-machines/{id}/containers
+    perm: cicd:linux_machines:containers:get
+    risk: read
+    params:
+    - id
+    id: get_containers
+  - action: create
+    method: POST
+    path: /api/linux-machines
+    gw_path: /cicd/api/linux-machines
+    perm: cicd:linux_machines:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/linux-machines/{id}
+    gw_path: /cicd/api/linux-machines/{id}
+    perm: cicd:linux_machines:update
+    risk: write
+    params:
+    - id
+    id: update
+  - action: connect
+    method: POST
+    path: /api/linux-machines/{id}/connect
+    gw_path: /cicd/api/linux-machines/{id}/connect
+    perm: cicd:linux_machines:connect
+    risk: write
+    params:
+    - id
+    id: connect
+  - action: delete
+    method: DELETE
+    path: /api/linux-machines/{id}
+    gw_path: /cicd/api/linux-machines/{id}
+    perm: cicd:linux_machines:delete
+    risk: destructive
+    params:
+    - id
+    id: delete
+- name: cicd_repos
+  service: cicd
+  resource: repos
+  risk_max: destructive
+  description: cicd 的 repos：支持 create, delete, get_one, get_one_2, get_templates, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/repos
+    gw_path: /cicd/api/repos
+    perm: cicd:repos:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/repos/{id}
+    gw_path: /cicd/api/repos/{id}
+    perm: cicd:repos:get
+    risk: read
+    params:
+    - id
+    id: get_one
+  - action: get
+    method: GET
+    path: /api/repos/{id}/templates
+    gw_path: /cicd/api/repos/{id}/templates
+    perm: cicd:repos:templates:get
+    risk: read
+    params:
+    - id
+    id: get_templates
+  - action: get
+    method: GET
+    path: /api/repos/gitlab-url/{repoID}
+    gw_path: /cicd/api/repos/gitlab-url/{repoID}
+    perm: cicd:repos:gitlab_url:get
+    risk: read
+    params:
+    - repoID
+    id: get_one_2
+  - action: create
+    method: POST
+    path: /api/repos
+    gw_path: /cicd/api/repos
+    perm: cicd:repos:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/repos/{id}
+    gw_path: /cicd/api/repos/{id}
+    perm: cicd:repos:update
+    risk: write
+    params:
+    - id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/repos/{id}
+    gw_path: /cicd/api/repos/{id}
+    perm: cicd:repos:delete
+    risk: destructive
+    params:
+    - id
+    id: delete
+- name: cicd_servers
+  service: cicd
+  resource: servers
+  risk_max: destructive
+  description: cicd 的 servers：支持 attach, exec
+  actions:
+  - action: attach
+    method: GET
+    path: /api/servers/{id}/containers/{containerID}/attach
+    gw_path: /cicd/api/servers/{id}/containers/{containerID}/attach
+    perm: cicd:servers:containers:attach
+    risk: read
+    params:
+    - id
+    - containerID
+    id: attach
+  - action: exec
+    method: POST
+    path: /api/servers/{id}/containers/{containerID}/exec
+    gw_path: /cicd/api/servers/{id}/containers/{containerID}/exec
+    perm: cicd:servers:containers:exec
+    risk: destructive
+    params:
+    - id
+    - containerID
+    id: exec
+- name: cicd_templates
+  service: cicd
+  resource: templates
+  risk_max: destructive
+  description: cicd 的 templates：支持 create_build, create_deployment, create_one, create_one_2, delete_one, delete_one_2, delete_one_3,
+    delete_one_4, get_history, get_history_2, get_one, get_one_2, get_repos, list_build, list_deployment, update_one, update_one_2
+  actions:
+  - action: list
+    method: GET
+    path: /api/templates/build
+    gw_path: /cicd/api/templates/build
+    perm: cicd:templates:build:list
+    risk: read
+    params: []
+    id: list_build
+  - action: get
+    method: GET
+    path: /api/templates/build/{id}
+    gw_path: /cicd/api/templates/build/{id}
+    perm: cicd:templates:build:get
+    risk: read
+    params:
+    - id
+    id: get_one
+  - action: get
+    method: GET
+    path: /api/templates/build/{id}/history
+    gw_path: /cicd/api/templates/build/{id}/history
+    perm: cicd:templates:build:get
+    risk: read
+    params:
+    - id
+    id: get_history
+  - action: list
+    method: GET
+    path: /api/templates/deployment
+    gw_path: /cicd/api/templates/deployment
+    perm: cicd:templates:deployment:list
+    risk: read
+    params: []
+    id: list_deployment
+  - action: get
+    method: GET
+    path: /api/templates/deployment/{id}
+    gw_path: /cicd/api/templates/deployment/{id}
+    perm: cicd:templates:deployment:get
+    risk: read
+    params:
+    - id
+    id: get_one_2
+  - action: get
+    method: GET
+    path: /api/templates/deployment/{id}/history
+    gw_path: /cicd/api/templates/deployment/{id}/history
+    perm: cicd:templates:deployment:get
+    risk: read
+    params:
+    - id
+    id: get_history_2
+  - action: get
+    method: GET
+    path: /api/templates/deployment/{id}/repos
+    gw_path: /cicd/api/templates/deployment/{id}/repos
+    perm: cicd:templates:deployment:get
+    risk: read
+    params:
+    - id
+    id: get_repos
+  - action: create
+    method: POST
+    path: /api/templates/build
+    gw_path: /cicd/api/templates/build
+    perm: cicd:templates:build:create
+    risk: write
+    params: []
+    id: create_build
+  - action: update
+    method: PUT
+    path: /api/templates/build/{id}
+    gw_path: /cicd/api/templates/build/{id}
+    perm: cicd:templates:build:update
+    risk: write
+    params:
+    - id
+    id: update_one
+  - action: create
+    method: POST
+    path: /api/templates/build/{id}/repos/{repoId}
+    gw_path: /cicd/api/templates/build/{id}/repos/{repoId}
+    perm: cicd:templates:build:create
+    risk: write
+    params:
+    - id
+    - repoId
+    id: create_one
+  - action: create
+    method: POST
+    path: /api/templates/deployment
+    gw_path: /cicd/api/templates/deployment
+    perm: cicd:templates:deployment:create
+    risk: write
+    params: []
+    id: create_deployment
+  - action: update
+    method: PUT
+    path: /api/templates/deployment/{id}
+    gw_path: /cicd/api/templates/deployment/{id}
+    perm: cicd:templates:deployment:update
+    risk: write
+    params:
+    - id
+    id: update_one_2
+  - action: create
+    method: POST
+    path: /api/templates/deployment/{id}/repos/{repoId}
+    gw_path: /cicd/api/templates/deployment/{id}/repos/{repoId}
+    perm: cicd:templates:deployment:create
+    risk: write
+    params:
+    - id
+    - repoId
+    id: create_one_2
+  - action: delete
+    method: DELETE
+    path: /api/templates/build/{id}
+    gw_path: /cicd/api/templates/build/{id}
+    perm: cicd:templates:build:delete
+    risk: destructive
+    params:
+    - id
+    id: delete_one
+  - action: delete
+    method: DELETE
+    path: /api/templates/build/{id}/repos/{repoId}
+    gw_path: /cicd/api/templates/build/{id}/repos/{repoId}
+    perm: cicd:templates:build:delete
+    risk: destructive
+    params:
+    - id
+    - repoId
+    id: delete_one_2
+  - action: delete
+    method: DELETE
+    path: /api/templates/deployment/{id}
+    gw_path: /cicd/api/templates/deployment/{id}
+    perm: cicd:templates:deployment:delete
+    risk: destructive
+    params:
+    - id
+    id: delete_one_3
+  - action: delete
+    method: DELETE
+    path: /api/templates/deployment/{id}/repos/{repoId}
+    gw_path: /cicd/api/templates/deployment/{id}/repos/{repoId}
+    perm: cicd:templates:deployment:delete
+    risk: destructive
+    params:
+    - id
+    - repoId
+    id: delete_one_4
+- name: cicd_vendors
+  service: cicd
+  resource: vendors
+  risk_max: destructive
+  description: cicd 的 vendors：支持 create, delete, get, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/vendors
+    gw_path: /cicd/api/vendors
+    perm: cicd:vendors:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/vendors/{id}
+    gw_path: /cicd/api/vendors/{id}
+    perm: cicd:vendors:get
+    risk: read
+    params:
+    - id
+    id: get
+  - action: create
+    method: POST
+    path: /api/vendors
+    gw_path: /cicd/api/vendors
+    perm: cicd:vendors:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/vendors/{id}
+    gw_path: /cicd/api/vendors/{id}
+    perm: cicd:vendors:update
+    risk: write
+    params:
+    - id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/vendors/{id}
+    gw_path: /cicd/api/vendors/{id}
+    perm: cicd:vendors:delete
+    risk: destructive
+    params:
+    - id
+    id: delete
+- name: gateway_admin
+  service: gateway
+  resource: admin
+  risk_max: destructive
+  description: gateway 的 admin：支持 create_routes, create_whitelists, delete_one, delete_one_2, disable, enable, list_routes,
+    list_whitelists, reload, update
+  actions:
+  - action: list
+    method: GET
+    path: /admin/routes
+    gw_path: /admin/routes
+    perm: gateway:admin:routes:list
+    risk: read
+    params: []
+    id: list_routes
+  - action: list
+    method: GET
+    path: /admin/whitelists
+    gw_path: /admin/whitelists
+    perm: gateway:admin:whitelists:list
+    risk: read
+    params: []
+    id: list_whitelists
+  - action: create
+    method: POST
+    path: /admin/routes
+    gw_path: /admin/routes
+    perm: gateway:admin:routes:create
+    risk: write
+    params: []
+    id: create_routes
+  - action: update
+    method: PUT
+    path: /admin/routes/{id}
+    gw_path: /admin/routes/{id}
+    perm: gateway:admin:routes:update
+    risk: write
+    params:
+    - id
+    id: update
+  - action: disable
+    method: POST
+    path: /admin/routes/{id}/disable
+    gw_path: /admin/routes/{id}/disable
+    perm: gateway:admin:routes:disable
+    risk: write
+    params:
+    - id
+    id: disable
+  - action: enable
+    method: POST
+    path: /admin/routes/{id}/enable
+    gw_path: /admin/routes/{id}/enable
+    perm: gateway:admin:routes:enable
+    risk: write
+    params:
+    - id
+    id: enable
+  - action: reload
+    method: POST
+    path: /admin/routes/reload
+    gw_path: /admin/routes/reload
+    perm: gateway:admin:routes:reload
+    risk: write
+    params: []
+    id: reload
+  - action: create
+    method: POST
+    path: /admin/whitelists
+    gw_path: /admin/whitelists
+    perm: gateway:admin:whitelists:create
+    risk: write
+    params: []
+    id: create_whitelists
+  - action: delete
+    method: DELETE
+    path: /admin/routes/{id}
+    gw_path: /admin/routes/{id}
+    perm: gateway:admin:routes:delete
+    risk: destructive
+    params:
+    - id
+    id: delete_one
+  - action: delete
+    method: DELETE
+    path: /admin/whitelists/{id}
+    gw_path: /admin/whitelists/{id}
+    perm: gateway:admin:whitelists:delete
+    risk: destructive
+    params:
+    - id
+    id: delete_one_2
+- name: rbac_authorization
+  service: rbac
+  resource: authorization
+  risk_max: read
+  description: rbac 的 authorization：支持 list
+  actions:
+  - action: list
+    method: GET
+    path: /api/authorization
+    gw_path: /rbac/authorization
+    perm: rbac:authorization:list
+    risk: read
+    params: []
+    id: list
+- name: rbac_components
+  service: rbac
+  resource: components
+  risk_max: destructive
+  description: rbac 的 components：支持 create, delete, get, list, sync, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/components
+    gw_path: /rbac/components
+    perm: rbac:components:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/components/{component_id}
+    gw_path: /rbac/components/{component_id}
+    perm: rbac:components:get
+    risk: read
+    params:
+    - component_id
+    id: get
+  - action: create
+    method: POST
+    path: /api/components
+    gw_path: /rbac/components
+    perm: rbac:components:create
+    risk: write
+    params: []
+    id: create
+  - action: sync
+    method: POST
+    path: /api/components/sync
+    gw_path: /rbac/components/sync
+    perm: rbac:components:sync
+    risk: write
+    params: []
+    id: sync
+  - action: update
+    method: PUT
+    path: /api/components/{component_id}
+    gw_path: /rbac/components/{component_id}
+    perm: rbac:components:update
+    risk: write
+    params:
+    - component_id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/components/{component_id}
+    gw_path: /rbac/components/{component_id}
+    perm: rbac:components:delete
+    risk: destructive
+    params:
+    - component_id
+    id: delete
+- name: rbac_functions
+  service: rbac
+  resource: functions
+  risk_max: destructive
+  description: rbac 的 functions：支持 create, delete, get, list, sync, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/functions
+    gw_path: /rbac/functions
+    perm: rbac:functions:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/functions/{func_id}
+    gw_path: /rbac/functions/{func_id}
+    perm: rbac:functions:get
+    risk: read
+    params:
+    - func_id
+    id: get
+  - action: create
+    method: POST
+    path: /api/functions
+    gw_path: /rbac/functions
+    perm: rbac:functions:create
+    risk: write
+    params: []
+    id: create
+  - action: sync
+    method: POST
+    path: /api/functions/sync
+    gw_path: /rbac/functions/sync
+    perm: rbac:functions:sync
+    risk: write
+    params: []
+    id: sync
+  - action: update
+    method: PUT
+    path: /api/functions/{func_id}
+    gw_path: /rbac/functions/{func_id}
+    perm: rbac:functions:update
+    risk: write
+    params:
+    - func_id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/functions/{func_id}
+    gw_path: /rbac/functions/{func_id}
+    perm: rbac:functions:delete
+    risk: destructive
+    params:
+    - func_id
+    id: delete
+- name: rbac_groups
+  service: rbac
+  resource: groups
+  risk_max: destructive
+  description: rbac 的 groups：支持 create, delete, get, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/groups
+    gw_path: /rbac/groups
+    perm: rbac:groups:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/groups/{group_id}
+    gw_path: /rbac/groups/{group_id}
+    perm: rbac:groups:get
+    risk: read
+    params:
+    - group_id
+    id: get
+  - action: create
+    method: POST
+    path: /api/groups
+    gw_path: /rbac/groups
+    perm: rbac:groups:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/groups/{group_id}
+    gw_path: /rbac/groups/{group_id}
+    perm: rbac:groups:update
+    risk: write
+    params:
+    - group_id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/groups/{group_id}
+    gw_path: /rbac/groups/{group_id}
+    perm: rbac:groups:delete
+    risk: destructive
+    params:
+    - group_id
+    id: delete
+- name: rbac_jobs
+  service: rbac
+  resource: jobs
+  risk_max: destructive
+  description: rbac 的 jobs：支持 create_jobs, create_one, delete_one, delete_one_2, get_one, get_users, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/jobs
+    gw_path: /rbac/jobs
+    perm: rbac:jobs:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/jobs/{job_id}
+    gw_path: /rbac/jobs/{job_id}
+    perm: rbac:jobs:get
+    risk: read
+    params:
+    - job_id
+    id: get_one
+  - action: get
+    method: GET
+    path: /api/jobs/{job_id}/users
+    gw_path: /rbac/jobs/{job_id}/users
+    perm: rbac:jobs:users:get
+    risk: read
+    params:
+    - job_id
+    id: get_users
+  - action: create
+    method: POST
+    path: /api/jobs
+    gw_path: /rbac/jobs
+    perm: rbac:jobs:create
+    risk: write
+    params: []
+    id: create_jobs
+  - action: update
+    method: PUT
+    path: /api/jobs/{job_id}
+    gw_path: /rbac/jobs/{job_id}
+    perm: rbac:jobs:update
+    risk: write
+    params:
+    - job_id
+    id: update
+  - action: create
+    method: POST
+    path: /api/jobs/{job_id}/users/{user_id}
+    gw_path: /rbac/jobs/{job_id}/users/{user_id}
+    perm: rbac:jobs:users:create
+    risk: write
+    params:
+    - job_id
+    - user_id
+    id: create_one
+  - action: delete
+    method: DELETE
+    path: /api/jobs/users/{user_id}
+    gw_path: /rbac/jobs/users/{user_id}
+    perm: rbac:jobs:users:delete
+    risk: destructive
+    params:
+    - user_id
+    id: delete_one
+  - action: delete
+    method: DELETE
+    path: /api/jobs/{job_id}
+    gw_path: /rbac/jobs/{job_id}
+    perm: rbac:jobs:delete
+    risk: destructive
+    params:
+    - job_id
+    id: delete_one_2
+- name: rbac_menus
+  service: rbac
+  resource: menus
+  risk_max: destructive
+  description: rbac 的 menus：支持 create, delete, get, list_menus, list_tree, sync, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/menus
+    gw_path: /rbac/menus
+    perm: rbac:menus:list
+    risk: read
+    params: []
+    id: list_menus
+  - action: list
+    method: GET
+    path: /api/menus/tree
+    gw_path: /rbac/menus/tree
+    perm: rbac:menus:list
+    risk: read
+    params: []
+    id: list_tree
+  - action: get
+    method: GET
+    path: /api/menus/{menu_id}
+    gw_path: /rbac/menus/{menu_id}
+    perm: rbac:menus:get
+    risk: read
+    params:
+    - menu_id
+    id: get
+  - action: create
+    method: POST
+    path: /api/menus
+    gw_path: /rbac/menus
+    perm: rbac:menus:create
+    risk: write
+    params: []
+    id: create
+  - action: sync
+    method: POST
+    path: /api/menus/sync
+    gw_path: /rbac/menus/sync
+    perm: rbac:menus:sync
+    risk: write
+    params: []
+    id: sync
+  - action: update
+    method: PUT
+    path: /api/menus/{menu_id}
+    gw_path: /rbac/menus/{menu_id}
+    perm: rbac:menus:update
+    risk: write
+    params:
+    - menu_id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/menus/{menu_id}
+    gw_path: /rbac/menus/{menu_id}
+    perm: rbac:menus:delete
+    risk: destructive
+    params:
+    - menu_id
+    id: delete
+- name: rbac_organizations
+  service: rbac
+  resource: organizations
+  risk_max: destructive
+  description: rbac 的 organizations：支持 create, delete, get, list_organizations, list_tree, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/organizations
+    gw_path: /rbac/organizations
+    perm: rbac:organizations:list
+    risk: read
+    params: []
+    id: list_organizations
+  - action: list
+    method: GET
+    path: /api/organizations/tree
+    gw_path: /rbac/organizations/tree
+    perm: rbac:organizations:list
+    risk: read
+    params: []
+    id: list_tree
+  - action: get
+    method: GET
+    path: /api/organizations/{org_id}
+    gw_path: /rbac/organizations/{org_id}
+    perm: rbac:organizations:get
+    risk: read
+    params:
+    - org_id
+    id: get
+  - action: create
+    method: POST
+    path: /api/organizations
+    gw_path: /rbac/organizations
+    perm: rbac:organizations:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/organizations/{org_id}
+    gw_path: /rbac/organizations/{org_id}
+    perm: rbac:organizations:update
+    risk: write
+    params:
+    - org_id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/organizations/{org_id}
+    gw_path: /rbac/organizations/{org_id}
+    perm: rbac:organizations:delete
+    risk: destructive
+    params:
+    - org_id
+    id: delete
+- name: rbac_positions
+  service: rbac
+  resource: positions
+  risk_max: destructive
+  description: rbac 的 positions：支持 create, delete, get, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/positions
+    gw_path: /rbac/positions
+    perm: rbac:positions:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/positions/{position_id}
+    gw_path: /rbac/positions/{position_id}
+    perm: rbac:positions:get
+    risk: read
+    params:
+    - position_id
+    id: get
+  - action: create
+    method: POST
+    path: /api/positions
+    gw_path: /rbac/positions
+    perm: rbac:positions:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/positions/{position_id}
+    gw_path: /rbac/positions/{position_id}
+    perm: rbac:positions:update
+    risk: write
+    params:
+    - position_id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/positions/{position_id}
+    gw_path: /rbac/positions/{position_id}
+    perm: rbac:positions:delete
+    risk: destructive
+    params:
+    - position_id
+    id: delete
+- name: rbac_roles
+  service: rbac
+  resource: roles
+  risk_max: destructive
+  description: rbac 的 roles：支持 create_components, create_functions, create_menus, create_roles, create_users, delete_components,
+    delete_functions, delete_menus, delete_one, delete_users, get_components, get_functions, get_menus, get_one, get_users,
+    list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/roles
+    gw_path: /rbac/roles
+    perm: rbac:roles:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/roles/{role_id}
+    gw_path: /rbac/roles/{role_id}
+    perm: rbac:roles:get
+    risk: read
+    params:
+    - role_id
+    id: get_one
+  - action: get
+    method: GET
+    path: /api/roles/{role_id}/components
+    gw_path: /rbac/roles/{role_id}/components
+    perm: rbac:roles:components:get
+    risk: read
+    params:
+    - role_id
+    id: get_components
+  - action: get
+    method: GET
+    path: /api/roles/{role_id}/functions
+    gw_path: /rbac/roles/{role_id}/functions
+    perm: rbac:roles:functions:get
+    risk: read
+    params:
+    - role_id
+    id: get_functions
+  - action: get
+    method: GET
+    path: /api/roles/{role_id}/menus
+    gw_path: /rbac/roles/{role_id}/menus
+    perm: rbac:roles:menus:get
+    risk: read
+    params:
+    - role_id
+    id: get_menus
+  - action: get
+    method: GET
+    path: /api/roles/{role_id}/users
+    gw_path: /rbac/roles/{role_id}/users
+    perm: rbac:roles:users:get
+    risk: read
+    params:
+    - role_id
+    id: get_users
+  - action: create
+    method: POST
+    path: /api/roles
+    gw_path: /rbac/roles
+    perm: rbac:roles:create
+    risk: write
+    params: []
+    id: create_roles
+  - action: update
+    method: PUT
+    path: /api/roles/{role_id}
+    gw_path: /rbac/roles/{role_id}
+    perm: rbac:roles:update
+    risk: write
+    params:
+    - role_id
+    id: update
+  - action: create
+    method: POST
+    path: /api/roles/{role_id}/components
+    gw_path: /rbac/roles/{role_id}/components
+    perm: rbac:roles:components:create
+    risk: write
+    params:
+    - role_id
+    id: create_components
+  - action: create
+    method: POST
+    path: /api/roles/{role_id}/functions
+    gw_path: /rbac/roles/{role_id}/functions
+    perm: rbac:roles:functions:create
+    risk: write
+    params:
+    - role_id
+    id: create_functions
+  - action: create
+    method: POST
+    path: /api/roles/{role_id}/menus
+    gw_path: /rbac/roles/{role_id}/menus
+    perm: rbac:roles:menus:create
+    risk: write
+    params:
+    - role_id
+    id: create_menus
+  - action: create
+    method: POST
+    path: /api/roles/{role_id}/users
+    gw_path: /rbac/roles/{role_id}/users
+    perm: rbac:roles:users:create
+    risk: write
+    params:
+    - role_id
+    id: create_users
+  - action: delete
+    method: DELETE
+    path: /api/roles/{role_id}
+    gw_path: /rbac/roles/{role_id}
+    perm: rbac:roles:delete
+    risk: destructive
+    params:
+    - role_id
+    id: delete_one
+  - action: delete
+    method: DELETE
+    path: /api/roles/{role_id}/components
+    gw_path: /rbac/roles/{role_id}/components
+    perm: rbac:roles:components:delete
+    risk: destructive
+    params:
+    - role_id
+    id: delete_components
+  - action: delete
+    method: DELETE
+    path: /api/roles/{role_id}/functions
+    gw_path: /rbac/roles/{role_id}/functions
+    perm: rbac:roles:functions:delete
+    risk: destructive
+    params:
+    - role_id
+    id: delete_functions
+  - action: delete
+    method: DELETE
+    path: /api/roles/{role_id}/menus
+    gw_path: /rbac/roles/{role_id}/menus
+    perm: rbac:roles:menus:delete
+    risk: destructive
+    params:
+    - role_id
+    id: delete_menus
+  - action: delete
+    method: DELETE
+    path: /api/roles/{role_id}/users
+    gw_path: /rbac/roles/{role_id}/users
+    perm: rbac:roles:users:delete
+    risk: destructive
+    params:
+    - role_id
+    id: delete_users
+- name: rbac_route
+  service: rbac
+  resource: route
+  risk_max: read
+  description: rbac 的 route：支持 list
+  actions:
+  - action: list
+    method: GET
+    path: /api/route/getUserRoutes
+    gw_path: /rbac/route/getUserRoutes
+    perm: rbac:route:list
+    risk: read
+    params: []
+    id: list
+- name: rbac_user_organizations
+  service: rbac
+  resource: user_organizations
+  risk_max: destructive
+  description: rbac 的 user_organizations：支持 create, delete, get, update
+  actions:
+  - action: get
+    method: GET
+    path: /api/user-organizations/user/{user_id}
+    gw_path: /rbac/user-organizations/user/{user_id}
+    perm: rbac:user_organizations:user:get
+    risk: read
+    params:
+    - user_id
+    id: get
+  - action: create
+    method: POST
+    path: /api/user-organizations/
+    gw_path: /rbac/user-organizations/
+    perm: rbac:user_organizations:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/user-organizations/{user_org_id}/primary
+    gw_path: /rbac/user-organizations/{user_org_id}/primary
+    perm: rbac:user_organizations:primary:update
+    risk: write
+    params:
+    - user_org_id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/user-organizations/{user_org_id}
+    gw_path: /rbac/user-organizations/{user_org_id}
+    perm: rbac:user_organizations:delete
+    risk: destructive
+    params:
+    - user_org_id
+    id: delete
+- name: rbac_users
+  service: rbac
+  resource: users
+  risk_max: destructive
+  description: rbac 的 users：支持 create_roles, create_users, delete_one, delete_roles, get_job, get_one, get_roles, list, update_one,
+    update_roles
+  actions:
+  - action: list
+    method: GET
+    path: /api/users
+    gw_path: /rbac/users
+    perm: rbac:users:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/users/{user_id}
+    gw_path: /rbac/users/{user_id}
+    perm: rbac:users:get
+    risk: read
+    params:
+    - user_id
+    id: get_one
+  - action: get
+    method: GET
+    path: /api/users/{user_id}/job
+    gw_path: /rbac/users/{user_id}/job
+    perm: rbac:users:job:get
+    risk: read
+    params:
+    - user_id
+    id: get_job
+  - action: get
+    method: GET
+    path: /api/users/{user_id}/roles
+    gw_path: /rbac/users/{user_id}/roles
+    perm: rbac:users:roles:get
+    risk: read
+    params:
+    - user_id
+    id: get_roles
+  - action: create
+    method: POST
+    path: /api/users
+    gw_path: /rbac/users
+    perm: rbac:users:create
+    risk: write
+    params: []
+    id: create_users
+  - action: update
+    method: PUT
+    path: /api/users/{user_id}
+    gw_path: /rbac/users/{user_id}
+    perm: rbac:users:update
+    risk: write
+    params:
+    - user_id
+    id: update_one
+  - action: create
+    method: POST
+    path: /api/users/{user_id}/roles
+    gw_path: /rbac/users/{user_id}/roles
+    perm: rbac:users:roles:create
+    risk: write
+    params:
+    - user_id
+    id: create_roles
+  - action: update
+    method: PUT
+    path: /api/users/{user_id}/roles
+    gw_path: /rbac/users/{user_id}/roles
+    perm: rbac:users:roles:update
+    risk: write
+    params:
+    - user_id
+    id: update_roles
+  - action: delete
+    method: DELETE
+    path: /api/users/{user_id}
+    gw_path: /rbac/users/{user_id}
+    perm: rbac:users:delete
+    risk: destructive
+    params:
+    - user_id
+    id: delete_one
+  - action: delete
+    method: DELETE
+    path: /api/users/{user_id}/roles
+    gw_path: /rbac/users/{user_id}/roles
+    perm: rbac:users:roles:delete
+    risk: destructive
+    params:
+    - user_id
+    id: delete_roles
