@@ -109,12 +109,17 @@ def _parse_skill(path: Path) -> dict:
         "version": str(meta.get("version") or ""),
         "desc": str(meta.get("description") or "")[:300],
         "path": str(path),
+        "body": body.strip(),
         "hash": hashlib.sha256(body.encode("utf-8")).hexdigest()[:16],
     }
 
 
-def sync_skills() -> int:
-    """扫描 skills/*/SKILL.md，登记元数据与正文 hash。"""
+def sync_skills(force: bool = False) -> int:
+    """从 skills/*/SKILL.md 导入技能。
+
+    **DB 是唯一事实来源**：已存在的技能默认不覆盖（force=True 才用文件覆盖），
+    这样在页面上改过的正文不会被一次「重新扫描」冲掉。
+    """
     if not SKILLS_DIR.exists():
         return 0
     n = 0
@@ -122,12 +127,14 @@ def sync_skills() -> int:
         for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md")):
             meta = _parse_skill(skill_md)
             cur.execute(
-                """INSERT INTO agent_skill (name, version, descr, path, hash, updated_at)
-                   VALUES (%s,%s,%s,%s,%s, now())
+                """INSERT INTO agent_skill (name, version, descr, path, hash, body, updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s, now())
                    ON CONFLICT (name) DO UPDATE
                      SET version=EXCLUDED.version, descr=EXCLUDED.descr, path=EXCLUDED.path,
-                         hash=EXCLUDED.hash, updated_at=now()""",
-                (meta["name"], meta["version"], meta["desc"], meta["path"], meta["hash"]),
+                         hash=EXCLUDED.hash, body=EXCLUDED.body, updated_at=now()
+                     WHERE %s""",
+                (meta["name"], meta["version"], meta["desc"], meta["path"], meta["hash"],
+                 meta["body"], bool(force)),
             )
             n += 1
     return n
@@ -135,10 +142,44 @@ def sync_skills() -> int:
 
 def list_skills() -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
-        cur.execute("SELECT name, version, descr, path, hash, enabled, updated_at FROM agent_skill ORDER BY name")
+        cur.execute("""SELECT name, version, descr, path, hash, enabled, updated_at,
+                              coalesce(length(body), 0)
+                       FROM agent_skill ORDER BY name""")
         rows = cur.fetchall()
-    return [{"name": r[0], "version": r[1], "desc": r[2], "path": r[3], "hash": r[4],
-             "enabled": r[5], "updated_at": str(r[6])} for r in rows]
+    return [{"name": r[0], "version": r[1], "desc": r[2], "path": r[3] or "", "hash": r[4],
+             "enabled": r[5], "updated_at": str(r[6]), "body_chars": r[7]} for r in rows]
+
+
+def get_skill(name: str) -> dict | None:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT name, version, descr, path, hash, enabled, body, updated_at
+                       FROM agent_skill WHERE name = %s""", (name,))
+        r = cur.fetchone()
+    if not r:
+        return None
+    return {"name": r[0], "version": r[1], "desc": r[2], "path": r[3] or "", "hash": r[4],
+            "enabled": r[5], "body": r[6] or "", "updated_at": str(r[7])}
+
+
+def update_skill(name: str, *, body: str | None = None, desc: str | None = None,
+                 version: str | None = None) -> None:
+    sets, args = [], []
+    if body is not None:
+        sets += ["body = %s", "hash = %s"]
+        args += [body, hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]]
+    if desc is not None:
+        sets.append("descr = %s")
+        args.append(desc[:300])
+    if version is not None:
+        sets.append("version = %s")
+        args.append(version)
+    if not sets:
+        return
+    sets.append("updated_at = now()")
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(f"UPDATE agent_skill SET {', '.join(sets)} WHERE name = %s", (*args, name))
+        if cur.rowcount == 0:
+            raise KeyError(name)
 
 
 def set_skill_enabled(name: str, enabled: bool) -> None:
@@ -263,8 +304,8 @@ def manual_tools() -> list[dict]:
     return out
 
 
-def create_skill(*, name: str, desc: str, body: str, version: str = "1.0.0") -> Path:
-    """从页面新建一个 skill：写到 skills/<name>/SKILL.md 再登记。"""
+def create_skill(*, name: str, desc: str, body: str, version: str = "1.0.0") -> None:
+    """新建技能：正文直接入库（不再落文件）。"""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,48}", name):
         raise ValueError("skill 名只能用小写字母、数字和连字符（3-50 字符）")
     if not desc.strip():

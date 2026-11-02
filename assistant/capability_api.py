@@ -37,6 +37,13 @@ class NewSkill(BaseModel):
     version: str = "1.0.0"
 
 
+class SkillPatch(BaseModel):
+    body: str | None = None
+    desc: str | None = None
+    version: str | None = None
+    enabled: bool | None = None
+
+
 class BindingIn(BaseModel):
     subject: str
     kind: str
@@ -93,10 +100,21 @@ def list_skills(auth: tuple[Principal, str] = Depends(current)) -> dict:
     return {"items": capability.list_skills()}
 
 
+@router.get("/skills/{name}")
+def get_skill(name: str, auth: tuple[Principal, str] = Depends(current)) -> dict:
+    row = capability.get_skill(name)
+    if not row:
+        raise HTTPException(404, f"skill 不存在：{name}")
+    return row
+
+
 @router.patch("/skills/{name}")
-def toggle_skill(name: str, body: Toggle, _: Principal = Depends(_need_write)) -> dict:
+def patch_skill(name: str, body: SkillPatch, _: Principal = Depends(_need_write)) -> dict:
+    """改正文/描述/版本，或启停。"""
     try:
-        capability.set_skill_enabled(name, body.enabled)
+        if body.enabled is not None:
+            capability.set_skill_enabled(name, body.enabled)
+        capability.update_skill(name, body=body.body, desc=body.desc, version=body.version)
     except KeyError:
         raise HTTPException(404, f"skill 不存在：{name}")
     return {"ok": True}
