@@ -136,3 +136,35 @@ def test_title_rejects_answer_echo():
             return R()
 
     assert titles.summarize(Echo(), "集群有几个 pod", "集群里有 8 个 pod，分别是 coredns…") == ""
+
+
+def test_soft_delete_and_restore():
+    mid = memory.add(USER, "会被归档的一条", kind="fact")
+    memory.delete(USER, mid)
+    assert all(m["id"] != mid for m in memory.list_for(USER))          # 不在注入列表
+    archived = memory.list_archived(USER)
+    assert any(m["id"] == mid for m in archived)                        # 但仍可查
+
+    memory.restore(USER, mid)
+    assert any(m["id"] == mid for m in memory.list_for(USER))
+    assert all(m["id"] != mid for m in memory.list_archived(USER))
+
+
+def test_prune_is_soft():
+    for i in range(3):
+        memory.add(USER, f"临时 {i}")
+    hot = memory.add(USER, "常用记忆")
+    with memory._conn() as c, c.cursor() as cur:
+        cur.execute("UPDATE agent_memory SET hits = 9 WHERE id = %s", (hot,))
+    memory.prune(USER, keep=1)
+    alive = {m["content"] for m in memory.list_for(USER)}
+    assert alive == {"常用记忆"}
+    assert memory.list_archived(USER), "被淘汰的应该是归档而不是消失"
+
+
+def test_readd_revives_archived():
+    mid = memory.add(USER, "同一条内容")
+    memory.delete(USER, mid)
+    mid2 = memory.add(USER, "同一条内容")
+    assert mid2 == mid                                                  # 复用同一行
+    assert any(m["id"] == mid for m in memory.list_for(USER))            # 自动复活

@@ -24,6 +24,12 @@ def _row(r) -> dict:
             "hits": r[4], "updated_at": str(r[5])}
 
 
+def _row_deleted(r) -> dict:
+    row = _row(r)
+    row["deleted_at"] = str(r[6])
+    return row
+
+
 def add(user_id: str, content: str, *, kind: str = "fact", source: str = "model",
         source_session: int | None = None) -> int:
     content = (content or "").strip()
@@ -38,7 +44,7 @@ def add(user_id: str, content: str, *, kind: str = "fact", source: str = "model"
             """INSERT INTO agent_memory (user_id, kind, content, source, source_session)
                VALUES (%s,%s,%s,%s,%s)
                ON CONFLICT (user_id, content) DO UPDATE
-                 SET kind = EXCLUDED.kind, updated_at = now()
+                 SET kind = EXCLUDED.kind, updated_at = now(), deleted_at = NULL
                RETURNING id""",
             (user_id, kind, content, source, source_session),
         )
@@ -55,7 +61,8 @@ def prune(user_id: str, keep: int = MAX_ITEMS) -> int:
       + 10（手动添加）    —— 人写的记忆是刻意维护的，别让模型记的东西把它挤掉
       - 年龄天数 * 0.5    —— 越旧越可能过期（集群 id、临时环境这类）
 
-    为什么删而不是全留：注入预算只有 4000 字符，留一堆过期事实等于把新信息挤掉。
+    为什么淘汰而不是全留：注入预算只有 4000 字符，留一堆过期事实等于把新信息挤掉。
+    淘汰是**软删除**（deleted_at），随时能恢复，不是物理清除。
     """
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(
@@ -63,9 +70,9 @@ def prune(user_id: str, keep: int = MAX_ITEMS) -> int:
                  SELECT id, (hits * 3
                              + CASE WHEN source = 'page' THEN 10 ELSE 0 END
                              - EXTRACT(EPOCH FROM (now() - updated_at)) / 86400.0 * 0.5) AS score
-                 FROM agent_memory WHERE user_id = %s
+                 FROM agent_memory WHERE user_id = %s AND deleted_at IS NULL
                )
-               DELETE FROM agent_memory
+               UPDATE agent_memory SET deleted_at = now()
                WHERE id IN (SELECT id FROM scored ORDER BY score ASC
                             LIMIT GREATEST((SELECT count(*) FROM scored) - %s, 0))""",
             (user_id, int(keep)),
@@ -77,22 +84,51 @@ def list_for(user_id: str, limit: int = MAX_ITEMS) -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(
             """SELECT id, kind, content, source, hits, updated_at FROM agent_memory
-               WHERE user_id = %s ORDER BY updated_at DESC LIMIT %s""",
+               WHERE user_id = %s AND deleted_at IS NULL
+               ORDER BY updated_at DESC LIMIT %s""",
             (user_id, limit),
         )
         return [_row(r) for r in cur.fetchall()]
 
 
 def delete(user_id: str, memory_id: int) -> None:
+    """软删除：只是不再注入，内容仍留在库里，可以恢复。"""
     with _conn() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM agent_memory WHERE id = %s AND user_id = %s", (memory_id, user_id))
+        cur.execute(
+            """UPDATE agent_memory SET deleted_at = now()
+               WHERE id = %s AND user_id = %s AND deleted_at IS NULL""",
+            (memory_id, user_id))
         if cur.rowcount == 0:
             raise KeyError(memory_id)
 
 
-def clear(user_id: str) -> int:
+def restore(user_id: str, memory_id: int) -> None:
     with _conn() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM agent_memory WHERE user_id = %s", (user_id,))
+        cur.execute(
+            """UPDATE agent_memory SET deleted_at = NULL, updated_at = now()
+               WHERE id = %s AND user_id = %s""",
+            (memory_id, user_id))
+        if cur.rowcount == 0:
+            raise KeyError(memory_id)
+
+
+def list_archived(user_id: str, limit: int = 100) -> list[dict]:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT id, kind, content, source, hits, updated_at, deleted_at
+               FROM agent_memory
+               WHERE user_id = %s AND deleted_at IS NOT NULL
+               ORDER BY deleted_at DESC LIMIT %s""",
+            (user_id, limit))
+        return [_row_deleted(r) for r in cur.fetchall()]
+
+
+def clear(user_id: str) -> int:
+    """把全部记忆归档（软删），不是物理清除。"""
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE agent_memory SET deleted_at = now()
+               WHERE user_id = %s AND deleted_at IS NULL""", (user_id,))
         return cur.rowcount
 
 

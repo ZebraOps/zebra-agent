@@ -29,6 +29,21 @@ def add_memory(body: MemoryIn, auth: tuple[Principal, str] = Depends(current)) -
     return {"id": mid}
 
 
+@router.get("/archived")
+def archived(auth: tuple[Principal, str] = Depends(current)) -> dict:
+    """已归档（软删除）的记忆：不再注入，但可以恢复。"""
+    return {"items": memory.list_archived(auth[0].sub)}
+
+
+@router.post("/{memory_id}/restore")
+def restore_memory(memory_id: int, auth: tuple[Principal, str] = Depends(current)) -> dict:
+    try:
+        memory.restore(auth[0].sub, memory_id)
+    except KeyError:
+        raise HTTPException(404, "记忆不存在")
+    return {"ok": True}
+
+
 @router.post("/prune")
 def prune_memory(auth: tuple[Principal, str] = Depends(current)) -> dict:
     """按「命中次数 / 是否手动添加 / 新旧」淘汰最没用的记忆。"""
