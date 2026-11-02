@@ -15,7 +15,8 @@ def test_sync_and_list(admin_token):
     capability.sync_skills()
     tools = capability.list_tools()
     skills = capability.list_skills()
-    assert len(tools) == 24
+    catalog_tools = [t for t in tools if t["source"] == "catalog"]
+    assert len(catalog_tools) == 24          # 手工登记的工具另算
     assert {s["name"] for s in skills} >= {"k8s-pod-triage", "deploy-checklist"}
     assert all(t["action_count"] > 0 for t in tools)
 
