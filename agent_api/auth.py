@@ -51,6 +51,7 @@ PERMS: dict[str, tuple[str, str]] = {
     "agent:incident:write": ("POST", "/__agent_incident_write"),
     "agent:approval:decide": ("POST", "/__agent_approval_decide"),
     "agent:model:write": ("POST", "/__agent_model_write"),
+    "agent:capability:write": ("POST", "/__agent_capability_write"),
 }
 
 

@@ -37,9 +37,11 @@ GATEWAY = os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121")
 
 app = FastAPI(title="小马 · ZebraOps 运维助手", version="0.1.0")
 
-from assistant.model_api import router as model_router   # noqa: E402
+from assistant.model_api import router as model_router          # noqa: E402
+from assistant.capability_api import router as cap_router       # noqa: E402
 
 app.include_router(model_router)
+app.include_router(cap_router)
 
 
 class ChatIn(BaseModel):
@@ -55,7 +57,8 @@ def build_model() -> ModelGateway:
 
 def build_toolset_for(principal: Principal, token: str, trace_id: str | None = None):
     return build_toolset(GATEWAY, token, allow_write=False, trace_id=trace_id,
-                         actor=f"xiaoma:{principal.name or principal.sub}")
+                         actor=f"xiaoma:{principal.name or principal.sub}",
+                         subjects=[f"user:{principal.sub}"])
 
 
 def _sse(event: str, data: dict) -> str:

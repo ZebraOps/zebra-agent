@@ -79,7 +79,12 @@ def _schema_for(tool: dict, actions: list[dict]) -> dict:
 
 def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
                   catalog_path: Path | None = None, actor: str = "xiaoma",
-                  trace_id: str | None = None) -> Toolset:
+                  trace_id: str | None = None, subjects: list[str] | None = None) -> Toolset:
+    """构建工具集。
+
+    subjects 形如 ["user:<sub>", "role:<角色名>"]：用于能力绑定裁剪。
+    没有为该主体配置任何绑定时不额外限制（只读工具全给），配了才收窄。
+    """
     catalog = load_catalog(catalog_path)
     client = GatewayClient(gateway_base, token=user_token)
     # 工具调用必须留审计：与小马的所有动作同一条链（agent_tool_call）
@@ -88,8 +93,17 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
     rules, hints = load_verify_rules(), load_hints()
     registry = {t["name"]: {a["id"]: a for a in t["actions"]} for t in catalog["tools"]}
 
+    from assistant import capability
+
+    enabled_map = capability.enabled_tools() or {}
+    allowed_tools = capability.allowed_targets(subjects or [], "tool")
+
     ts = Toolset()
     for tool in catalog["tools"]:
+        if enabled_map.get(tool["name"]) is False:
+            continue                                  # 管理页停用
+        if allowed_tools is not None and tool["name"] not in allowed_tools:
+            continue                                  # 能力绑定未放行
         exposed = [a for a in tool["actions"]
                    if a["risk"] == "read" or (allow_write and a["risk"] == "write")]
         if not exposed:
