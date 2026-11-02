@@ -158,6 +158,74 @@ class Store:
                  int(duration_ms), verify_status, approval_id, rollback_of),
             )
 
+    # ---------- 写操作两阶段记账 ----------
+    def begin_call(self, *, tool: str, action: str, perm: str, risk: str, args: dict,
+                   approved_by: str | None, approval_id: int | None = None,
+                   rollback_of: int | None = None) -> int:
+        """执行**之前**先落一条 in-flight：万一执行到一半进程挂了，
+        数据库里仍留着「这个写可能已经生效」的证据，能对上账。"""
+        if not self.available:
+            raise RuntimeError("PG 不可用：记账不可用，写操作一律拒绝")
+        self._step += 1
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO agent_tool_call
+                   (trace_id, step_no, tool, perm, risk, args, dry_run, approved_by,
+                    exec_state, approval_id, rollback_of)
+                   VALUES (%s,%s,%s,%s,%s,%s,false,%s,'inflight',%s,%s) RETURNING id""",
+                (self._trace_id, self._step, tool, perm, risk,
+                 json.dumps(args, ensure_ascii=False), approved_by, approval_id, rollback_of),
+            )
+            return int(cur.fetchone()[0])
+
+    def finish_call(self, call_id: int, *, http_status: int | None, result: Any,
+                    error: str | None = None, duration_ms: float = 0.0,
+                    verify_status: str | None = None,
+                    exec_state: str = "done") -> None:
+        """执行**之后**补结果。失败会抛：调用方要能感知「账没记上」。"""
+        if not self.available:
+            return
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """UPDATE agent_tool_call
+                   SET result=%s, error=%s, duration_ms=%s,
+                       verify_status=%s, exec_state=%s, finished_at=now()
+                   WHERE id=%s""",
+                (json.dumps({"http_status": http_status, "body": result},
+                            ensure_ascii=False) if http_status is not None else None,
+                 error, int(duration_ms), verify_status, exec_state, call_id),
+            )
+
+    def pending_writes(self, older_than_minutes: int = 0) -> list[dict]:
+        """还没补上结果的写操作（可能已生效）。"""
+        if not self.available:
+            return []
+        with self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """SELECT id, created_at, tool, args->>'action' AS action, approval_id,
+                          approved_by
+                   FROM agent_tool_call
+                   WHERE exec_state = 'inflight'
+                     AND created_at < now() - (%s || ' minutes')::interval
+                   ORDER BY id DESC""", (str(int(older_than_minutes)),))
+            return [dict(r) for r in cur.fetchall()]
+
+    def resolve_write(self, call_id: int, *, exec_state: str, note: str = "") -> None:
+        if exec_state not in ("done", "failed", "unknown"):
+            raise ValueError("exec_state 只能是 done / failed / unknown")
+        if not self.available:
+            raise RuntimeError("PG 不可用")
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """UPDATE agent_tool_call
+                   SET exec_state=%s, finished_at=now(),
+                       error=COALESCE(NULLIF(%s,''), error)
+                   WHERE id=%s AND exec_state='inflight'""",
+                (exec_state, note, call_id),
+            )
+            if cur.rowcount == 0:
+                raise KeyError(call_id)
+
     def log_event(self, **fields) -> None:
         """只写 JSONL 的事件（例如 pending_approval）。
 

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,11 @@ class IncidentAdvance(BaseModel):
     approval_id: int | None = None
     tool_call_ids: list[int] | None = None
     verify_result: dict | None = None
+
+
+class WriteResolve(BaseModel):
+    exec_state: str = "unknown"      # done / failed / unknown（人工核对结果）
+    note: str = ""
 
 
 class ApprovalDecision(BaseModel):
@@ -204,6 +210,25 @@ def rollback_approval_endpoint(approval_id: int,
                                  token=token, approval_id=approval_id)
     except RollbackError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+# ---------------- 写入对账（两阶段记账的另一半）----------------
+@app.get("/api/writes/pending")
+def pending_writes(older_than_minutes: int = 0, _: Principal = Depends(require('agent:read'))):
+    """exec_state=inflight 的写操作：执行了但没补上结果，**可能已经生效**。"""
+    return {"items": store_for().pending_writes(older_than_minutes)}
+
+
+@app.post("/api/writes/{call_id}/resolve")
+def resolve_write(call_id: int, body: WriteResolve,
+                  _: Principal = Depends(require('agent:approval:decide'))):
+    try:
+        store_for().resolve_write(call_id, exec_state=body.exec_state, note=body.note)
+    except KeyError:
+        raise HTTPException(404, "这条写入不存在或已核对过")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "call_id": call_id, "exec_state": body.exec_state}
 
 
 # ---------------- 审计 ----------------

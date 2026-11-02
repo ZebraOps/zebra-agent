@@ -236,38 +236,82 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                 return {"error": f"审批单 {approval_id} 状态为 {row['status']}，不可执行"}
             approved_by = row.get("decided_by")
 
-        # ---------- 执行 ----------
+        is_write = spec["risk"] != "read"
+
+        # ---------- 写操作：先记 in-flight，再执行 ----------
+        # HTTP 和 PG 没法真原子。能做到的是：执行前一定先留下「我要写」的证据，
+        # 万一执行到一半挂了，数据库里仍有 inflight 行能对上账，而不是凭空消失。
+        call_id = None
+        if is_write:
+            try:
+                call_id = store.begin_call(tool=tool["name"], action=action, perm=spec["perm"],
+                                           risk=spec["risk"], args=args,
+                                           approved_by=approved_by, approval_id=approval_id)
+            except Exception as exc:                  # noqa: BLE001
+                # 记账不可用就不执行写：宁可拒绝，也不要做出无迹可查的变更
+                return {"error": "audit_unavailable",
+                        "detail": f"记账不可用，已拒绝执行写操作：{exc}"}
+
         started = time.time()
-        result = client.call(spec["method"], gw_path, params=params or {},
-                             query=query or {}, body=body)
+        try:
+            result = client.call(spec["method"], gw_path, params=params or {},
+                                 query=query or {}, body=body)
+        except Exception as exc:                      # noqa: BLE001 - 网络层异常也要落账
+            if call_id is not None:
+                try:
+                    store.finish_call(call_id, http_status=None, result=None,
+                                      error=f"{type(exc).__name__}: {exc}"[:500],
+                                      exec_state="unknown")
+                except Exception:                     # noqa: BLE001
+                    pass
+            return {"error": "upstream_failed", "detail": f"{type(exc).__name__}: {exc}",
+                    "note": "写入结果未知，已记为 exec_state=unknown，请人工核对"}
         duration = (time.time() - started) * 1000
         ok = 200 <= result["http_status"] < 300
 
         # ---------- Verify（只有写操作需要）----------
         verify_status = "n/a"
-        if spec["risk"] != "read":
+        if is_write:
             verify_status = None                      # 默认未验证 → 会进 v_unverified_writes
             rule = (rules or {}).get((tool["name"], action))
             if ok and rule and registry:
-                vr = run_verify(rule, registry, client, params or {}, request_body=body)
-                verify_status = "verified" if vr["status"] == "verified" else vr["status"]
-                result["_verify"] = vr
+                try:
+                    vr = run_verify(rule, registry, client, params or {}, request_body=body)
+                    verify_status = "verified" if vr["status"] == "verified" else vr["status"]
+                    result["_verify"] = vr
+                except Exception as exc:              # noqa: BLE001
+                    # 验证本身炸了不能吞掉写记录：写已经生效，这里如实标 verify_error
+                    verify_status = "verify_error"
+                    result["_verify"] = {"status": "verify_error",
+                                         "detail": f"{type(exc).__name__}: {exc}"}
             elif ok and not rule:
                 result["_verify"] = {"status": "unverified",
                                      "detail": "该写动作还没定义验证规则（tools/verify_rules.yaml）"}
 
-        store.log_call(
-            tool=tool["name"], action=action, perm=spec["perm"], risk=spec["risk"],
-            args=args, dry_run=dry_run, http_status=result["http_status"],
-            duration_ms=duration, approved_by=approved_by,
-            approval_id=approval_id if spec["risk"] != "read" else None,
-            verify_status=verify_status,
-            error=None if ok else json.dumps(result["body"], ensure_ascii=False)[:500],
-        )
+        err_text = None if ok else json.dumps(result["body"], ensure_ascii=False)[:500]
 
-        if spec["risk"] != "read" and approval_id is not None:
-            store.mark_executed(int(approval_id), ok=ok, result=result["body"],
-                                error=None if ok else "upstream_non_2xx")
+        if is_write and call_id is not None:
+            try:
+                store.finish_call(call_id, http_status=result["http_status"],
+                                  result=result["body"], error=err_text,
+                                  duration_ms=duration, verify_status=verify_status,
+                                  exec_state="done" if ok else "failed")
+            except Exception as exc:                  # noqa: BLE001
+                result["_audit_warning"] = f"写已执行但补记结果失败：{exc}；行 {call_id} 仍为 inflight"
+        else:
+            store.log_call(
+                tool=tool["name"], action=action, perm=spec["perm"], risk=spec["risk"],
+                args=args, dry_run=dry_run, http_status=result["http_status"],
+                duration_ms=duration, approved_by=approved_by,
+                approval_id=None, verify_status=verify_status, error=err_text,
+            )
+
+        if is_write and approval_id is not None:
+            try:
+                store.mark_executed(int(approval_id), ok=ok, result=result["body"],
+                                    error=None if ok else "upstream_non_2xx")
+            except Exception as exc:                  # noqa: BLE001
+                result["_audit_warning"] = f"审批单 {approval_id} 状态未更新：{exc}"
         return result
 
     impl.__doc__ = (f"{tool['service']} · {tool['resource']}；风险上限 {tool['risk_max']}。"
