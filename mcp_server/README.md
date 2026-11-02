@@ -60,6 +60,16 @@ Verify 规则：`tools/verify_rules.yaml`（手写，4 条）+ `tools/verify_rul
 server 会把它拼进工具描述（模型据此知道某个 action 该带哪些字段）。
 当前覆盖 85/159 个动作（53%）——CICD 的 `/swagger/doc.json` 返回 500，暂无法抽取。
 
+## 回滚
+
+```bash
+python -m zebra_mcp.rollback_cli <approval_id> --by <人> [--dry-run]
+```
+
+依据审批单里的 `pre_state`（执行前快照）。只支持 PUT/PATCH 类动作：
+`create` 需要 delete 补偿（destructive 未开放），`delete` 没有快照无法恢复。
+回滚会在 `agent_tool_call` 里留一行，`rollback_of` 指向被回滚的那次执行。
+
 ## 已知问题
 
 1. `GET /api/users/{user_id}` **上游 500** —— ZebraRBAC 的响应模型（`user_id/superuser/status/ctime`）与返回对象不匹配（`ResponseValidationError`）。这是被测系统的真实缺陷，工具层如实上报 `http_status: 500`。

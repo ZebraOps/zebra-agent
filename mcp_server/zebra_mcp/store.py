@@ -96,7 +96,8 @@ class Store:
     def log_call(self, *, tool: str, action: str, perm: str, risk: str, args: dict,
                  dry_run: bool, http_status: int | None, duration_ms: float,
                  approved_by: str | None = None, approval_id: int | None = None,
-                 verify_status: str | None = None, error: str | None = None) -> None:
+                 verify_status: str | None = None, error: str | None = None,
+                 rollback_of: int | None = None) -> None:
         record = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "trace_id": self._trace_id,
@@ -122,12 +123,12 @@ class Store:
             cur.execute(
                 """INSERT INTO agent_tool_call
                    (trace_id, step_no, tool, perm, risk, args, dry_run, approved_by,
-                    result, error, duration_ms, verify_status, approval_id)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    result, error, duration_ms, verify_status, approval_id, rollback_of)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (self._trace_id, self._step, tool, perm, risk,
                  json.dumps(args, ensure_ascii=False), dry_run, approved_by,
                  json.dumps({"http_status": http_status}, ensure_ascii=False), error,
-                 int(duration_ms), verify_status, approval_id),
+                 int(duration_ms), verify_status, approval_id, rollback_of),
             )
 
     def log_event(self, **fields) -> None:
@@ -143,17 +144,32 @@ class Store:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     # ---------- 审批 ----------
-    def create_approval(self, *, tool: str, action: str, perm: str, risk: str, args: dict) -> int:
+    def create_approval(self, *, tool: str, action: str, perm: str, risk: str, args: dict,
+                        pre_state: dict | None = None) -> int:
         if not self.available:
             raise RuntimeError("PG 不可用，无法创建审批单；写操作一律拒绝")
         with self._conn.cursor() as cur:
             cur.execute(
-                """INSERT INTO agent_approval (tool, action, perm, risk, args, args_digest, requested_by)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                """INSERT INTO agent_approval (tool, action, perm, risk, args, args_digest, requested_by, pre_state)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                 (tool, action, perm, risk, json.dumps(args, ensure_ascii=False),
-                 args_digest(args), self.actor),
+                 args_digest(args), self.actor,
+                 json.dumps(pre_state, ensure_ascii=False) if pre_state is not None else None),
             )
             return cur.fetchone()[0]
+
+    def find_tool_call_by_approval(self, approval_id: int) -> int | None:
+        """找到这次审批真正执行时写下的 tool_call 行（回滚要挂在它后面）。"""
+        if not self.available:
+            return None
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """SELECT id FROM agent_tool_call
+                   WHERE approval_id = %s AND dry_run = false
+                     AND COALESCE(args->>'action','') NOT LIKE 'rollback:%%'
+                   ORDER BY id DESC LIMIT 1""", (approval_id,))
+            row = cur.fetchone()
+            return row[0] if row else None
 
     def get_approval(self, approval_id: int) -> dict | None:
         if not self.available:

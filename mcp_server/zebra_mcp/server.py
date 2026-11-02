@@ -223,8 +223,20 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                     "note": "未执行。先不带 approval_id 调一次生成审批单，批准后带 approval_id 重调。",
                 }
             if approval_id is None:
+                # 执行前抓一份原状态：审批人能看到"从什么改成什么"，回滚也靠它
+                pre_state = None
+                if registry and params:
+                    getter = (registry.get(tool["name"]) or {}).get("get_one")
+                    if getter and all(p in (params or {}) for p in getter["params"]):
+                        snap = client.call(getter["method"], getter.get("gw_path") or getter["path"],
+                                           params=params or {}, query={}, body=None)
+                        data = (snap.get("body") or {}).get("data")
+                        if snap["http_status"] == 200 and isinstance(data, dict):
+                            pre_state = data
+
                 aid = store.create_approval(tool=tool["name"], action=action,
-                                            perm=spec["perm"], risk=spec["risk"], args=args)
+                                            perm=spec["perm"], risk=spec["risk"], args=args,
+                                            pre_state=pre_state)
                 store.log_event(event="pending_approval", tool=tool["name"], action=action,
                                 perm=spec["perm"], risk=spec["risk"], args=args,
                                 approval_id=aid)

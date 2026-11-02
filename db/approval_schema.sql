@@ -32,3 +32,7 @@ CREATE INDEX IF NOT EXISTS idx_approval_status ON agent_approval(status, created
 ALTER TABLE agent_tool_call ADD COLUMN IF NOT EXISTS approval_id bigint REFERENCES agent_approval(id);
 
 COMMENT ON TABLE agent_approval IS 'agent 写操作的审批队列：pending 必须人工 approve 后才会执行';
+
+-- 回滚支撑：执行前把对象的原状态存下来，回滚命令据此恢复
+ALTER TABLE agent_approval ADD COLUMN IF NOT EXISTS pre_state jsonb;
+COMMENT ON COLUMN agent_approval.pre_state IS '执行前的对象快照（用于回滚），由 server 在创建审批单时写入';
