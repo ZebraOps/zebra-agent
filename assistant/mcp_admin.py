@@ -17,19 +17,20 @@ PROBE_TIMEOUT = 20.0
 def list_servers() -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id, name, transport, command, args, url, enabled, descr,
-                              last_status, last_error, last_probe_at, tools
+                              last_status, last_error, last_probe_at, tools, read_only
                        FROM agent_mcp_server ORDER BY name""")
         rows = cur.fetchall()
     out = []
     for (sid, name, transport, command, args, url, enabled, descr,
-         last_status, last_error, last_probe_at, tools) in rows:
+         last_status, last_error, last_probe_at, tools, read_only) in rows:
         t = json.loads(tools) if isinstance(tools, str) else (tools or [])
         out.append({"id": sid, "name": name, "transport": transport, "command": command or "",
                     "args": json.loads(args) if isinstance(args, str) else (args or []),
                     "url": url or "", "enabled": enabled, "desc": descr or "",
                     "last_status": last_status or "unknown", "last_error": last_error or "",
                     "last_probe_at": str(last_probe_at) if last_probe_at else "",
-                    "tools": t, "tool_count": len(t)})
+                    "tools": t, "tool_count": len(t),
+                    "read_only": True if read_only is None else read_only})
     return out
 
 
@@ -53,6 +54,19 @@ def add_server(*, name: str, transport: str, desc: str = "", command: str = "",
              json.dumps(env or {}), desc),
         )
         return int(cur.fetchone()[0])
+
+
+def set_read_only(server_id: int, read_only: bool) -> None:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE agent_mcp_server SET read_only=%s WHERE id=%s", (read_only, server_id))
+        if cur.rowcount == 0:
+            raise KeyError(server_id)
+
+
+def enabled_servers(allow_write: bool = False) -> list[dict]:
+    """给小马用的服务器：启用 + （只读 或 本次允许写）。"""
+    return [s for s in list_servers()
+            if s["enabled"] and (s["read_only"] or allow_write)]
 
 
 def set_enabled(server_id: int, enabled: bool) -> None:

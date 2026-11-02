@@ -22,7 +22,8 @@ class ServerIn(BaseModel):
 
 
 class ToggleIn(BaseModel):
-    enabled: bool
+    enabled: bool | None = None
+    read_only: bool | None = None
 
 
 @router.get("/servers")
@@ -44,7 +45,10 @@ def add_server(body: ServerIn, _: Principal = Depends(_need_write)) -> dict:
 @router.patch("/servers/{server_id}")
 def toggle(server_id: int, body: ToggleIn, _: Principal = Depends(_need_write)) -> dict:
     try:
-        mcp_admin.set_enabled(server_id, body.enabled)
+        if body.enabled is not None:
+            mcp_admin.set_enabled(server_id, body.enabled)
+        if body.read_only is not None:
+            mcp_admin.set_read_only(server_id, body.read_only)
     except KeyError:
         raise HTTPException(404, "服务器不存在")
     return {"ok": True}

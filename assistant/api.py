@@ -60,11 +60,13 @@ def build_model() -> ModelGateway:
 
 def build_toolset_for(principal: Principal, token: str, trace_id: str | None = None,
                       skills: list[dict] | None = None,
-                      on_skill=None, session_id: int | None = None):
+                      on_skill=None, session_id: int | None = None,
+                      external_servers: list[dict] | None = None):
     return build_toolset(GATEWAY, token, allow_write=False, trace_id=trace_id,
                          actor=f"xiaoma:{principal.name or principal.sub}",
                          subjects=[f"user:{principal.sub}"],
-                         skills=skills, on_skill=on_skill, session_id=session_id)
+                         skills=skills, on_skill=on_skill, session_id=session_id,
+                         external_servers=external_servers)
 
 
 def _sse(event: str, data: dict) -> str:
@@ -142,8 +144,14 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                 capability.record_skill_use(name, session_id=session_id, trace_id=trace_id,
                                             how="tool", actor=principal.name or principal.sub)
 
+            try:
+                from assistant.mcp_admin import enabled_servers
+                external = enabled_servers(allow_write=False)
+            except Exception:                          # noqa: BLE001 - 注册表读不到不该挡住对话
+                external = []
             toolset = build_toolset_for(principal, token, trace_id=trace_id, skills=skills,
-                                        on_skill=on_skill, session_id=session_id)
+                                        on_skill=on_skill, session_id=session_id,
+                                        external_servers=external)
             if preloaded:
                 yield _sse("skill", {"preloaded": [sk["name"] for sk in preloaded],
                                      "available": [sk["name"] for sk in skills]})

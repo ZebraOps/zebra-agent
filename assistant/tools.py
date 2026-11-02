@@ -82,7 +82,8 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
                   trace_id: str | None = None, subjects: list[str] | None = None,
                   skills: list[dict] | None = None,
                   on_skill: Callable[[str], None] | None = None,
-                  session_id: int | None = None) -> Toolset:
+                  session_id: int | None = None,
+                  external_servers: list[dict] | None = None) -> Toolset:
     """构建工具集。
 
     subjects 形如 ["user:<sub>", "role:<角色名>"]：用于能力绑定裁剪。
@@ -133,6 +134,41 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
     ts.direct = {k: v for k, v in control.items() if k in allowed_control}
     ts.names.extend(ts.direct.keys())
     ts.schemas.extend([sc for sc in _CONTROL_SCHEMAS if sc["function"]["name"] in allowed_control])
+
+    # 外部 MCP 服务器：常驻会话，把它们的工具也接入（名字前缀 mcp_<server>__<tool>）
+    if external_servers:
+        from assistant import mcp_runtime
+        taken = set(ts.names)
+        for srv in external_servers:
+            sess = mcp_runtime.session_for(srv)
+            for tool_def in sess.list_tools():
+                # 控制面写工具（开事件/推进状态）必须走内部受控路径，不能从外部再挂一份绕过 allow_write
+                if tool_def["name"] in ("incident_open", "incident_advance"):
+                    continue
+                if tool_def["name"] in ts.names:
+                    continue                       # 平台原生已有同名工具，不重复挂一份
+                fname = mcp_runtime.tool_name(srv["name"], tool_def["name"])
+                if fname in taken:
+                    fname = fname[:56] + "_x"
+                schema = tool_def.get("input_schema") or {"type": "object", "properties": {}}
+                if not isinstance(schema, dict) or schema.get("type") != "object":
+                    schema = {"type": "object", "properties": {}}
+
+                def _call(_sess=sess, _tool=tool_def["name"], **_kwargs):
+                    return _sess.call(_tool, _kwargs)
+
+                ts.direct[fname] = _call
+                ts.names.append(fname)
+                taken.add(fname)
+                ts.schemas.append({
+                    "type": "function",
+                    "function": {
+                        "name": fname,
+                        "description": (f"[外部 MCP：{srv['name']}] "
+                                        + (tool_def.get("description") or tool_def["name"]))[:900],
+                        "parameters": schema,
+                    },
+                })
 
     # 技能：模型可以按需取正文（目录已经在 system 里，正文不预先塞满上下文）
     if skills:
