@@ -1,0 +1,108 @@
+# 运维手册（本地全栈）
+
+> 适用：本机 Windows 11 + Docker Desktop + kind 的完整栈。生产化前的一切都在这里跑。
+
+## 1. 启动顺序
+
+顺序不是随意的——网关要连 RBAC，小马要连网关和 PG。
+
+```bash
+# ① 基础设施（PG / Jenkins / registry）
+cd F:/code/ZebraAgent
+docker compose -f deploy/docker-compose.infra.yml up -d
+
+# ② 服务容器（gateway / cicd）
+docker compose -f deploy/docker-compose.services.yml up -d --build
+
+# ③ 本机 Python 服务（RBAC 4122 / RAG 4124 / 控制面 4125 / 小马 4126）
+cd F:/code/zebraops/ZebraRBAC && ./start.sh
+cd F:/code/zebraops/ZebraRAG  && ./start.sh
+cd F:/code/ZebraAgent && F:/code/.venv-mcp/Scripts/python.exe -m uvicorn agent_api.app:app --host 127.0.0.1 --port 4125
+cd F:/code/ZebraAgent && F:/code/.venv-mcp/Scripts/python.exe -m assistant.api
+
+# ④ 前端
+cd F:/code/zebraops/ZebraAdmin && npm run dev
+```
+
+## 2. 健康检查（一次看全）
+
+```bash
+for p in 4121 4122 4123 4124 4125 4126; do
+  echo "$p -> $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$p/health)"
+done
+```
+
+期望：全部 200。前端 4120 直接开页面。
+
+## 3. 常见故障对照表
+
+| 现象 | 根因 | 处理 |
+|---|---|---|
+| `agent_api` 启动报 `attempted relative import with no known parent package` | 在 `agent_api/` 目录里用 `app:app` | 回到仓库根，用 `-m uvicorn agent_api.app:app` |
+| 页面白屏 + Vite 报 `Unterminated string constant` | 用脚本生成 `.tsx`，`\n` 被写成真实换行 | 改 `String.fromCharCode(10)`，源码用 patch/write_file 直接写 |
+| 能力页/审批台空白但 `tsc` 通过 | 同上——`tsc` 通过 ≠ Vite 能编译 | 拉一次模块 URL：`curl -o /dev/null -w "%{http_code}" http://127.0.0.1:4120/src/views/...` |
+| 网关 403 且 body 为空、带 `Vary: Origin` | CORS 白名单没含该来源 | 加进 `ZEBRA_GW_APP_ALLOWORIGINS` |
+| 网关 401 | JWT 过期，或 RBAC 与 Gateway 的 `SECRET_KEY` 不一致 | 重新登录；核对两侧密钥 |
+| CICD 连 K8s 报 `root certificates file with insecure flag` | `skip_verify=true` 时仍传了 `CAData` | 跳过验证时清空 `CAData` |
+| CICD 连 K8s 报 `failed to find any PEM data` | kubeconfig 证书是 base64 被当 PEM | `normalizeCertData()` 兼容两种格式 |
+| 小马审批通过但没执行 | 批准后没有续跑 | 审批单必须带 `session_id`，批准时调 `POST /assistant/resume` |
+| 会话标题变成答案本身 | 模型把答案当标题写回 | `titles.summarize` 拒绝"标题=答案或答案前缀" |
+| `go build` 报 `cannot write multiple packages to non-directory` | `-o /dev/null ./...` 用法错 | 用 `go build ./...`，`GOTMPDIR` 指到 `$LOCALAPPDATA/Temp/gobuild` |
+| `git push` 卡住无输出 | Windows Git Credential Manager 弹窗（不可见） | `-c credential.helper=` 清空凭据管理器，用临时 remote |
+| docker pull 超时 | 国内网络 | 镜像源 `docker.m.daocloud.io` |
+
+## 4. 端口占用排查
+
+```bash
+netstat -ano | grep -E "412[0-6]" | head
+# 杀进程（Windows）
+taskkill //PID <pid> //F
+```
+
+## 5. 数据库
+
+```bash
+# 进 PG
+docker exec -it zebra-pg psql -U zebra -d zebra_cicd
+
+# 看一下最近 5 次工具调用和验证结果
+SELECT id, tool_name, action, exec_state, verify_status
+FROM agent_tool_call ORDER BY id DESC LIMIT 5;
+
+# 写入对账（应为 0）
+SELECT count(*) FROM v_orphan_writes;
+
+# 待审批
+SELECT id, status, tool_name, created_at FROM agent_approval
+WHERE status IN ('pending','approved') ORDER BY id DESC LIMIT 10;
+```
+
+## 6. 重建某条链路
+
+| 目标 | 命令 |
+|---|---|
+| 重建 CICD 容器 | `docker compose -f deploy/docker-compose.services.yml up -d --build cicd` |
+| 重建网关 | 同上，服务名换 `gateway` |
+| 重建 RBAC 表 | `cd ZebraRBAC && python init_db.py`（会重建，慎用） |
+| 重装 kind 集群 | `kind delete cluster --name zebra && kind create cluster --name zebra --image docker.m.daocloud.io/kindest/node:v1.31.0` |
+| 更新小马技能 | 页面「能力管理 → 技能 → 编辑」，DB 为准 |
+
+## 7. 测试
+
+```bash
+cd F:/code/ZebraAgent
+F:/code/.venv-mcp/Scripts/python.exe -m pytest tests -q
+```
+
+当前 **90+ passed**。前端：`cd ZebraAdmin && npx tsc --noEmit`，必须 0 错误。
+
+## 8. 凭据
+
+| 位置 | 内容 | 是否入库 |
+|---|---|---|
+| `ZebraAgent/deploy/.env` | PG / JWT / 模型 key / GitLab token | 否 |
+| `ZebraAgent/deploy/local/stack.env` | 本地运行环境 | 否（模板 `.example` 入库） |
+| `zebraops/ZebraRBAC/.env` | PG 连接 | 否（模板 `.env.example` 入库） |
+| `configs.yaml`（Go 服务） | 敏感字段已清空 | 是（值由环境变量注入） |
+
+**任何 token / 口令 / key 都不得进代码、进 Notion、进聊天。**
