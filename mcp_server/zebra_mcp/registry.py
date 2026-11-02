@@ -66,8 +66,18 @@ def load_hints() -> dict:
     return data.get("hints") or {}
 
 
-def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict) -> dict:
-    """执行一条验证：按规则回查，返回 {status, detail}。"""
+def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
+               request_body: dict | None = None) -> dict:
+    """执行一条验证：按规则回查，返回 {status, detail}。
+
+    expect 支持：
+      http_status: 200                  —— 回查的状态码
+      json_path + equals                —— 回查结果里某字段固定等于某值
+      json_path + equals_from_body      —— 回查结果里某字段等于**这次请求体**里的同名值
+                                           （写操作最常用的写法：写入什么就验证什么）
+                                           可写字符串（与 json_path 同名）或 {json_path: 字段名}
+      must_be_non_empty + json_path     —— 非空
+    """
     then = rule.get("then") or {}
     spec = (registry.get(then.get("tool")) or {}).get(then.get("action"))
     if spec is None:
@@ -84,9 +94,34 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict) 
         ok = False
         reasons.append(f"http_status={res['http_status']} 期望 {expect['http_status']}")
 
-    body = res.get("body") or {}
+    resp_body = res.get("body") or {}
+    def _dig(obj, path):
+        target = obj
+        for part in str(path or "").split("."):
+            if part and isinstance(target, dict):
+                target = target.get(part)
+            else:
+                return None
+        return target
+
+    if expect.get("json_path") and "equals" in expect:
+        got = _dig(resp_body, expect["json_path"])
+        if got != expect["equals"]:
+            ok = False
+            reasons.append(f"{expect['json_path']}={got!r} 期望 {expect['equals']!r}")
+
+    efb = expect.get("equals_from_body") or {}
+    if isinstance(efb, str):            # 简写：字段名与上面 json_path 同名
+        efb = {expect.get("json_path"): efb}
+    for path, field in efb.items():
+        want = (request_body or {}).get(field)
+        got = _dig(resp_body, path)
+        if got != want:
+            ok = False
+            reasons.append(f"{path}={got!r} 期望写入值 {want!r}")
+
     if expect.get("must_be_non_empty"):
-        target = body
+        target = resp_body
         for part in str(expect.get("json_path", "")).split("."):
             if part and isinstance(target, dict):
                 target = target.get(part)
@@ -162,7 +197,10 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                 # 执行前抓一份原状态：审批人能看到"从什么改成什么"，回滚也靠它
                 pre_state = None
                 if registry and params:
-                    getter = (registry.get(tool["name"]) or {}).get("get_one")
+                    # 用哪个动作抓现值：update_one_2 → get_one_2，update_one → get_one，delete_one → get_one
+                    acts = registry.get(tool["name"]) or {}
+                    suffix = action.split("_", 1)[1] if "_" in action else action
+                    getter = acts.get(f"get_{suffix}") or acts.get("get_one")
                     if getter and all(p in (params or {}) for p in getter["params"]):
                         snap = client.call(getter["method"], getter.get("gw_path") or getter["path"],
                                            params=params or {}, query={}, body=None)
@@ -211,7 +249,7 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
             verify_status = None                      # 默认未验证 → 会进 v_unverified_writes
             rule = (rules or {}).get((tool["name"], action))
             if ok and rule and registry:
-                vr = run_verify(rule, registry, client, params or {})
+                vr = run_verify(rule, registry, client, params or {}, request_body=body)
                 verify_status = "verified" if vr["status"] == "verified" else vr["status"]
                 result["_verify"] = vr
             elif ok and not rule:

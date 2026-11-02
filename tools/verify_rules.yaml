@@ -34,3 +34,21 @@ rules:
     action: delete_one
     then: { tool: rbac_users, action: get_one, params_from: path }
     expect: { http_status: 404 }
+
+  # 改应用：回查该应用，健康检查地址必须等于刚写进去的值
+  # update_one_2 = PUT /api/applications/{id}（应用本体），update_one = 模板
+  - tool: cicd_applications
+    action: update_one_2
+    then: { tool: cicd_applications, action: get_one_2, params_from: path }
+    expect:
+      http_status: 200
+      json_path: data.health_check_url
+      equals_from_body: health_check_url
+
+  - tool: cicd_applications
+    action: update_one
+    then: { tool: cicd_applications, action: get_one, params_from: path }
+    expect:
+      http_status: 200
+      json_path: data.health_check_url
+      equals_from_body: health_check_url

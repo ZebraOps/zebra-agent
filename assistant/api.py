@@ -51,6 +51,7 @@ class ChatIn(BaseModel):
     message: str
     session_id: int | None = None
     page_ctx: dict | None = None
+    allow_write: bool = False        # 写模式：默认关，开了模型才能提议写操作（仍要人工审批）
 
 
 def build_model() -> ModelGateway:
@@ -61,8 +62,9 @@ def build_model() -> ModelGateway:
 def build_toolset_for(principal: Principal, token: str, trace_id: str | None = None,
                       skills: list[dict] | None = None,
                       on_skill=None, session_id: int | None = None,
-                      external_servers: list[dict] | None = None):
-    return build_toolset(GATEWAY, token, allow_write=False, trace_id=trace_id,
+                      external_servers: list[dict] | None = None,
+                      allow_write: bool = False):
+    return build_toolset(GATEWAY, token, allow_write=allow_write, trace_id=trace_id,
                          actor=f"xiaoma:{principal.name or principal.sub}",
                          subjects=[f"user:{principal.sub}"],
                          skills=skills, on_skill=on_skill, session_id=session_id,
@@ -151,12 +153,20 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                 external = []
             toolset = build_toolset_for(principal, token, trace_id=trace_id, skills=skills,
                                         on_skill=on_skill, session_id=session_id,
-                                        external_servers=external)
+                                        external_servers=external,
+                                        allow_write=bool(body.allow_write))
             if preloaded:
                 yield _sse("skill", {"preloaded": [sk["name"] for sk in preloaded],
                                      "available": [sk["name"] for sk in skills]})
             messages = build_messages("", body.page_ctx, history, body.message,
                                       skills=skills, preloaded=preloaded)
+            if body.allow_write:
+                messages[0]["content"] += (
+                    chr(10) + "【当前为写模式】" + chr(10)
+                    + "- 写操作分两步：先 dry_run=true 说明影响；再不带 approval_id 调用一次，生成待审批单。" + chr(10)
+                    + "- 只有用户明确说「审批单 N 已批准」时，才带 approval_id=N 真正执行；永远不要自己声称已批准。" + chr(10)
+                    + "- 写操作的 body 必须**先 get_one 拿到现值，把全部必填字段补全**，只改要改的那个字段，"
+                      "不要只传改动项（后端是多字段整体更新，缺字段会写坏数据）。" + chr(10))
 
             q: queue.Queue = queue.Queue()
             done_marker = object()

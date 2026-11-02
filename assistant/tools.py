@@ -55,7 +55,7 @@ class Toolset:
             return {"error": "tool_failed", "tool": name, "detail": str(exc)[:300]}
 
 
-def _schema_for(tool: dict, actions: list[dict]) -> dict:
+def _schema_for(tool: dict, actions: list[dict], allow_write: bool = False) -> dict:
     return {
         "type": "function",
         "function": {
@@ -70,6 +70,11 @@ def _schema_for(tool: dict, actions: list[dict]) -> dict:
                     "params": {"type": "object", "description": "路径参数，如 {\"id\": 1}"},
                     "query": {"type": "object", "description": "查询参数，如 {\"page\": 1}"},
                     "body": {"type": "object", "description": "请求体（写操作用）"},
+                    **({"dry_run": {"type": "boolean",
+                                    "description": "写操作：true 表示只预览不执行，不产生审批单"},
+                        "approval_id": {"type": "integer",
+                                        "description": "写操作：人工已批准后，带上审批单号才真正执行"}}
+                       if allow_write and any(a["risk"] != "read" for a in actions) else {}),
                 },
                 "required": ["action"],
             },
@@ -122,7 +127,7 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
         impl._exposed_actions = [a["id"] for a in exposed]     # dispatch 用它做二次校验
         ts.impls[tool["name"]] = impl
         ts.names.append(tool["name"])
-        ts.schemas.append(_schema_for(tool, exposed))
+        ts.schemas.append(_schema_for(tool, exposed, allow_write=allow_write))
 
     # 控制面（事件 / 审批）：只读工具永远可用；开事件 / 推状态属于写操作，受 allow_write 门控。
     # 审批（approve/decide）永远不提供 —— 那是人的权力。

@@ -1,0 +1,29 @@
+# 回滚规则：写操作怎么退回去
+#
+# 只对「改」类动作有意义：改之前我们抓了 pre_state（原值），回滚就是把它写回去，
+# 然后再验证一次「真的回到原值了」。
+# 创建类动作没有 pre_state，回滚要用删除，等真需要时再加（不要凭想象写）。
+rules:
+  - tool: cicd_applications
+    action: update_one_2
+    mode: restore_pre_state
+    body_fields: [repo_id, c_name, e_name, listen_port,
+                  health_check_type, health_check_url, description]
+    verify:
+      then: { tool: cicd_applications, action: get_one_2, params_from: path }
+      expect:
+        http_status: 200
+        json_path: data.health_check_url
+        equals_from_body: health_check_url
+
+  - tool: cicd_applications
+    action: update_one
+    mode: restore_pre_state
+    body_fields: [repo_id, c_name, e_name, listen_port,
+                  health_check_type, health_check_url, description]
+    verify:
+      then: { tool: cicd_applications, action: get_one, params_from: path }
+      expect:
+        http_status: 200
+        json_path: data.health_check_url
+        equals_from_body: health_check_url

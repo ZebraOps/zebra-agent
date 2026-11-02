@@ -158,10 +158,19 @@ def list_approvals(status: str = "pending", limit: int = 20,
                    _: Principal = Depends(require('agent:read'))):
     s = store_for()
     with s._conn.cursor() as cur:
-        cur.execute("""SELECT id, created_at, tool, action, perm, risk, args, pre_state,
-                              status, requested_by, decided_by, origin
-                       FROM agent_approval WHERE (%s = 'all' OR status = %s)
-                       ORDER BY id DESC LIMIT %s""", (status, status, limit))
+        cur.execute("""SELECT a.id, a.created_at, a.tool, a.action, a.perm, a.risk, a.args,
+                              a.pre_state, a.status, a.requested_by, a.decided_by, a.origin,
+                              a.executed_at, a.decided_at, a.rolled_back_at, a.error,
+                              (SELECT tc.verify_status FROM agent_tool_call tc
+                                WHERE tc.approval_id = a.id AND tc.dry_run = false
+                                  AND COALESCE(tc.args->>'action','') NOT LIKE 'rollback:%%'
+                                ORDER BY tc.id DESC LIMIT 1) AS verify_status,
+                              (SELECT tc.id FROM agent_tool_call tc
+                                WHERE tc.approval_id = a.id AND tc.dry_run = false
+                                  AND COALESCE(tc.args->>'action','') NOT LIKE 'rollback:%%'
+                                ORDER BY tc.id DESC LIMIT 1) AS tool_call_id
+                       FROM agent_approval a WHERE (%s = 'all' OR a.status = %s)
+                       ORDER BY a.id DESC LIMIT %s""", (status, status, limit))
         cols = [c[0] for c in cur.description]
         return {"items": [dict(zip(cols, r)) for r in cur.fetchall()]}
 
@@ -177,6 +186,24 @@ def decide_approval(approval_id: int, body: ApprovalDecision,
         raise HTTPException(409, f"审批单状态是 {row['status']}，只能处理 pending")
     ok = s.decide(approval_id, approve=body.approve, by=body.by)
     return {"ok": ok, "status": "approved" if body.approve else "rejected"}
+
+
+@app.post("/api/approvals/{approval_id}/rollback")
+def rollback_approval_endpoint(approval_id: int,
+                               authorization: str | None = Header(default=None),
+                               principal: Principal = Depends(require('agent:approval:decide'))):
+    """把已执行的写操作退回去（只有「改」类有回滚规则的动作可回滚）。"""
+    from agent_api.rollback import RollbackError, rollback_approval
+
+    token = (authorization or "").partition(" ")[2].strip()
+    if not token:
+        raise HTTPException(401, "Bearer token 为空")
+    try:
+        return rollback_approval(store=store_for(principal.name or principal.sub),
+                                 gateway=os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121"),
+                                 token=token, approval_id=approval_id)
+    except RollbackError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 # ---------------- 审计 ----------------

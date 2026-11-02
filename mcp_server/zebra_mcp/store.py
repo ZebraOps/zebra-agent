@@ -217,6 +217,18 @@ class Store:
                 ("executed" if ok else "failed", json.dumps(result, ensure_ascii=False), error, approval_id),
             )
 
+    def mark_rolled_back(self, approval_id: int, *, result: Any, error: str | None = None) -> None:
+        """回滚完成：审批单进 rolled_back，原始结果保留在 result 里。"""
+        if not self.available:
+            return
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """UPDATE agent_approval SET status='rolled_back', rolled_back_at=now(),
+                          rollback_result=%s, rollback_error=%s
+                   WHERE id=%s""",
+                (json.dumps(result, ensure_ascii=False), error, approval_id),
+            )
+
     # ---------- 给 CLI 用的 ----------
     def decide(self, approval_id: int, approve: bool, by: str) -> bool:
         if not self.available:
