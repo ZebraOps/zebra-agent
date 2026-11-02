@@ -79,7 +79,10 @@ def _schema_for(tool: dict, actions: list[dict]) -> dict:
 
 def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
                   catalog_path: Path | None = None, actor: str = "xiaoma",
-                  trace_id: str | None = None, subjects: list[str] | None = None) -> Toolset:
+                  trace_id: str | None = None, subjects: list[str] | None = None,
+                  skills: list[dict] | None = None,
+                  on_skill: Callable[[str], None] | None = None,
+                  session_id: int | None = None) -> Toolset:
     """构建工具集。
 
     subjects 形如 ["user:<sub>", "role:<角色名>"]：用于能力绑定裁剪。
@@ -130,6 +133,45 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
     ts.direct = {k: v for k, v in control.items() if k in allowed_control}
     ts.names.extend(ts.direct.keys())
     ts.schemas.extend([sc for sc in _CONTROL_SCHEMAS if sc["function"]["name"] in allowed_control])
+
+    # 技能：模型可以按需取正文（目录已经在 system 里，正文不预先塞满上下文）
+    if skills:
+        names = [sk["name"] for sk in skills]
+
+        def load_skill(name: str) -> dict:
+            if name not in names:
+                return {"error": "unknown_skill", "available": names}
+            row = capability.get_skill(name)
+            if not row:
+                return {"error": "unknown_skill", "available": names}
+            body = row["body"] or ""
+            if len(body) > 6000:
+                body = body[:6000] + "…[截断]"
+            if on_skill:
+                try:
+                    on_skill(name)
+                except Exception:                     # noqa: BLE001 - 审计失败不影响回答
+                    pass
+            try:                                      # 与业务工具同一条审计链
+                store.log_call(tool="load_skill", action=name, perm="", risk="read",
+                               args={"name": name}, dry_run=False, http_status=200,
+                               duration_ms=0.0)
+            except Exception:                         # noqa: BLE001
+                pass
+            return {"name": name, "desc": row["desc"], "body": body}
+
+        ts.direct["load_skill"] = load_skill
+        ts.names.append("load_skill")
+        ts.schemas.append({
+            "type": "function",
+            "function": {
+                "name": "load_skill",
+                "description": "读取某个技能（skill）的完整正文。技能是对某类问题的处理步骤，先看执行步骤再动手。",
+                "parameters": {"type": "object", "properties": {
+                    "name": {"type": "string", "enum": names, "description": "技能名"}},
+                    "required": ["name"]},
+            },
+        })
     return ts
 
 

@@ -15,6 +15,16 @@ SYSTEM_TEMPLATE = """你是 ZebraOps 平台的运维助手「小马」。
 
 """
 
+SKILL_CATALOG_BLOCK = """
+可用技能（需要时调用 load_skill 取正文，不要凭名字猜内容）：
+{items}
+"""
+
+SKILL_BODY_BLOCK = """
+本次参考的技能全文（与问题相关，已自动加载）：
+{items}
+"""
+
 CONTEXT_BLOCK = """
 当前页面：{path}
 选中对象：{selection}
@@ -26,12 +36,22 @@ MAX_HISTORY_CHARS = 24000     # 历史总字符预算：超了从最早的一条
 
 def build_messages(system: str, page_ctx: dict | None, history: list[dict],
                    user_msg: str, max_turns: int = 8,
-                   max_chars: int = MAX_HISTORY_CHARS) -> list[dict]:
+                   max_chars: int = MAX_HISTORY_CHARS,
+                   skills: list[dict] | None = None,
+                   preloaded: list[dict] | None = None) -> list[dict]:
     page_ctx = page_ctx or {}
     selection = {k: v for k, v in page_ctx.items() if k != "path"}
     # 页面上下文始终追加在 system 末尾——自定义 system 不必知道这个约定，
     # 少一个「调用方忘了留占位符 → 助手看不到当前页面」的坑。
-    system_text = (system or SYSTEM_TEMPLATE).rstrip() + CONTEXT_BLOCK.format(
+    system_text = (system or SYSTEM_TEMPLATE).rstrip()
+    if skills:
+        catalog = chr(10).join(f"- {sk['name']}：{sk.get('desc', '')}" for sk in skills)
+        system_text += SKILL_CATALOG_BLOCK.format(items=catalog)
+    if preloaded:
+        bodies = (chr(10) * 2).join(
+            f"### {sk['name']}" + chr(10) + (sk.get('body') or "") for sk in preloaded)
+        system_text += SKILL_BODY_BLOCK.format(items=bodies)
+    system_text += CONTEXT_BLOCK.format(
         path=page_ctx.get("path", "未知"),
         selection=selection or "无",
     )

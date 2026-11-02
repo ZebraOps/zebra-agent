@@ -174,3 +174,35 @@ def test_skill_history_api(admin_token):
         with capability._conn() as c2, c2.cursor() as cur:
             cur.execute("DELETE FROM agent_skill WHERE name = 'api-hist'")
             cur.execute("DELETE FROM agent_skill_history WHERE name = 'api-hist'")
+
+
+def test_skills_into_prompt_and_load_tool(admin_token):
+    """技能真正生效：目录进 system、按问题预载、load_skill 可读正文、留审计。"""
+    from assistant.context import build_messages
+    from assistant.tools import build_toolset
+
+    skills = capability.visible_skills([])
+    names = [s["name"] for s in skills]
+    assert "k8s-pod-triage" in names
+
+    picked = capability.pick_skills("这个 pod 一直 CrashLoopBackOff 怎么排查", skills)
+    assert picked and picked[0]["name"] == "k8s-pod-triage", [p["name"] for p in picked]
+    assert capability.pick_skills("今天天气怎么样", skills) == []
+
+    body = capability.get_skill("k8s-pod-triage")["body"]
+    msgs = build_messages("", {"path": "/agent"}, [], "pod 重启",
+                          skills=skills, preloaded=[{"name": "k8s-pod-triage", "body": body}])
+    sysmsg = msgs[0]["content"]
+    assert "可用技能" in sysmsg and "k8s-pod-triage" in sysmsg
+    assert "本次参考的技能全文" in sysmsg and "Pod 排障" in sysmsg
+
+    seen = []
+    ts = build_toolset("http://127.0.0.1:4121", admin_token, skills=skills,
+                       on_skill=seen.append)
+    assert "load_skill" in ts.names
+    res = ts.dispatch("load_skill", {"name": "k8s-pod-triage"})
+    assert res["name"] == "k8s-pod-triage" and "步骤" in res["body"]
+    assert seen == ["k8s-pod-triage"]
+
+    bad = ts.dispatch("load_skill", {"name": "不存在"})
+    assert bad["error"] == "unknown_skill"

@@ -27,6 +27,7 @@ from assistant import sessions
 from assistant.context import build_messages
 from assistant.loop import run_turn
 from assistant.modelgw import ModelGateway
+from assistant import capability
 from assistant.tools import build_toolset
 from mcp_server.zebra_mcp.registry import ROOT
 from mcp_server.zebra_mcp.store import Store
@@ -57,10 +58,13 @@ def build_model() -> ModelGateway:
     return ModelGateway(default_config(), recorder=lambda rec: None)
 
 
-def build_toolset_for(principal: Principal, token: str, trace_id: str | None = None):
+def build_toolset_for(principal: Principal, token: str, trace_id: str | None = None,
+                      skills: list[dict] | None = None,
+                      on_skill=None, session_id: int | None = None):
     return build_toolset(GATEWAY, token, allow_write=False, trace_id=trace_id,
                          actor=f"xiaoma:{principal.name or principal.sub}",
-                         subjects=[f"user:{principal.sub}"])
+                         subjects=[f"user:{principal.sub}"],
+                         skills=skills, on_skill=on_skill, session_id=session_id)
 
 
 def _sse(event: str, data: dict) -> str:
@@ -121,8 +125,30 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
 
             gw = build_model()
             gw.recorder = recorder
-            toolset = build_toolset_for(principal, token, trace_id=trace_id)
-            messages = build_messages("", body.page_ctx, history, body.message)
+
+            # 技能：可见集合（启用 + 绑定）→ 按问题选一个预载 → 其余留给 load_skill
+            subjects = [f"user:{principal.sub}"]
+            skills = capability.visible_skills(subjects)
+            preloaded = capability.pick_skills(body.message, skills, limit=1)
+            for sk in preloaded:
+                try:
+                    capability.record_skill_use(sk["name"], session_id=session_id,
+                                                trace_id=trace_id, how="preload",
+                                                actor=principal.name or principal.sub)
+                except Exception:                      # noqa: BLE001
+                    log.exception("记录技能使用失败（%s）", sk["name"])
+
+            def on_skill(name: str) -> None:
+                capability.record_skill_use(name, session_id=session_id, trace_id=trace_id,
+                                            how="tool", actor=principal.name or principal.sub)
+
+            toolset = build_toolset_for(principal, token, trace_id=trace_id, skills=skills,
+                                        on_skill=on_skill, session_id=session_id)
+            if preloaded:
+                yield _sse("skill", {"preloaded": [sk["name"] for sk in preloaded],
+                                     "available": [sk["name"] for sk in skills]})
+            messages = build_messages("", body.page_ctx, history, body.message,
+                                      skills=skills, preloaded=preloaded)
 
             q: queue.Queue = queue.Queue()
             done_marker = object()

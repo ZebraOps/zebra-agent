@@ -183,6 +183,48 @@ def update_skill(name: str, *, body: str | None = None, desc: str | None = None,
     _snapshot_skill(name, action="save", saved_by=saved_by or "")
 
 
+def visible_skills(subjects: list[str] | None = None) -> list[dict]:
+    """当前主体能看到的技能（启用 + 绑定放行），只给元数据，不带正文。"""
+    allowed = allowed_targets(subjects or [], "skill")
+    out = []
+    for row in list_skills():
+        if not row.get("enabled", True):
+            continue
+        if allowed is not None and row["name"] not in allowed:
+            continue
+        out.append(row)
+    return out
+
+
+def record_skill_use(skill_name: str, *, session_id: int | None = None,
+                     trace_id: str = "", how: str = "preload", actor: str = "") -> None:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO agent_skill_use (session_id, trace_id, skill_name, how, actor)
+               VALUES (%s,%s,%s,%s,%s)""",
+            (session_id, trace_id, skill_name, how, actor),
+        )
+
+
+def pick_skills(question: str, skills: list[dict], limit: int = 1) -> list[dict]:
+    """按问题挑最相关的技能（简单关键词打分，不引入向量检索）。"""
+    if not skills:
+        return []
+    q = question.lower()
+    # 中文按 2 字滑窗，英文按词
+    grams = {q[i:i + 2] for i in range(len(q) - 1) if q[i:i + 2].strip()}
+    words = {w for w in re.findall(r"[a-z][a-z0-9_-]{2,}", q)}
+    scored = []
+    for sk in skills:
+        text = f"{sk['name']} {sk.get('desc', '')}".lower()
+        score = sum(2 for w in words if w in text)
+        score += sum(1 for g in grams if g in text)
+        scored.append((score, sk))
+    scored.sort(key=lambda x: -x[0])
+    best = [sk for sc, sk in scored if sc > 0][:limit]
+    return best
+
+
 def _snapshot_skill(name: str, *, action: str = "save", saved_by: str = "", note: str = "") -> None:
     """把技能**当前状态**写一条历史快照（不可变）。"""
     row = get_skill(name)
