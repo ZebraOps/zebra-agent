@@ -27,7 +27,7 @@ from assistant import sessions
 from assistant.context import build_messages
 from assistant.loop import run_turn
 from assistant.modelgw import ModelGateway
-from assistant import capability
+from assistant import capability, memory
 from assistant.tools import build_toolset
 from mcp_server.zebra_mcp.registry import ROOT
 from mcp_server.zebra_mcp.store import Store
@@ -41,10 +41,12 @@ app = FastAPI(title="小马 · ZebraOps 运维助手", version="0.1.0")
 from assistant.model_api import router as model_router          # noqa: E402
 from assistant.capability_api import router as cap_router       # noqa: E402
 from assistant.mcp_api import router as mcp_router              # noqa: E402
+from assistant.memory_api import router as memory_router        # noqa: E402
 
 app.include_router(model_router)
 app.include_router(cap_router)
 app.include_router(mcp_router)
+app.include_router(memory_router)
 
 
 class ChatIn(BaseModel):
@@ -63,12 +65,13 @@ def build_toolset_for(principal: Principal, token: str, trace_id: str | None = N
                       skills: list[dict] | None = None,
                       on_skill=None, session_id: int | None = None,
                       external_servers: list[dict] | None = None,
-                      allow_write: bool = False):
+                      allow_write: bool = False, memory_user: str | None = None):
     return build_toolset(GATEWAY, token, allow_write=allow_write, trace_id=trace_id,
                          actor=f"xiaoma:{principal.name or principal.sub}",
                          subjects=[f"user:{principal.sub}"],
                          skills=skills, on_skill=on_skill, session_id=session_id,
-                         external_servers=external_servers)
+                         external_servers=external_servers,
+                         memory_user=memory_user)
 
 
 def _sse(event: str, data: dict) -> str:
@@ -154,12 +157,22 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
             toolset = build_toolset_for(principal, token, trace_id=trace_id, skills=skills,
                                         on_skill=on_skill, session_id=session_id,
                                         external_servers=external,
-                                        allow_write=bool(body.allow_write))
+                                        allow_write=bool(body.allow_write),
+                                        memory_user=principal.sub)
             if preloaded:
                 yield _sse("skill", {"preloaded": [sk["name"] for sk in preloaded],
                                      "available": [sk["name"] for sk in skills]})
             messages = build_messages("", body.page_ctx, history, body.message,
                                       skills=skills, preloaded=preloaded)
+
+            # 跨会话记忆：直接追加到 system（模型看不到表，只能看到这段文字）
+            mem_text, mem_ids = memory.prompt_block(principal.sub)
+            if mem_text:
+                messages[0]["content"] += chr(10) + mem_text + chr(10)
+                try:
+                    memory.bump_hits(principal.sub, mem_ids)
+                except Exception:                      # noqa: BLE001
+                    log.exception("记忆命中计数失败")
             if body.allow_write:
                 messages[0]["content"] += (
                     chr(10) + "【当前为写模式】" + chr(10)

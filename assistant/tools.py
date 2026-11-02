@@ -88,7 +88,9 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
                   skills: list[dict] | None = None,
                   on_skill: Callable[[str], None] | None = None,
                   session_id: int | None = None,
-                  external_servers: list[dict] | None = None) -> Toolset:
+                  external_servers: list[dict] | None = None,
+                  memory_user: str | None = None,
+                  on_memory: Callable[[str, str], None] | None = None) -> Toolset:
     """构建工具集。
 
     subjects 形如 ["user:<sub>", "role:<角色名>"]：用于能力绑定裁剪。
@@ -174,6 +176,56 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
                         "parameters": schema,
                     },
                 })
+
+    # 记忆：模型可以主动记住关于这个人/这件事的长期信息，也能回捞旧对话
+    if memory_user:
+        from assistant import memory as mem
+
+        def remember(content: str, kind: str = "fact") -> dict:
+            try:
+                mid = mem.add(memory_user, content, kind=kind, source="model",
+                              source_session=session_id)
+            except ValueError as exc:
+                return {"error": "bad_memory", "detail": str(exc)}
+            if on_memory:
+                try:
+                    on_memory(content, kind)
+                except Exception:                     # noqa: BLE001
+                    pass
+            return {"ok": True, "id": mid, "note": "以后每次对话都会带上这条记忆"}
+
+        def recall_history(keyword: str, limit: int = 6) -> dict:
+            items = mem.search_messages(memory_user, keyword, limit=int(limit or 6))
+            return {"count": len(items), "items": items,
+                    "note": "这是你自己历史对话里的片段，可能需要与现在的实际情况核对"}
+
+        ts.direct["remember"] = remember
+        ts.direct["recall_history"] = recall_history
+        ts.names.extend(["remember", "recall_history"])
+        ts.schemas.append({
+            "type": "function",
+            "function": {
+                "name": "remember",
+                "description": ("把这轮对话里**以后还用得上**的信息记下来（跨会话永久保存）。"
+                                "适合记：用户的偏好/习惯、做出的决定、环境事实（如集群 id、应用名）。"
+                                "不要记：一次性的查询结果、密码、token。"),
+                "parameters": {"type": "object", "properties": {
+                    "content": {"type": "string", "description": "一句话，具体到能直接复用"},
+                    "kind": {"type": "string", "enum": ["fact", "preference", "decision", "habit"]}},
+                    "required": ["content"]},
+            },
+        })
+        ts.schemas.append({
+            "type": "function",
+            "function": {
+                "name": "recall_history",
+                "description": "在这个用户过去的对话记录里按关键词搜索，用来回忆之前聊过什么、做过什么决定。",
+                "parameters": {"type": "object", "properties": {
+                    "keyword": {"type": "string", "description": "关键词，如应用名、事件标题"},
+                    "limit": {"type": "integer", "description": "返回条数，默认 6"}},
+                    "required": ["keyword"]},
+            },
+        })
 
     # 技能：模型可以按需取正文（目录已经在 system 里，正文不预先塞满上下文）
     if skills:
