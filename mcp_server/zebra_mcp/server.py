@@ -320,9 +320,11 @@ def build_server():
         impl = make_tool_impl(tool, client, store, registry, rules, hints)
         if impl is None:
             continue
+        # 描述只写「实际暴露的动作」：catalog 里那句 "支持 create/delete/update"
+        # 是全量动作，只读模式下会误导模型去点一个根本不存在的 action。
         mcp.tool(
             name=tool["name"],
-            description=(f"{tool['description']}。风险上限 {tool['risk_max']}。"
+            description=(f"{tool['service']} · {tool['resource']}；风险上限 {tool['risk_max']}。"
                          f"可用 action：{getattr(impl, '_action_help', '')}"),
         )(impl)
         registered += 1
