@@ -1,0 +1,44 @@
+"""上下文组装：system prompt + 页面上下文 + 历史裁剪。
+
+N1 的裁剪策略刻意简单：保留最近 N 轮（user/assistant 成对），不做摘要（摘要放到 N2）。
+原因：摘要要再调一次模型，成本与失败点都翻倍，而 N1 的会话本来就短。
+"""
+from __future__ import annotations
+
+SYSTEM_TEMPLATE = """你是 ZebraOps 平台的运维助手「小马」。
+
+工作方式：
+- 你只能通过工具读取真实数据，不猜、不编。查到什么说什么，查不到就直说。
+- 涉及写操作时，你只能提出建议并说明影响，不能自己执行（需要人工审批）。
+- 回答用中文，先给结论，再给依据（哪次工具调用、哪条记录）。
+- 数字要准确；不确定时给出你查到的原始值，不要四舍五入成"大概"。
+
+"""
+
+CONTEXT_BLOCK = """
+当前页面：{path}
+选中对象：{selection}
+"""
+
+
+def build_messages(system: str, page_ctx: dict | None, history: list[dict],
+                   user_msg: str, max_turns: int = 8) -> list[dict]:
+    page_ctx = page_ctx or {}
+    selection = {k: v for k, v in page_ctx.items() if k != "path"}
+    # 页面上下文始终追加在 system 末尾——自定义 system 不必知道这个约定，
+    # 少一个「调用方忘了留占位符 → 助手看不到当前页面」的坑。
+    system_text = (system or SYSTEM_TEMPLATE).rstrip() + CONTEXT_BLOCK.format(
+        path=page_ctx.get("path", "未知"),
+        selection=selection or "无",
+    )
+
+    # 只保留 user/assistant 两种角色；tool 中间态不回灌（N1 不做工具原文进历史）
+    clean = [m for m in history if m.get("role") in ("user", "assistant") and m.get("content")]
+    keep = max_turns * 2
+    trimmed = clean[-keep:] if len(clean) > keep else clean
+
+    # 保证历史以 user 开头（模型对以 assistant 开头的历史容易困惑）
+    while trimmed and trimmed[0]["role"] != "user":
+        trimmed = trimmed[1:]
+
+    return [{"role": "system", "content": system_text}] + trimmed + [{"role": "user", "content": user_msg}]
