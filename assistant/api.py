@@ -21,7 +21,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from agent_api.auth import Principal, principal_from_header
+from agent_api.auth import Principal
+from assistant.deps import current
 from assistant import sessions
 from assistant.context import build_messages
 from assistant.loop import run_turn
@@ -36,22 +37,15 @@ GATEWAY = os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121")
 
 app = FastAPI(title="小马 · ZebraOps 运维助手", version="0.1.0")
 
+from assistant.model_api import router as model_router   # noqa: E402
+
+app.include_router(model_router)
+
 
 class ChatIn(BaseModel):
     message: str
     session_id: int | None = None
     page_ctx: dict | None = None
-
-
-def current(authorization: str | None = Header(default=None)) -> tuple[Principal, str]:
-    """校验 JWT 与 agent:read 权限，同时把原始 token 交出去（工具调用要用它）。"""
-    p = principal_from_header(authorization)
-    if not p.has("agent:read"):
-        raise HTTPException(403, "缺少权限点 agent:read")
-    token = (authorization or "").partition(" ")[2].strip()
-    if not token:
-        raise HTTPException(401, "Bearer token 为空")
-    return p, token
 
 
 def build_model() -> ModelGateway:
