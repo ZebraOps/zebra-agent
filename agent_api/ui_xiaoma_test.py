@@ -65,12 +65,12 @@ def main() -> None:
         """))
         time.sleep(2)
 
-        c.call("Page.navigate", url="http://127.0.0.1:4120/agent/console"); time.sleep(8)
-        print("浮窗存在 →", c.js("!!document.querySelector('.ant-float-btn')"))
-        print("点开浮窗 →", c.js("""(() => {
-            const b = document.querySelector('.ant-float-btn');
-            if (!b) return 'no-fab';
-            b.click(); return 'clicked';
+        c.call("Page.navigate", url="http://127.0.0.1:4120/home"); time.sleep(8)   # 换个页面，证明入口是全局的
+        print("顶栏机器人按钮存在 →", c.js("!!document.querySelector('.anticon-robot')"))
+        print("点开小马 →", c.js("""(() => {
+            const icon = document.querySelector('.anticon-robot');
+            if (!icon) return 'no-robot-icon';
+            (icon.closest('button') || icon).click(); return 'clicked';
         })()"""))
         time.sleep(2)
         print("抽屉出现 →", c.js("!!document.querySelector('.ant-drawer-content')"))
