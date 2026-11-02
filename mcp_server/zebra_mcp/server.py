@@ -251,9 +251,11 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                         if snap["http_status"] == 200 and isinstance(data, dict):
                             pre_state = data
 
+                # agent 生成的审批单必须打标：origin 由发起身份决定，不看调用方自报
                 aid = store.create_approval(tool=tool["name"], action=action,
                                             perm=spec["perm"], risk=spec["risk"], args=args,
-                                            pre_state=pre_state)
+                                            pre_state=pre_state,
+                                            origin="agent" if str(USER).startswith("agent") else "human")
                 store.log_event(event="pending_approval", tool=tool["name"], action=action,
                                 perm=spec["perm"], risk=spec["risk"], args=args,
                                 approval_id=aid)
