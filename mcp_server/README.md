@@ -60,6 +60,21 @@ Verify 规则：`tools/verify_rules.yaml`（手写，4 条）+ `tools/verify_rul
 server 会把它拼进工具描述（模型据此知道某个 action 该带哪些字段）。
 当前覆盖 85/159 个动作（53%）——CICD 的 `/swagger/doc.json` 返回 500，暂无法抽取。
 
+## incident 状态机（P2）
+
+```bash
+python -m zebra_mcp.incident_cli new "订单服务 5xx 升高" --severity high --by 陈文明 --symptom "..."
+python -m zebra_mcp.incident_cli advance <id> hypothesize --by 陈文明 --hypothesis "..."
+python -m zebra_mcp.incident_cli advance <id> plan --by 陈文明 --plan-file plan.json
+python -m zebra_mcp.incident_cli advance <id> awaiting_approval --by 陈文明 --approval-id 8
+python -m zebra_mcp.incident_cli advance <id> acting --by 陈文明 --tool-call-ids 14
+python -m zebra_mcp.incident_cli advance <id> verifying --by 陈文明 --verify-file verify.json
+python -m zebra_mcp.incident_cli advance <id> closed --by 陈文明 --note "..."
+```
+
+状态机强约束：非法迁移拒绝、缺必填字段拒绝、审批未批准不能进 acting。
+每个迁移写一条 `agent_incident_event`，`v_incident_timeline` 就是回放页的数据源。
+
 ## 回滚
 
 ```bash
