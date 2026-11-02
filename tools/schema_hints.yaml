@@ -1,0 +1,323 @@
+hints:
+  gateway_admin.create_routes:
+    body_fields:
+    - description
+    - enabled
+    - prefix
+    - rewrite
+    - target
+    body_required:
+    - prefix
+    - target
+  gateway_admin.create_whitelists:
+    body_fields:
+    - description
+    - method
+    - path
+    body_required:
+    - method
+    - path
+  gateway_admin.list_routes:
+    query:
+    - prefix
+    - target
+    - enabled
+  gateway_admin.list_whitelists:
+    query:
+    - method
+    - path
+  gateway_admin.update:
+    body_fields:
+    - description
+    - enabled
+    - prefix
+    - rewrite
+    - target
+  rbac_components.create:
+    body_fields:
+    - component_name
+    - comp_desc
+    - group_id
+    body_required:
+    - component_name
+    - group_id
+  rbac_components.list:
+    query:
+    - name
+    - status
+    - group_id
+    - current
+    - size
+  rbac_components.sync:
+    body_fields:
+    - component_name
+    - comp_desc
+    - group_name
+    body_is_array: true
+    body_required:
+    - component_name
+    - comp_desc
+    - group_name
+  rbac_components.update:
+    body_fields:
+    - component_name
+    - comp_desc
+    - group_id
+    - status
+  rbac_functions.create:
+    body_fields:
+    - func_name
+    - uri
+    - status
+    - method_type
+    - group
+    - group_id
+    body_required:
+    - func_name
+    - group_id
+  rbac_functions.list:
+    query:
+    - name
+    - group_id
+    - status
+    - uri
+    - current
+    - size
+  rbac_functions.sync:
+    body_fields:
+    - func_name
+    - uri
+    - method_type
+    - group_name
+    body_is_array: true
+    body_required:
+    - func_name
+    - uri
+    - method_type
+    - group_name
+  rbac_functions.update:
+    body_fields:
+    - func_name
+    - uri
+    - status
+    - method_type
+    - group
+    - group_id
+  rbac_groups.create:
+    body_fields:
+    - status
+    - group_name
+    - description
+    body_required:
+    - status
+    - group_name
+  rbac_groups.list:
+    query:
+    - name
+    - status
+    - current
+    - size
+  rbac_groups.update:
+    body_fields:
+    - status
+    - group_name
+    - description
+  rbac_jobs.create_jobs:
+    body_fields:
+    - job_name
+    - description
+    body_required:
+    - job_name
+  rbac_jobs.get_users:
+    query:
+    - skip
+    - limit
+  rbac_jobs.list:
+    query:
+    - name
+    - code
+    - current
+    - size
+  rbac_jobs.update:
+    body_fields:
+    - job_name
+    - description
+  rbac_menus.create:
+    body_fields:
+    - menu_name
+    - menu_key
+    - status
+    - path
+    - parent_id
+    - order_num
+    - icon
+    body_required:
+    - menu_name
+  rbac_menus.list_menus:
+    query:
+    - name
+    - status
+    - current
+    - size
+  rbac_menus.list_tree:
+    query:
+    - name
+    - status
+    - path
+  rbac_menus.sync:
+    body_fields:
+    - menu_key
+    - menu_name
+    - path
+    - icon
+    - order_num
+    - parent_key
+    body_is_array: true
+    body_required:
+    - menu_key
+    - menu_name
+  rbac_menus.update:
+    body_fields:
+    - menu_name
+    - menu_key
+    - status
+    - path
+    - parent_id
+    - order_num
+    - icon
+  rbac_organizations.create:
+    body_fields:
+    - org_name
+    - org_code
+    - org_type
+    - parent_id
+    - level
+    - order_num
+    body_required:
+    - org_name
+  rbac_organizations.list_organizations:
+    query:
+    - current
+    - size
+  rbac_organizations.list_tree:
+    query:
+    - name
+  rbac_organizations.update:
+    body_fields:
+    - org_name
+    - org_code
+    - org_type
+    - parent_id
+    - level
+    - order_num
+  rbac_positions.create:
+    body_fields:
+    - position_name
+    - description
+    body_required:
+    - position_name
+  rbac_positions.list:
+    query:
+    - name
+    - code
+    - current
+    - size
+  rbac_positions.update:
+    body_fields:
+    - position_name
+    - description
+  rbac_roles.create_components:
+    body_is_array: true
+  rbac_roles.create_functions:
+    body_is_array: true
+  rbac_roles.create_menus:
+    body_is_array: true
+  rbac_roles.create_roles:
+    body_fields:
+    - role_name
+    - role_desc
+    - status
+    - group_id
+    - projects
+    - group
+    body_required:
+    - role_name
+    - group_id
+  rbac_roles.create_users:
+    body_is_array: true
+  rbac_roles.delete_components:
+    body_is_array: true
+  rbac_roles.delete_functions:
+    body_is_array: true
+  rbac_roles.delete_menus:
+    body_is_array: true
+  rbac_roles.delete_users:
+    body_is_array: true
+  rbac_roles.get_menus:
+    query:
+    - skip
+    - limit
+  rbac_roles.list:
+    query:
+    - name
+    - group_id
+    - status
+    - current
+    - size
+  rbac_roles.update:
+    body_fields:
+    - role_name
+    - role_desc
+    - status
+    - group_id
+    - projects
+  rbac_users.create_roles:
+    body_is_array: true
+  rbac_users.create_users:
+    body_fields:
+    - username
+    - nickname
+    - email
+    - tel
+    - wechat
+    - department
+    - gender
+    - avatar
+    - role_ids
+    - job_ids
+    - password
+    - superuser
+    - status
+  rbac_users.delete_roles:
+    body_is_array: true
+  rbac_users.list:
+    query:
+    - username
+    - nickname
+    - email
+    - tel
+    - department
+    - superuser
+    - current
+    - size
+    - status
+    - key
+    - value
+    - isAll
+  rbac_users.update_one:
+    body_fields:
+    - username
+    - nickname
+    - email
+    - tel
+    - wechat
+    - department
+    - gender
+    - avatar
+    - role_ids
+    - job_ids
+    - status
+    - superuser
+    - password
+  rbac_users.update_roles:
+    body_is_array: true

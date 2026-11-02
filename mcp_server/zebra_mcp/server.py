@@ -108,7 +108,66 @@ def load_catalog() -> dict:
     return yaml.safe_load(CATALOG_PATH.read_text(encoding="utf-8"))
 
 
-def make_tool_impl(tool: dict, client: GatewayClient, store: Store):
+VERIFY_RULES = Path(os.environ.get("ZEBRA_VERIFY_RULES", ROOT / "tools" / "verify_rules.yaml"))
+
+
+def load_verify_rules() -> dict[tuple[str, str], dict]:
+    """写操作的验证规则：{(tool, action): rule}。没规则的写动作 = 未验证。"""
+    if not VERIFY_RULES.exists():
+        return {}
+    data = yaml.safe_load(VERIFY_RULES.read_text(encoding="utf-8")) or {}
+    return {(r["tool"], r["action"]): r for r in (data.get("rules") or [])}
+
+
+HINTS = Path(os.environ.get("ZEBRA_HINTS", ROOT / "tools" / "schema_hints.yaml"))
+
+
+def load_hints() -> dict:
+    """action 的参数提示（由 tools/enrich_schema.py 从在线 API 文档抽取）。"""
+    if not HINTS.exists():
+        return {}
+    data = yaml.safe_load(HINTS.read_text(encoding="utf-8")) or {}
+    return data.get("hints") or {}
+
+
+def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict) -> dict:
+    """执行一条验证：按规则回查，返回 {status, detail}。"""
+    then = rule.get("then") or {}
+    spec = (registry.get(then.get("tool")) or {}).get(then.get("action"))
+    if spec is None:
+        return {"status": "unverified", "detail": f"验证动作不存在: {then}"}
+
+    verify_params = params if then.get("params_from") == "path" else {}
+    res = client.call(spec["method"], spec.get("gw_path") or spec["path"],
+                      params=verify_params, query={}, body=None)
+    expect = rule.get("expect") or {}
+    ok = True
+    reasons = []
+
+    if "http_status" in expect and res["http_status"] != expect["http_status"]:
+        ok = False
+        reasons.append(f"http_status={res['http_status']} 期望 {expect['http_status']}")
+
+    body = res.get("body") or {}
+    if expect.get("must_be_non_empty"):
+        target = body
+        for part in str(expect.get("json_path", "")).split("."):
+            if part and isinstance(target, dict):
+                target = target.get(part)
+        if not target:
+            ok = False
+            reasons.append(f"{expect.get('json_path')} 为空或不存在")
+
+    return {"status": "verified" if ok else "failed",
+            "detail": "; ".join(reasons) or "回查符合预期",
+            "verify_call": {"tool": then.get("tool"), "action": then.get("action"),
+                            "http_status": res["http_status"]}}
+
+
+
+def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
+                   registry: dict | None = None, rules: dict | None = None,
+                   hints: dict | None = None):
     """为单个工具生成实现：一个资源一个工具，动作用 action 参数选择。"""
     exposed = [
         a for a in tool["actions"]
@@ -118,7 +177,18 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store):
     if not by_id:
         return None
 
-    action_help = ", ".join(f"{a['id']}({a['risk']})" for a in exposed)
+    def _hint(action_id: str) -> str:
+        h = (hints or {}).get(f"{tool['name']}.{action_id}") or {}
+        bits = []
+        if h.get("query"):
+            bits.append("query=" + ",".join(h["query"][:8]))
+        if h.get("body_fields"):
+            bits.append("body=" + ",".join(h["body_fields"][:12]))
+        if h.get("body_required"):
+            bits.append("必填=" + ",".join(h["body_required"]))
+        return ("  [" + "; ".join(bits) + "]") if bits else ""
+
+    action_help = "; ".join(f"{a['id']}({a['risk']}){_hint(a['id'])}" for a in exposed)
 
     def impl(action: str, params: dict | None = None, query: dict | None = None,
              body: dict | None = None, approval_id: int | None = None,
@@ -177,12 +247,25 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store):
         duration = (time.time() - started) * 1000
         ok = 200 <= result["http_status"] < 300
 
+        # ---------- Verify（只有写操作需要）----------
+        verify_status = "n/a"
+        if spec["risk"] != "read":
+            verify_status = None                      # 默认未验证 → 会进 v_unverified_writes
+            rule = (rules or {}).get((tool["name"], action))
+            if ok and rule and registry:
+                vr = run_verify(rule, registry, client, params or {})
+                verify_status = "verified" if vr["status"] == "verified" else vr["status"]
+                result["_verify"] = vr
+            elif ok and not rule:
+                result["_verify"] = {"status": "unverified",
+                                     "detail": "该写动作还没定义验证规则（tools/verify_rules.yaml）"}
+
         store.log_call(
             tool=tool["name"], action=action, perm=spec["perm"], risk=spec["risk"],
             args=args, dry_run=dry_run, http_status=result["http_status"],
             duration_ms=duration, approved_by=approved_by,
             approval_id=approval_id if spec["risk"] != "read" else None,
-            verify_status="n/a" if spec["risk"] == "read" else None,
+            verify_status=verify_status,
             error=None if ok else json.dumps(result["body"], ensure_ascii=False)[:500],
         )
 
@@ -193,6 +276,7 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store):
 
     impl.__doc__ = (f"{tool['service']} · {tool['resource']}；风险上限 {tool['risk_max']}。"
                     f"可用 action：{action_help}")
+    impl._action_help = action_help          # FastMCP 用显式 description，这里传出去
     impl.__name__ = tool["name"]
     return impl
 
@@ -209,13 +293,17 @@ def build_server():
     )
 
     registered = 0
+    registry = {t["name"]: {a["id"]: a for a in t["actions"]} for t in catalog["tools"]}
+    rules = load_verify_rules()
+    hints = load_hints()
     for tool in catalog["tools"]:
-        impl = make_tool_impl(tool, client, store)
+        impl = make_tool_impl(tool, client, store, registry, rules, hints)
         if impl is None:
             continue
         mcp.tool(
             name=tool["name"],
-            description=f"{tool['description']}。风险上限 {tool['risk_max']}。",
+            description=(f"{tool['description']}。风险上限 {tool['risk_max']}。"
+                         f"可用 action：{getattr(impl, '_action_help', '')}"),
         )(impl)
         registered += 1
 

@@ -109,7 +109,8 @@ def main() -> int:
 
     print("\n=== 数据库核对 ===")
     print("approval:", psql("select id,status,decided_by,executed_at is not null from agent_approval order by id desc limit 2;"))
-    print("tool_call:", psql("select tool,action,risk,approved_by,http_status,approval_id from agent_tool_call order by id desc limit 4;"))
+    print("tool_call:", psql("select id,tool,risk,coalesce(approved_by,'-'),coalesce(verify_status,'(null)'),approval_id "
+                             "from agent_tool_call order by id desc limit 4;"))
     print("未验证写操作视图:", psql("select count(*) from v_unverified_writes;"))
     print("trace:", psql("select trace_id,status,agent_identity from agent_trace order by started_at desc limit 2;"))
     return 0

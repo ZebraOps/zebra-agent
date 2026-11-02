@@ -43,8 +43,22 @@ F:/code/.venv-mcp/Scripts/python.exe mcp_server/smoke_test.py
 - **审计落盘**：每次调用写一条 `logs/tool_calls.jsonl`（时间、工具、action、权限点、风险、HTTP 状态、耗时），后续接 `agent_tool_call` 表。
 - **兼容 mcp 1.x / 2.x**：2.x 把 `FastMCP` 改名 `MCPServer` 且构造参数不同，代码里做了双栈适配。
 
+## 写操作的治理链路
+
+```
+dry_run=true                → 只回 would_call，不落审批、不执行
+不带 approval_id            → 建审批单（agent_approval），返回 pending_approval
+审批：python -m zebra_mcp.approval_cli approve <id> --by <人>
+带 approval_id 再调         → 校验 tool/action/参数指纹/状态 → 执行 → 回写 executed
+执行后自动 Verify           → 按 tools/verify_rules.yaml 回查，写 verify_status
+```
+
+参数提示：`tools/enrich_schema.py` 从在线 API 文档抽字段名，写进 `tools/schema_hints.yaml`，
+server 会把它拼进工具描述（模型据此知道某个 action 该带哪些字段）。
+当前覆盖 85/159 个动作（53%）——CICD 的 `/swagger/doc.json` 返回 500，暂无法抽取。
+
 ## 已知问题
 
 1. `GET /api/users/{user_id}` **上游 500** —— ZebraRBAC 的响应模型（`user_id/superuser/status/ctime`）与返回对象不匹配（`ResponseValidationError`）。这是被测系统的真实缺陷，工具层如实上报 `http_status: 500`。
 2. 参数校验目前靠 `params` / `query` / `body` 三个自由对象，下一步应按 OpenAPI 生成 JSON Schema。
-3. 审计只落 JSONL，还没写 PG 的 `agent_tool_call`。
+3. Verify 规则目前只有 4 条（`tools/verify_rules.yaml`），其余写动作执行后仍标记为未验证。

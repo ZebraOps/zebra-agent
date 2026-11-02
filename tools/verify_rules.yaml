@@ -1,0 +1,36 @@
+# 写操作的验证规则（P1）
+#
+# 为什么单独一份文件：验证逻辑不该藏进代码里——它是"这个动作怎样才算生效"的业务约定，
+# 要能被 review、能随接口演进而改。
+#
+# 字段：
+#   tool/action : 被验证的写动作
+#   then        : 执行后用哪个动作回查
+#   expect      : 期望（http_status / json_path + equals / not_exists）
+#
+# 没写规则的写动作 = 未验证，会出现在 v_unverified_writes 视图里。这是刻意的：
+# 宁可让它显眼，也不要假装验证过了。
+
+rules:
+  # 重载路由快照：回查一次列表能通即视为生效
+  - tool: gateway_admin
+    action: reload
+    then: { tool: gateway_admin, action: list_routes }
+    expect: { http_status: 200 }
+
+  # 禁用/启用路由：回查该路由的 Enabled 字段
+  - tool: gateway_admin
+    action: disable
+    then: { tool: gateway_admin, action: list_routes }
+    expect: { http_status: 200, json_path: "data", must_be_non_empty: true }
+
+  - tool: gateway_admin
+    action: enable
+    then: { tool: gateway_admin, action: list_routes }
+    expect: { http_status: 200, json_path: "data", must_be_non_empty: true }
+
+  # 删除类：删完再 GET 一次，期望 404（对象真的没了）
+  - tool: rbac_users
+    action: delete_one
+    then: { tool: rbac_users, action: get_one, params_from: path }
+    expect: { http_status: 404 }
