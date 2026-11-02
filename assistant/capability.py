@@ -19,26 +19,39 @@ from assistant.model_cli import _conn
 from mcp_server.zebra_mcp.registry import ROOT, load_catalog
 
 SKILLS_DIR = Path(os.environ.get("ZEBRA_SKILLS_DIR", ROOT / "skills"))
+ZH_FILE = Path(os.environ.get("ZEBRA_TOOL_ZH", ROOT / "tools" / "descriptions.zh.yaml"))
+
+
+def _zh() -> dict:
+    if not ZH_FILE.exists():
+        return {}
+    return yaml.safe_load(ZH_FILE.read_text(encoding="utf-8")) or {}
 
 
 # ---------------- 工具 ----------------
 def sync_tools() -> int:
     """把 catalog.yaml 的工具同步进 agent_tool（不覆盖 enabled）。"""
     catalog = load_catalog()
+    zh = _zh()
     n = 0
     with _conn() as conn, conn.cursor() as cur:
         for tool in catalog["tools"]:
+            zh_info = zh.get(tool["name"]) or {}
             actions = [{"id": a["id"], "risk": a["risk"], "method": a["method"],
                         "path": a.get("gw_path") or a["path"]} for a in tool["actions"]]
             cur.execute(
-                """INSERT INTO agent_tool (name, service, resource, risk_max, action_count, actions, descr, synced_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s, now())
+                """INSERT INTO agent_tool (name, service, resource, risk_max, action_count, actions,
+                                            descr, title_zh, descr_zh, source, synced_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'catalog', now())
                    ON CONFLICT (name) DO UPDATE
                      SET service=EXCLUDED.service, resource=EXCLUDED.resource,
                          risk_max=EXCLUDED.risk_max, action_count=EXCLUDED.action_count,
-                         actions=EXCLUDED.actions, descr=EXCLUDED.descr, synced_at=now()""",
+                         actions=EXCLUDED.actions, descr=EXCLUDED.descr,
+                         title_zh=EXCLUDED.title_zh, descr_zh=EXCLUDED.descr_zh, synced_at=now()""",
                 (tool["name"], tool["service"], tool.get("resource", ""), tool["risk_max"],
-                 len(actions), json.dumps(actions, ensure_ascii=False), tool.get("desc", "")),
+                 len(actions), json.dumps(actions, ensure_ascii=False),
+                 str(tool.get("description") or "")[:300],
+                 zh_info.get("title", ""), zh_info.get("desc", "")),
             )
             n += 1
     return n
@@ -46,15 +59,18 @@ def sync_tools() -> int:
 
 def list_tools() -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
-        cur.execute("""SELECT name, service, resource, risk_max, action_count, actions, enabled, descr
-                       FROM agent_tool ORDER BY service, name""")
+        cur.execute("""SELECT name, service, resource, risk_max, action_count, actions, enabled, descr,
+                              title_zh, descr_zh, source
+                       FROM agent_tool ORDER BY source, service, name""")
         rows = cur.fetchall()
     out = []
-    for name, service, resource, risk_max, action_count, actions, enabled, descr in rows:
+    for (name, service, resource, risk_max, action_count, actions, enabled, descr,
+         title_zh, descr_zh, source) in rows:
         acts = json.loads(actions) if isinstance(actions, str) else (actions or [])
         out.append({"name": name, "service": service, "resource": resource, "risk_max": risk_max,
                     "action_count": action_count, "actions": acts, "enabled": enabled,
-                    "desc": descr})
+                    "desc": descr, "title_zh": title_zh, "descr_zh": descr_zh,
+                    "source": source})
     return out
 
 
@@ -194,3 +210,79 @@ def allowed_targets(subjects: list[str], kind: str) -> set[str] | None:
     if not rows:
         return None
     return {t for t, allowed in rows if allowed}
+
+
+# ---------------- 手动新增 ----------------
+def add_manual_tool(*, name: str, service: str, method: str, gw_path: str, perm: str = "",
+                    risk: str = "read", descr_zh: str = "", title_zh: str = "") -> None:
+    """登记一个自定义工具：直接映射到网关的一个接口。
+
+    约束：risk 只能是 read/write（destructive 不允许手工登记），method 只允许 GET/POST/PUT/PATCH/DELETE。
+    仍受 RBAC 约束 —— 网关上的权限点不存在，调了就是 403。
+    """
+    if not re.fullmatch(r"[a-z0-9_]{3,40}", name):
+        raise ValueError("工具名只能用小写字母、数字、下划线（3-40 字符）")
+    if risk not in ("read", "write"):
+        raise ValueError("risk 只能是 read 或 write")
+    method = method.upper()
+    if method not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+        raise ValueError("method 不合法")
+    if not gw_path.startswith("/"):
+        raise ValueError("path 必须以 / 开头（网关路径，例如 /rbac/users）")
+    actions = [{"id": "call", "risk": risk, "method": method, "path": gw_path}]
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO agent_tool (name, service, resource, risk_max, action_count, actions,
+                                      descr, title_zh, descr_zh, source, method, gw_path, perm, synced_at)
+               VALUES (%s,%s,%s,%s,1,%s,%s,%s,%s,'manual',%s,%s,%s, now())
+               ON CONFLICT (name) DO UPDATE
+                 SET service=EXCLUDED.service, risk_max=EXCLUDED.risk_max, action_count=1,
+                     actions=EXCLUDED.actions, descr=EXCLUDED.descr, title_zh=EXCLUDED.title_zh,
+                     descr_zh=EXCLUDED.descr_zh, source='manual', method=EXCLUDED.method,
+                     gw_path=EXCLUDED.gw_path, perm=EXCLUDED.perm, synced_at=now()""",
+            (name, service, "", risk, json.dumps(actions, ensure_ascii=False),
+             descr_zh, title_zh, descr_zh, method, gw_path, perm),
+        )
+
+
+def manual_tools() -> list[dict]:
+    """把手工登记的工具转成 catalog 形状，供 build_toolset 直接使用。"""
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT name, service, risk_max, method, gw_path, perm, title_zh, descr_zh
+                       FROM agent_tool WHERE source = 'manual' AND enabled""")
+        rows = cur.fetchall()
+    out = []
+    for name, service, risk_max, method, gw_path, perm, title_zh, descr_zh in rows:
+        out.append({
+            "name": name, "service": service, "resource": "custom", "risk_max": risk_max,
+            "description": descr_zh or title_zh or name,
+            "actions": [{"id": "call", "action": "call", "method": method, "path": gw_path,
+                         "gw_path": gw_path, "perm": perm or f"{service}:{name}:call",
+                         "risk": risk_max, "params": []}],
+        })
+    return out
+
+
+def create_skill(*, name: str, desc: str, body: str, version: str = "1.0.0") -> Path:
+    """从页面新建一个 skill：写到 skills/<name>/SKILL.md 再登记。"""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,48}", name):
+        raise ValueError("skill 名只能用小写字母、数字和连字符（3-50 字符）")
+    if not desc.strip():
+        raise ValueError("中文描述必须填，模型要靠它判断什么时候用这个技能")
+    target = SKILLS_DIR / name / "SKILL.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        "\n".join([
+            "---",
+            f"name: {name}",
+            f"version: {version}",
+            f"description: {desc.strip()}",
+            "---",
+            "",
+            body.strip(),
+            "",
+        ]),
+        encoding="utf-8",
+    )
+    sync_skills()
+    return target

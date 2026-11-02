@@ -19,6 +19,24 @@ class Toggle(BaseModel):
     enabled: bool
 
 
+class NewTool(BaseModel):
+    name: str
+    service: str
+    method: str = "GET"
+    path: str
+    perm: str = ""
+    risk: str = "read"
+    title_zh: str = ""
+    descr_zh: str = ""
+
+
+class NewSkill(BaseModel):
+    name: str
+    desc: str
+    body: str = ""
+    version: str = "1.0.0"
+
+
 class BindingIn(BaseModel):
     subject: str
     kind: str
@@ -37,6 +55,28 @@ def _need_write(auth: tuple[Principal, str] = Depends(current)) -> Principal:
 @router.get("/tools")
 def list_tools(auth: tuple[Principal, str] = Depends(current)) -> dict:
     return {"items": capability.list_tools()}
+
+
+@router.post("/tools")
+def create_tool(body: NewTool, _: Principal = Depends(_need_write)) -> dict:
+    """手工登记一个工具：直接映射到网关接口。risk 只能 read/write。"""
+    try:
+        capability.add_manual_tool(name=body.name, service=body.service, method=body.method,
+                                   gw_path=body.path, perm=body.perm, risk=body.risk,
+                                   title_zh=body.title_zh, descr_zh=body.descr_zh)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True}
+
+
+@router.post("/skills")
+def create_skill(body: NewSkill, _: Principal = Depends(_need_write)) -> dict:
+    try:
+        path = capability.create_skill(name=body.name, desc=body.desc, body=body.body,
+                                       version=body.version)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "path": str(path)}
 
 
 @router.patch("/tools/{name}")

@@ -90,3 +90,58 @@ def test_write_requires_perm():
                                          headers={"Authorization": f"Bearer {token}"},
                                          json={"enabled": False})
     assert resp.status_code == 403
+
+
+# ---------------- 手动新增 ----------------
+def test_tools_have_chinese_description():
+    capability.sync_tools()
+    tools = {t["name"]: t for t in capability.list_tools()}
+    assert tools["cicd_k8s"]["title_zh"] == "Kubernetes 集群"
+    assert "Pod" in tools["cicd_k8s"]["descr_zh"]
+    # 24 个 catalog 工具都应该有中文名
+    missing = [n for n, t in tools.items() if t["source"] == "catalog" and not t["title_zh"]]
+    assert not missing, f"缺中文说明：{missing}"
+
+
+def test_manual_tool_registration(admin_token):
+    capability.add_manual_tool(name="demo_users_count", service="rbac", method="GET",
+                               gw_path="/rbac/users", perm="rbac:users:list",
+                               risk="read", title_zh="演示：用户数", descr_zh="手工登记的工具示例")
+    try:
+        row = [t for t in capability.list_tools() if t["name"] == "demo_users_count"][0]
+        assert row["source"] == "manual" and row["title_zh"] == "演示：用户数"
+
+        ts = build_toolset(GATEWAY, admin_token, subjects=["user:nobody"])
+        assert "demo_users_count" in ts.names
+        out = ts.dispatch("demo_users_count", {"action": "call", "query": {"page": 1}})
+        assert out["http_status"] == 200
+    finally:
+        with capability._conn() as c, c.cursor() as cur:
+            cur.execute("DELETE FROM agent_tool WHERE name = 'demo_users_count'")
+
+
+def test_manual_tool_rejects_dangerous_input():
+    import pytest
+    with pytest.raises(ValueError):
+        capability.add_manual_tool(name="Bad Name!", service="x", method="GET", gw_path="/x")
+    with pytest.raises(ValueError):
+        capability.add_manual_tool(name="ok_name", service="x", method="GET",
+                                   gw_path="/x", perm="", risk="destructive")
+    with pytest.raises(ValueError):
+        capability.add_manual_tool(name="ok_name", service="x", method="GET", gw_path="x")
+
+
+def test_create_skill_writes_file_and_registers():
+    import shutil
+    path = capability.create_skill(name="demo-skill", desc="演示技能：验证页面新增能落盘",
+                                   body="## 步骤\n1. 做一件事\n2. 汇报结果")
+    try:
+        assert path.exists()
+        text = path.read_text(encoding="utf-8")
+        assert "name: demo-skill" in text and "演示技能" in text
+        names = [s["name"] for s in capability.list_skills()]
+        assert "demo-skill" in names
+    finally:
+        shutil.rmtree(path.parent, ignore_errors=True)
+        with capability._conn() as c, c.cursor() as cur:
+            cur.execute("DELETE FROM agent_skill WHERE name = 'demo-skill'")

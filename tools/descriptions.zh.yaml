@@ -1,0 +1,144 @@
+# 工具的中文说明：页面展示 + 注入给模型的描述都用这里。
+# 键 = 工具名；title = 中文名；desc = 一句话说明（给人和给模型都能看懂）。
+cicd_applications:
+  title: 应用（发布单元）
+  desc: 管理发布中心里的应用与模板。查应用、看详情、建模板；改应用属于高危动作。
+  actions:
+    list_applications: 按仓库列出应用
+    get_one: 看应用详情
+    get_one_2: 按应用 ID 看详情
+    list_template: 列出某应用的模板
+    list_environment: 列出模板可用的环境
+    create_template: 新建模板（写）
+    create_applications: 新建应用（写）
+
+cicd_deploys:
+  title: 发布任务
+  desc: 发布与回滚的执行记录。可以看某次发布的详情，也可以发起一次发布（写，需审批）。
+  actions:
+    get: 看某次发布详情
+    create: 发起发布（写）
+
+cicd_environments:
+  title: 发布环境
+  desc: 环境定义（dev/staging/prod 这类）。查有哪些环境；增删改环境属于高危动作。
+  actions:
+    list: 列出环境
+    get: 看环境详情
+    create: 新建环境（写）
+    update: 修改环境（写）
+    delete: 删除环境（高危）
+
+cicd_image_registries:
+  title: 镜像仓库
+  desc: 镜像仓库的接入配置。查有哪些仓库；增删改属于高危动作。
+
+cicd_k8s:
+  title: Kubernetes 集群
+  desc: 集群与 Pod。最常用：先 list 看有哪些集群，再 get_pods 看某个集群里的 Pod。
+  actions:
+    list: 列出已接入的集群
+    get_one: 看集群详情
+    get_pods: 看某集群某个 namespace 下的 Pod
+    connect: 连接/校验集群（写）
+    create: 接入新集群（写）
+    delete: 移除集群（高危）
+
+cicd_languages:
+  title: 开发语言
+  desc: 构建用的语言定义（Go/Python/Java 这类基线）。多为配置维护。
+
+cicd_linux_machines:
+  title: Linux 主机
+  desc: 物理机/虚拟机清单，以及主机上的容器。查清单安全；连接与容器操作属高危。
+  actions:
+    list: 列出主机
+    get_one: 看主机详情
+    get_containers: 看主机上的容器
+    connect: 连接主机（写）
+    exec: 在容器里执行命令（高危，默认不给模型）
+
+cicd_repos:
+  title: 代码仓库
+  desc: 发布中心登记的仓库。查仓库列表、看仓库详情。
+  actions:
+    list: 列出仓库
+    get_one: 看仓库详情
+    get_one_2: 按 ID 看仓库详情
+
+cicd_servers:
+  title: 服务器（容器执行）
+  desc: 服务器上容器的连接与命令执行。exec 是最高危的能力，v1 不开放给模型。
+
+cicd_templates:
+  title: 构建/部署模板
+  desc: 构建与部署流程模板。查模板安全；新建/修改模板属写操作。
+
+cicd_vendors:
+  title: 厂商
+  desc: 云厂商/供应商配置（阿里云、腾讯云这类）。多为一次性配置。
+
+gateway_admin:
+  title: 网关配置
+  desc: 网关的路由与白名单。reload 是让配置生效的幂等动作；改路由/白名单属高危。
+  actions:
+    list_routes: 列出网关路由
+    list_whitelists: 列出白名单
+    reload: 重新加载配置（幂等，常用于验证）
+    create_routes: 新建路由（高危）
+    delete_routes: 删除路由（高危）
+
+rbac_authorization:
+  title: 权限查询
+  desc: 查某个用户当前拥有的权限点（菜单、按钮、接口）。排查"为什么他看不到/调不了"时用它。
+
+rbac_components:
+  title: 组件权限
+  desc: 前端组件级的权限点（按钮/区块级）。维护类操作，少用。
+
+rbac_functions:
+  title: 接口权限
+  desc: 接口级的权限点（method + uri）。这是 RBAC 授权的核心单元，误改影响面大。
+
+rbac_groups:
+  title: 用户组
+  desc: 用户分组，通常与组织架构对应。
+
+rbac_jobs:
+  title: 定时任务
+  desc: 平台内的定时任务定义。查任务状态；增删改属写操作。
+
+rbac_menus:
+  title: 菜单
+  desc: 左侧菜单与菜单树。查菜单安全；改菜单会影响所有人的导航。
+
+rbac_organizations:
+  title: 组织架构
+  desc: 公司/部门树。查组织是安全的；调整组织会影响数据权限范围。
+
+rbac_positions:
+  title: 岗位
+  desc: 岗位定义，用于给一批人批量授权。
+
+rbac_roles:
+  title: 角色
+  desc: 角色及其权限绑定。给角色加/减权限点等于给一批人放权/收权，属高危操作。
+
+rbac_route:
+  title: 前端路由
+  desc: 前端路由表（页面路径 ↔ 组件）。查路由用于确认某个页面是否存在。
+
+rbac_user_organizations:
+  title: 用户-组织关系
+  desc: 用户归属于哪个组织。改关系会影响数据可见范围。
+
+rbac_users:
+  title: 用户
+  desc: 平台用户。查用户、看用户详情、看用户角色；改用户昵称/角色属写操作。
+  actions:
+    list: 列出用户
+    get_one: 看用户详情
+    get_roles: 看某个用户的角色
+    create_users: 新建用户（写）
+    update_one: 修改用户（写）
+    delete_one: 删除用户（高危）

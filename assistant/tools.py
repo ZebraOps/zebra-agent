@@ -98,8 +98,11 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
     enabled_map = capability.enabled_tools() or {}
     allowed_tools = capability.allowed_targets(subjects or [], "tool")
 
+    # 手工登记的工具（source='manual'）也并进来，形状与 catalog 一致
+    all_tools = list(catalog["tools"]) + capability.manual_tools()
+
     ts = Toolset()
-    for tool in catalog["tools"]:
+    for tool in all_tools:
         if enabled_map.get(tool["name"]) is False:
             continue                                  # 管理页停用
         if allowed_tools is not None and tool["name"] not in allowed_tools:
