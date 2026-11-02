@@ -62,3 +62,26 @@ rules:
       list_path: data.records
       list_field: job_name
       from_body: job_name
+
+  # ---- k8s：删 Pod / 重启 Deployment（手写，强断言）----
+  # 删 Pod：回查同一命名空间的 Pod 列表，这个 Pod 名必须不在了
+  - tool: cicd_k8s
+    action: delete_pod
+    retry: { seconds: 45, interval: 3 }        # 删除是异步的，Pod 会先在 Terminating
+    then: { tool: cicd_k8s, action: get_pods, params_from: path, query_from_params: [namespace] }
+    expect:
+      http_status: 200
+      list_not_contains_from_params:
+        list_path: data
+        list_field: name
+        param: name
+
+  # 重启 Deployment：回查 restarted_at，必须是刚刚（5 分钟内）
+  - tool: cicd_k8s
+    action: restart_deployment
+    retry: { seconds: 15, interval: 3 }
+    then: { tool: cicd_k8s, action: get_deployment, params_from: path, query_from_params: [namespace] }
+    expect:
+      http_status: 200
+      json_path: data.restarted_at
+      recent_within_seconds: 300

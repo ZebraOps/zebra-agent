@@ -57,16 +57,43 @@ def sync_tools() -> int:
     return n
 
 
+def verify_strengths() -> dict[tuple[str, str], str]:
+    """每个写动作的验证强度：strong / medium / weak / unverifiable。
+
+    合并顺序与运行时一致：generated → 手写（手写优先）。
+    """
+    from mcp_server.zebra_mcp.registry import GENERATED_VERIFY_RULES, VERIFY_RULES
+    import yaml
+
+    out: dict[tuple[str, str], str] = {}
+    gen = GENERATED_VERIFY_RULES
+    if gen.exists():
+        data = yaml.safe_load(gen.read_text(encoding="utf-8")) or {}
+        for r in data.get("rules") or []:
+            out[(r["tool"], r["action"])] = r.get("strength") or "weak"
+        for u in data.get("unverifiable") or []:
+            out[(u["tool"], u["action"])] = "unverifiable"
+    if VERIFY_RULES.exists():
+        data = yaml.safe_load(VERIFY_RULES.read_text(encoding="utf-8")) or {}
+        for r in data.get("rules") or []:
+            out[(r["tool"], r["action"])] = "strong"      # 手写规则一律按强断言看待
+    return out
+
+
 def list_tools() -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute("""SELECT name, service, resource, risk_max, action_count, actions, enabled, descr,
                               title_zh, descr_zh, source
                        FROM agent_tool ORDER BY source, service, name""")
         rows = cur.fetchall()
+    strengths = verify_strengths()
     out = []
     for (name, service, resource, risk_max, action_count, actions, enabled, descr,
          title_zh, descr_zh, source) in rows:
         acts = json.loads(actions) if isinstance(actions, str) else (actions or [])
+        for a in acts:
+            if a.get("risk") != "read":
+                a["verify"] = strengths.get((name, a["id"]), "none")
         out.append({"name": name, "service": service, "resource": resource, "risk_max": risk_max,
                     "action_count": action_count, "actions": acts, "enabled": enabled,
                     "desc": descr, "title_zh": title_zh, "descr_zh": descr_zh,

@@ -275,6 +275,37 @@ tools:
     params:
     - id
     id: get_pods
+  - action: get
+    method: GET
+    path: /api/k8s/clusters/{id}/deployments/{name}
+    gw_path: /cicd/api/k8s/clusters/{id}/deployments/{name}
+    perm: cicd:k8s:clusters:get
+    risk: read
+    params:
+    - id
+    - name
+    id: get_deployment
+  - action: delete
+    method: DELETE
+    path: /api/k8s/clusters/{id}/pods/{namespace}/{name}
+    gw_path: /cicd/api/k8s/clusters/{id}/pods/{namespace}/{name}
+    perm: cicd:k8s:pods:delete
+    risk: write
+    params:
+    - id
+    - namespace
+    - name
+    id: delete_pod
+  - action: restart
+    method: POST
+    path: /api/k8s/clusters/{id}/deployments/{name}/restart
+    gw_path: /cicd/api/k8s/clusters/{id}/deployments/{name}/restart
+    perm: cicd:k8s:deployments:restart
+    risk: write
+    params:
+    - id
+    - name
+    id: restart_deployment
   - action: create
     method: POST
     path: /api/k8s/clusters

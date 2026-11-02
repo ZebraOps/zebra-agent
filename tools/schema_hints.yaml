@@ -1,4 +1,13 @@
 hints:
+  cicd_k8s.restart_deployment:
+    query: [namespace]
+    note: namespace 默认 default
+  cicd_k8s.delete_pod:
+    query: [namespace]
+    note: namespace 已在路径里，通常不用再传
+  cicd_k8s.get_deployment:
+    query: [namespace]
+
   gateway_admin.create_routes:
     body_fields:
     - description

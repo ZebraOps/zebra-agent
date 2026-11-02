@@ -154,6 +154,24 @@ rules:
     http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_k8s
+  action: delete_pod
+  strength: weak
+  then:
+    tool: cicd_k8s
+    action: list
+  expect:
+    http_status: 200
+  note: 没有对应查询接口，只确认列表仍可用
+- tool: cicd_k8s
+  action: restart_deployment
+  strength: weak
+  then:
+    tool: cicd_k8s
+    action: list
+  expect:
+    http_status: 200
+  note: 没有子列表可回查
+- tool: cicd_k8s
   action: create
   strength: medium
   then:

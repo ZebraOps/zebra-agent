@@ -67,8 +67,30 @@ def load_hints() -> dict:
     return data.get("hints") or {}
 
 
+def verify_with_retry(rule: dict, registry: dict, client: GatewayClient, params: dict,
+                      request_body: dict | None = None, result_body: dict | None = None,
+                      request_query: dict | None = None) -> dict:
+    """按规则验证，必要时重试。
+
+    为什么需要：k8s 删 Pod、滚动重启都是**异步**的，接口返回 200 时对象可能还在 Terminating。
+    只查一次会把「正在生效」误判成「失败」。
+    """
+    retry = rule.get("retry") or {}
+    deadline = time.time() + float(retry.get("seconds") or 0)
+    interval = float(retry.get("interval") or 2)
+    while True:
+        vr = run_verify(rule, registry, client, params, request_body=request_body,
+                        result_body=result_body, request_query=request_query)
+        if vr["status"] == "verified" or time.time() >= deadline:
+            if vr["status"] != "verified" and deadline:
+                vr["detail"] = f"{vr.get('detail')}（已重试到 {retry.get('seconds')}s 上限）"
+            return vr
+        time.sleep(min(interval, max(0.0, deadline - time.time())))
+
+
 def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
-               request_body: dict | None = None, result_body: dict | None = None) -> dict:
+               request_body: dict | None = None, result_body: dict | None = None,
+               request_query: dict | None = None) -> dict:
     """执行一条验证：按规则回查，返回 {status, detail}。
 
     expect 支持：
@@ -87,6 +109,13 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
         return {"status": "unverified", "detail": f"验证动作不存在: {then}"}
 
     verify_params = dict(params) if then.get("params_from") == "path" else {}
+    verify_query: dict = {}
+    if then.get("query_from_params"):
+        # 参数可能在路径里，也可能在原始请求的 query 里（如 namespace）
+        for k in then["query_from_params"]:
+            v = (params or {}).get(k) or (request_query or {}).get(k)
+            if v not in (None, ""):
+                verify_query[k] = v
     # 创建类常用：用「刚创建返回的 id」去回查（列表形状未知时也能精确验证）
     if then.get("id_from_result"):
         created_id = None
@@ -103,7 +132,7 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
         key = (spec.get("params") or ["id"])[0]
         verify_params = {key: created_id}
     res = client.call(spec["method"], spec.get("gw_path") or spec["path"],
-                      params=verify_params, query={}, body=None)
+                      params=verify_params, query=verify_query, body=None)
     expect = rule.get("expect") or {}
     ok = True
     reasons = []
@@ -130,6 +159,28 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
         if got != cur:
             ok = False
             reasons.append(f"{expect.get('json_path')}={got!r} 与创建返回的 id {cur!r} 不一致")
+
+    if "recent_within_seconds" in expect:
+        raw = _dig(resp_body, expect.get("json_path") or "")
+        try:
+            if isinstance(raw, (int, float)):
+                age = time.time() - float(raw)
+            else:
+                text = str(raw).replace("Z", "+00:00")
+                from datetime import datetime, timezone
+                try:
+                    dt = datetime.fromisoformat(text)
+                except ValueError:
+                    dt = datetime.strptime(text, "%Y-%m-%d %H:%M:%S")
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                age = (datetime.now(timezone.utc) - dt).total_seconds()
+            if abs(age) > expect["recent_within_seconds"]:
+                ok = False
+                reasons.append(f"{expect.get('json_path')}={raw!r} 距今 {age:.0f}s，超过 {expect['recent_within_seconds']}s")
+        except Exception as exc:                          # noqa: BLE001
+            ok = False
+            reasons.append(f"{expect.get('json_path')} 时间解析失败：{exc}")
 
     if expect.get("json_path") and "equals" in expect:
         got = _dig(resp_body, expect["json_path"])
@@ -341,8 +392,8 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
             rule = (rules or {}).get((tool["name"], action))
             if ok and rule and registry:
                 try:
-                    vr = run_verify(rule, registry, client, params or {}, request_body=body,
-                                    result_body=result.get("body"))
+                    vr = verify_with_retry(rule, registry, client, params or {}, request_body=body,
+                                           result_body=result.get("body"), request_query=query or {})
                     verify_status = "verified" if vr["status"] == "verified" else vr["status"]
                     result["_verify"] = vr
                 except Exception as exc:              # noqa: BLE001
