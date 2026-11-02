@@ -1,0 +1,100 @@
+rules:
+- tool: cicd_applications
+  action: update_one
+  then:
+    tool: cicd_applications
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: cicd_applications
+  action: update_one_2
+  then:
+    tool: cicd_applications
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: cicd_k8s
+  action: update
+  then:
+    tool: cicd_k8s
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: cicd_linux_machines
+  action: update
+  then:
+    tool: cicd_linux_machines
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: cicd_repos
+  action: update
+  then:
+    tool: cicd_repos
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: cicd_templates
+  action: update_one
+  then:
+    tool: cicd_templates
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: cicd_templates
+  action: update_one_2
+  then:
+    tool: cicd_templates
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: rbac_jobs
+  action: update
+  then:
+    tool: rbac_jobs
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: rbac_roles
+  action: update
+  then:
+    tool: rbac_roles
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: rbac_users
+  action: update_one
+  then:
+    tool: rbac_users
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: rbac_users
+  action: update_roles
+  then:
+    tool: rbac_users
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto

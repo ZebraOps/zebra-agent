@@ -53,6 +53,9 @@ dry_run=true                → 只回 would_call，不落审批、不执行
 执行后自动 Verify           → 按 tools/verify_rules.yaml 回查，写 verify_status
 ```
 
+Verify 规则：`tools/verify_rules.yaml`（手写，4 条）+ `tools/verify_rules.auto.yaml`
+（`tools/gen_verify_rules.py` 生成，11 条 `update→get_one`），共覆盖 15/63 个写动作。
+
 参数提示：`tools/enrich_schema.py` 从在线 API 文档抽字段名，写进 `tools/schema_hints.yaml`，
 server 会把它拼进工具描述（模型据此知道某个 action 该带哪些字段）。
 当前覆盖 85/159 个动作（53%）——CICD 的 `/swagger/doc.json` 返回 500，暂无法抽取。
@@ -61,4 +64,4 @@ server 会把它拼进工具描述（模型据此知道某个 action 该带哪�
 
 1. `GET /api/users/{user_id}` **上游 500** —— ZebraRBAC 的响应模型（`user_id/superuser/status/ctime`）与返回对象不匹配（`ResponseValidationError`）。这是被测系统的真实缺陷，工具层如实上报 `http_status: 500`。
 2. 参数校验目前靠 `params` / `query` / `body` 三个自由对象，下一步应按 OpenAPI 生成 JSON Schema。
-3. Verify 规则目前只有 4 条（`tools/verify_rules.yaml`），其余写动作执行后仍标记为未验证。
+3. Verify 规则 15 条（4 手写 + 11 自动），覆盖 15/63 个写动作；其余仍记为未验证。

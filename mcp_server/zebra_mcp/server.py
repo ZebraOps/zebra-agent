@@ -109,14 +109,22 @@ def load_catalog() -> dict:
 
 
 VERIFY_RULES = Path(os.environ.get("ZEBRA_VERIFY_RULES", ROOT / "tools" / "verify_rules.yaml"))
+AUTO_VERIFY_RULES = ROOT / "tools" / "verify_rules.auto.yaml"
 
 
 def load_verify_rules() -> dict[tuple[str, str], dict]:
-    """写操作的验证规则：{(tool, action): rule}。没规则的写动作 = 未验证。"""
-    if not VERIFY_RULES.exists():
-        return {}
-    data = yaml.safe_load(VERIFY_RULES.read_text(encoding="utf-8")) or {}
-    return {(r["tool"], r["action"]): r for r in (data.get("rules") or [])}
+    """写操作的验证规则：{(tool, action): rule}。没规则的写动作 = 未验证。
+
+    手写规则（verify_rules.yaml）优先；自动生成的（verify_rules.auto.yaml）补充。
+    """
+    merged: dict[tuple[str, str], dict] = {}
+    for path in (AUTO_VERIFY_RULES, VERIFY_RULES):   # 先 auto，后手写覆盖
+        if not path.exists():
+            continue
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for r in (data.get("rules") or []):
+            merged[(r["tool"], r["action"])] = r
+    return merged
 
 
 HINTS = Path(os.environ.get("ZEBRA_HINTS", ROOT / "tools" / "schema_hints.yaml"))
