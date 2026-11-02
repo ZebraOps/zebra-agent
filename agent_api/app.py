@@ -1,0 +1,204 @@
+"""zebra-agent-api —— 页面与数据库之间的那一层（端口 4125）。
+
+为什么需要它：页面不能直连 PG，也不该把状态机规则写进前端。所有 UI 动作
+（推进 incident、批准/驳回写操作、回滚、看审计）都通过这里的 REST 接口。
+
+安全：默认只监听 127.0.0.1，不对外暴露；如需经网关暴露，先在网关加路由并
+在 Access 里加策略。
+
+启动：
+    F:/code/.venv-mcp/Scripts/python.exe -m uvicorn agent_api.app:app --port 4125 --host 127.0.0.1
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "mcp_server" / "zebra_mcp"))
+
+from incidents import IncidentError, Incidents, STATES          # noqa: E402
+from store import Store                                         # noqa: E402
+
+AUDIT_LOG = ROOT / "logs" / "tool_calls.jsonl"
+
+app = FastAPI(title="zebra-agent-api", version="0.1.0",
+              description="ZebraOps AI Native 控制面：事件、审批、审计")
+
+
+def store_for(actor: str = "page") -> Store:
+    s = Store(AUDIT_LOG, actor=actor)
+    if not s.available:
+        raise HTTPException(503, "PostgreSQL 不可用，检查 deploy/local/stack.env 里的 PG_*")
+    return s
+
+
+# ---------------- 请求体 ----------------
+class IncidentCreate(BaseModel):
+    title: str
+    symptom: str
+    severity: str = "medium"
+    actor: str = "page"
+
+
+class IncidentAdvance(BaseModel):
+    to_state: str
+    actor: str = "page"
+    note: str = ""
+    symptom: str | None = None
+    hypothesis: str | None = None
+    plan: dict | None = None
+    approval_id: int | None = None
+    tool_call_ids: list[int] | None = None
+    verify_result: dict | None = None
+
+
+class ApprovalDecision(BaseModel):
+    approve: bool
+    by: str = "page"
+
+
+# ---------------- 基础 ----------------
+@app.get("/health")
+def health() -> dict:
+    s = Store(AUDIT_LOG, actor="health")
+    return {"status": "ok", "service": "zebra-agent-api", "pg": s.available}
+
+
+@app.get("/api/stats")
+def stats() -> dict:
+    s = store_for()
+    psql = lambda sql: (lambda cur: (cur.execute(sql), cur.fetchone())[1])(s._conn.cursor())  # noqa: E731
+    pending = psql("SELECT count(*) FROM agent_approval WHERE status='pending'")[0]
+    open_inc = psql("SELECT count(*) FROM agent_incident WHERE state NOT IN ('closed','aborted')")[0]
+    unverified = psql("SELECT count(*) FROM v_unverified_writes")[0]
+    calls = psql("SELECT count(*) FROM agent_tool_call")[0]
+    return {"pending_approvals": pending, "open_incidents": open_inc,
+            "unverified_writes": unverified, "tool_calls": calls}
+
+
+# ---------------- incident ----------------
+@app.get("/api/incidents")
+def list_incidents(state: str = Query("open", description="open|all|closed|aborted 或具体状态")):
+    s = store_for()
+    inc = Incidents(s)
+    if state == "all":
+        with s._conn.cursor() as cur:
+            cur.execute("""SELECT id, created_at, title, severity, state, actor FROM agent_incident
+                           ORDER BY id DESC LIMIT 100""")
+            ids = [r[0] for r in cur.fetchall()]
+        return {"items": [inc.get(i) for i in ids]}
+    if state == "open":
+        return {"items": inc.list_open()}
+    with s._conn.cursor() as cur:
+        cur.execute("""SELECT id FROM agent_incident WHERE state = %s ORDER BY id DESC LIMIT 100""", (state,))
+        ids = [r[0] for r in cur.fetchall()]
+    return {"items": [inc.get(i) for i in ids]}
+
+
+@app.post("/api/incidents")
+def create_incident(body: IncidentCreate):
+    s = store_for(body.actor)
+    try:
+        iid = Incidents(s).create(title=body.title, actor=body.actor,
+                                  severity=body.severity, symptom=body.symptom)
+    except IncidentError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"id": iid, "state": "observe"}
+
+
+@app.get("/api/incidents/{incident_id}")
+def get_incident(incident_id: int):
+    s = store_for()
+    inc = Incidents(s)
+    row = inc.get(incident_id)
+    if not row:
+        raise HTTPException(404, "incident 不存在")
+    timeline = inc.timeline(incident_id)
+    calls: list[dict] = []
+    if row.get("approval_id"):
+        with s._conn.cursor() as cur:
+            cur.execute("""SELECT id, tool, perm, risk, approved_by, verify_status, rollback_of, created_at
+                           FROM agent_tool_call WHERE approval_id = %s ORDER BY id""",
+                        (row["approval_id"],))
+            cols = [c[0] for c in cur.description]
+            calls = [dict(zip(cols, r)) for r in cur.fetchall()]
+    return {"incident": row, "timeline": timeline, "tool_calls": calls}
+
+
+@app.post("/api/incidents/{incident_id}/advance")
+def advance_incident(incident_id: int, body: IncidentAdvance):
+    s = store_for(body.actor)
+    try:
+        row = Incidents(s).advance(
+            incident_id, body.to_state, actor=body.actor, note=body.note,
+            symptom=body.symptom, hypothesis=body.hypothesis, plan=body.plan,
+            approval_id=body.approval_id, tool_call_ids=body.tool_call_ids,
+            verify_result=body.verify_result)
+    except IncidentError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"incident": row}
+
+
+# ---------------- 审批 ----------------
+@app.get("/api/approvals")
+def list_approvals(status: str = "pending", limit: int = 20):
+    s = store_for()
+    with s._conn.cursor() as cur:
+        cur.execute("""SELECT id, created_at, tool, action, perm, risk, args, pre_state,
+                              status, requested_by, decided_by
+                       FROM agent_approval WHERE (%s = 'all' OR status = %s)
+                       ORDER BY id DESC LIMIT %s""", (status, status, limit))
+        cols = [c[0] for c in cur.description]
+        return {"items": [dict(zip(cols, r)) for r in cur.fetchall()]}
+
+
+@app.post("/api/approvals/{approval_id}/decide")
+def decide_approval(approval_id: int, body: ApprovalDecision):
+    s = store_for(body.by)
+    row = s.get_approval(approval_id)
+    if not row:
+        raise HTTPException(404, "审批单不存在")
+    if row["status"] != "pending":
+        raise HTTPException(409, f"审批单状态是 {row['status']}，只能处理 pending")
+    ok = s.decide(approval_id, approve=body.approve, by=body.by)
+    return {"ok": ok, "status": "approved" if body.approve else "rejected"}
+
+
+# ---------------- 审计 ----------------
+@app.get("/api/tool-calls")
+def list_tool_calls(limit: int = 50, risk: str | None = None):
+    s = store_for()
+    sql = """SELECT id, created_at, tool, perm, risk, approved_by, verify_status,
+                    approval_id, rollback_of, duration_ms, error
+             FROM agent_tool_call """
+    params: list[Any] = []
+    if risk:
+        sql += "WHERE risk = %s "
+        params.append(risk)
+    sql += "ORDER BY id DESC LIMIT %s"
+    params.append(limit)
+    with s._conn.cursor() as cur:
+        cur.execute(sql, params)
+        cols = [c[0] for c in cur.description]
+        return {"items": [dict(zip(cols, r)) for r in cur.fetchall()]}
+
+
+@app.get("/api/incidents/{incident_id}/timeline")
+def incident_timeline(incident_id: int):
+    s = store_for()
+    return {"items": Incidents(s).timeline(incident_id)}
+
+
+@app.get("/api/meta")
+def meta() -> dict:
+    """给页面用的枚举/约束说明，避免前端硬编码状态机。"""
+    from incidents import REQUIRED, TRANSITIONS
+    return {"states": STATES,
+            "transitions": {k: sorted(v) for k, v in TRANSITIONS.items()},
+            "required": {k: list(v) for k, v in REQUIRED.items()}}
