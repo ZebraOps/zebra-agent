@@ -32,10 +32,11 @@ ALLOW_WRITE = os.environ.get("ZEBRA_ALLOW_WRITE", "0") == "1"
 USER = os.environ.get("ZEBRA_USER", "admin")
 
 
-def load_catalog() -> dict:
-    if not CATALOG_PATH.exists():
-        raise SystemExit(f"找不到工具目录 {CATALOG_PATH}，先跑 python tools/gen_catalog.py")
-    return yaml.safe_load(CATALOG_PATH.read_text(encoding="utf-8"))
+def load_catalog(path=None) -> dict:
+    target = Path(path) if path else CATALOG_PATH
+    if not target.exists():
+        raise SystemExit(f"找不到工具目录 {target}，先跑 python tools/gen_catalog.py")
+    return yaml.safe_load(target.read_text(encoding="utf-8"))
 
 
 VERIFY_RULES = Path(os.environ.get("ZEBRA_VERIFY_RULES", ROOT / "tools" / "verify_rules.yaml"))

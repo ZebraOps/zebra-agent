@@ -30,3 +30,20 @@ os.environ.setdefault("ZEBRA_DSN", (
 ))
 
 sys.path.insert(0, str(ROOT))
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def admin_token() -> str:
+    """登录 admin 拿一个真 JWT，供需要网关的测试用（不打印）。"""
+    import json
+    import urllib.request
+    req = urllib.request.Request(
+        "http://127.0.0.1:4121/rbac/login/access-token",
+        data=json.dumps({"username": "admin", "password": "admin"}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.load(r)["data"]["token"]
