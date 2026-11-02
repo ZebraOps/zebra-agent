@@ -21,3 +21,4 @@ logs/
 # MCP server 运行产物
 logs/tool_calls.jsonl
 __pycache__/
+.superpowers/
