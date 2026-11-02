@@ -1,0 +1,233 @@
+{
+  "title": "ZebraOps · 小马（平台内置运维助手）五层架构",
+  "subtitle": "路线 A：平台内自建 runtime · 全部动作经网关与工具面 · 写操作必须审批 + Verify",
+  "width": 1760,
+  "arrow_labels": [
+    "① 提问 / 审批回执",
+    "② 工具调用（带用户 JWT）",
+    "③ 权限点校验后转发",
+    "④ 读写数据与审计"
+  ],
+  "side_arrow": {
+    "label": "trace_id 贯穿全链路",
+    "color": "#ef4444"
+  },
+  "footnotes": [
+    "读法：从上到下是一次提问的完整路径；右侧红色虚线是贯穿每层的 trace 与审计。",
+    "关键约束：小马不直连数据库、不直连集群；权限 = 用户权限 ∩ agent 身份上限；写操作没有审批单不给执行。",
+    "可替换点：模型层换 provider 只改配置；工具层接入新服务只加工具声明；skill 与工具都能在管理页启停。"
+  ],
+  "bands": [
+    {
+      "label": "5  入口层（人）",
+      "accent": "#f59e0b",
+      "bg": "#fffbeb",
+      "boxes": [
+        {
+          "title": "ZebraAdmin 全局浮窗「小马」",
+          "body": [
+            "任何页面右下角召唤",
+            "SSE 流式回答 + 工具执行过程"
+          ],
+          "frac": 0.46,
+          "fill": "#fff7ed",
+          "border": "#f59e0b",
+          "text": "#7c2d12"
+        },
+        {
+          "title": "事件台 / 审批收件箱",
+          "body": [
+            "小马提议的动作在这里批",
+            "人批准后模型才能继续"
+          ],
+          "frac": 0.28,
+          "fill": "#fff7ed",
+          "border": "#f59e0b",
+          "text": "#7c2d12"
+        },
+        {
+          "title": "后期：飞书 / CLI",
+          "body": [
+            "同一 runtime 的薄适配",
+            "本期不做，接口留好"
+          ],
+          "frac": 0.26,
+          "fill": "#ffffff",
+          "border": "#fcd34d",
+          "text": "#92400e"
+        }
+      ]
+    },
+    {
+      "label": "4  运行时（小马服务）",
+      "accent": "#0ea5e9",
+      "bg": "#f0f9ff",
+      "boxes": [
+        {
+          "title": "tool-calling loop",
+          "body": [
+            "组装上下文 → 调模型 → 执行工具",
+            "结果回灌，直到给出答案"
+          ],
+          "frac": 0.34,
+          "fill": "#e0f2fe",
+          "border": "#0ea5e9",
+          "text": "#075985"
+        },
+        {
+          "title": "会话与记忆",
+          "body": [
+            "agent_session / agent_message",
+            "最近 8 轮 + 摘要压缩"
+          ],
+          "frac": 0.22,
+          "fill": "#e0f2fe",
+          "border": "#0ea5e9",
+          "text": "#075985"
+        },
+        {
+          "title": "工具编排",
+          "body": [
+            "按绑定裁剪可用工具集",
+            "每次调用写 agent_tool_call"
+          ],
+          "frac": 0.24,
+          "fill": "#e0f2fe",
+          "border": "#0ea5e9",
+          "text": "#075985"
+        },
+        {
+          "title": "预算守卫",
+          "body": [
+            "按用户/天限额",
+            "超限拒绝并提示"
+          ],
+          "frac": 0.2,
+          "fill": "#e0f2fe",
+          "border": "#0ea5e9",
+          "text": "#075985"
+        }
+      ]
+    },
+    {
+      "label": "3  能力层（可管理）",
+      "accent": "#8b5cf6",
+      "bg": "#f5f3ff",
+      "boxes": [
+        {
+          "title": "MCP 工具面",
+          "body": [
+            "权限点 · 风险 · verify · 回滚声明",
+            "24 工具 / 159 动作，可启停"
+          ],
+          "frac": 0.4,
+          "fill": "#ede9fe",
+          "border": "#8b5cf6",
+          "text": "#5b21b6"
+        },
+        {
+          "title": "Skill 包",
+          "body": [
+            "元数据进库，正文留文件",
+            "绑定到角色才可用"
+          ],
+          "frac": 0.28,
+          "fill": "#ede9fe",
+          "border": "#8b5cf6",
+          "text": "#5b21b6"
+        },
+        {
+          "title": "检索（RAG）",
+          "body": [
+            "pgvector + bge-m3",
+            "处置手册 / 历史复盘"
+          ],
+          "frac": 0.32,
+          "fill": "#ede9fe",
+          "border": "#8b5cf6",
+          "text": "#5b21b6"
+        }
+      ]
+    },
+    {
+      "label": "2  执行层（既有系统，只加不改）",
+      "accent": "#10b981",
+      "bg": "#ecfdf5",
+      "boxes": [
+        {
+          "title": "ZebraGateway（Go）",
+          "body": [
+            "JWT 校验 + 逐接口权限点",
+            "uri 支持 {id} 模板"
+          ],
+          "frac": 0.28,
+          "fill": "#d1fae5",
+          "border": "#10b981",
+          "text": "#065f46"
+        },
+        {
+          "title": "RBAC / CICD / RAG",
+          "body": [
+            "FastAPI + Go 微服务",
+            "资源已是对象，无需新执行器"
+          ],
+          "frac": 0.4,
+          "fill": "#d1fae5",
+          "border": "#10b981",
+          "text": "#065f46"
+        },
+        {
+          "title": "kind 集群",
+          "body": [
+            "本地 k8s，已被 CICD 接管",
+            "小马的读写对象之一"
+          ],
+          "frac": 0.32,
+          "fill": "#d1fae5",
+          "border": "#10b981",
+          "text": "#065f46"
+        }
+      ]
+    },
+    {
+      "label": "1  数据与模型底座",
+      "accent": "#64748b",
+      "bg": "#f8fafc",
+      "boxes": [
+        {
+          "title": "PostgreSQL 16",
+          "body": [
+            "会话 / 消息 / 审计 / 注册表 / 预算",
+            "agent_llm_call 记录 token 与成本"
+          ],
+          "frac": 0.42,
+          "fill": "#e2e8f0",
+          "border": "#64748b",
+          "text": "#0f172a"
+        },
+        {
+          "title": "ModelGateway（自研薄层）",
+          "body": [
+            "OpenAI 兼容协议，多 provider 配置",
+            "DeepSeek / Qwen / vLLM / Ollama / lkeap"
+          ],
+          "frac": 0.34,
+          "fill": "#e2e8f0",
+          "border": "#64748b",
+          "text": "#0f172a"
+        },
+        {
+          "title": "密钥与配置",
+          "body": [
+            "主密钥在 .env",
+            "模型 key 加密入库"
+          ],
+          "frac": 0.24,
+          "fill": "#e2e8f0",
+          "border": "#64748b",
+          "text": "#0f172a"
+        }
+      ]
+    }
+  ]
+}
