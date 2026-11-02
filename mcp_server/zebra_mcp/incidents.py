@@ -96,8 +96,9 @@ class Incidents:
             appr = self.store.get_approval(int(fields["approval_id"]))
             if not appr:
                 raise IncidentError(f"审批单 {fields['approval_id']} 不存在")
-            if appr["status"] != "approved":
-                raise IncidentError(f"审批单状态是 {appr['status']}，只有 approved 才能进入 acting")
+            if appr["status"] not in ("approved", "executed"):
+                raise IncidentError(
+                    f"审批单状态是 {appr['status']}，只有 approved/executed 才能进入 acting")
 
         sets, params = ["state = %s", "updated_at = now()"], [to_state]
         for col in ("symptom", "hypothesis", "plan", "approval_id", "tool_call_ids", "verify_result"):
