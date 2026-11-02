@@ -120,6 +120,30 @@ def patch_skill(name: str, body: SkillPatch, _: Principal = Depends(_need_write)
     return {"ok": True}
 
 
+@router.get("/skills/{name}/history")
+def skill_history(name: str, auth: tuple[Principal, str] = Depends(current)) -> dict:
+    return {"items": capability.list_skill_history(name)}
+
+
+@router.get("/skills/{name}/history/{history_id}")
+def skill_history_detail(name: str, history_id: int,
+                         auth: tuple[Principal, str] = Depends(current)) -> dict:
+    snap = capability.get_skill_history(history_id)
+    if not snap or snap["name"] != name:
+        raise HTTPException(404, "历史版本不存在")
+    return snap
+
+
+@router.post("/skills/{name}/history/{history_id}/rollback")
+def skill_rollback(name: str, history_id: int,
+                   principal: Principal = Depends(_need_write)) -> dict:
+    try:
+        capability.rollback_skill(name, history_id, saved_by=principal.name or principal.sub)
+    except KeyError:
+        raise HTTPException(404, "历史版本不存在")
+    return {"ok": True}
+
+
 @router.post("/sync")
 def sync(_: Principal = Depends(_need_write)) -> dict:
     return {"tools": capability.sync_tools(), "skills": capability.sync_skills()}

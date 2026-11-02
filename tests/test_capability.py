@@ -132,17 +132,45 @@ def test_manual_tool_rejects_dangerous_input():
         capability.add_manual_tool(name="ok_name", service="x", method="GET", gw_path="x")
 
 
-def test_create_skill_writes_file_and_registers():
-    import shutil
-    path = capability.create_skill(name="demo-skill", desc="演示技能：验证页面新增能落盘",
-                                   body="## 步骤\n1. 做一件事\n2. 汇报结果")
+def test_skill_history_and_rollback(admin_token):
+    """每次保存留快照，可回退到任意一次。"""
+    capability.create_skill(name="hist-skill", desc="历史测试", body="v1 正文")
     try:
-        assert path.exists()
-        text = path.read_text(encoding="utf-8")
-        assert "name: demo-skill" in text and "演示技能" in text
-        names = [s["name"] for s in capability.list_skills()]
-        assert "demo-skill" in names
+        capability.update_skill("hist-skill", body="v2 正文")
+        capability.update_skill("hist-skill", body="v3 正文")
+        hist = capability.list_skill_history("hist-skill")
+        assert len(hist) >= 3, hist
+        assert hist[0]["action"] in ("save", "create")
+
+        # 回退到最早那条（v1）
+        oldest = hist[-1]
+        capability.rollback_skill("hist-skill", oldest["id"])
+        row = capability.get_skill("hist-skill")
+        assert row["body"] == "v1 正文"
+
+        # 回退本身也留痕
+        assert capability.list_skill_history("hist-skill")[0]["action"] == "rollback"
     finally:
-        shutil.rmtree(path.parent, ignore_errors=True)
         with capability._conn() as c, c.cursor() as cur:
-            cur.execute("DELETE FROM agent_skill WHERE name = 'demo-skill'")
+            cur.execute("DELETE FROM agent_skill WHERE name = 'hist-skill'")
+            cur.execute("DELETE FROM agent_skill_history WHERE name = 'hist-skill'")
+
+
+def test_skill_history_api(admin_token):
+    from fastapi.testclient import TestClient
+    import assistant.api as api_mod
+    c = TestClient(api_mod.app)
+    h = {"Authorization": f"Bearer {admin_token}"}
+    capability.create_skill(name="api-hist", desc="接口历史", body="第一版")
+    try:
+        capability.update_skill("api-hist", body="第二版")
+        items = c.get("/assistant/capabilities/skills/api-hist/history", headers=h).json()["items"]
+        assert len(items) >= 2
+        target = items[-1]["id"]
+        assert c.post(f"/assistant/capabilities/skills/api-hist/history/{target}/rollback",
+                      headers=h).status_code == 200
+        assert capability.get_skill("api-hist")["body"] == "第一版"
+    finally:
+        with capability._conn() as c2, c2.cursor() as cur:
+            cur.execute("DELETE FROM agent_skill WHERE name = 'api-hist'")
+            cur.execute("DELETE FROM agent_skill_history WHERE name = 'api-hist'")

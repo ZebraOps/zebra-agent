@@ -162,7 +162,7 @@ def get_skill(name: str) -> dict | None:
 
 
 def update_skill(name: str, *, body: str | None = None, desc: str | None = None,
-                 version: str | None = None) -> None:
+                 version: str | None = None, saved_by: str = "") -> None:
     sets, args = [], []
     if body is not None:
         sets += ["body = %s", "hash = %s"]
@@ -180,6 +180,60 @@ def update_skill(name: str, *, body: str | None = None, desc: str | None = None,
         cur.execute(f"UPDATE agent_skill SET {', '.join(sets)} WHERE name = %s", (*args, name))
         if cur.rowcount == 0:
             raise KeyError(name)
+    _snapshot_skill(name, action="save", saved_by=saved_by or "")
+
+
+def _snapshot_skill(name: str, *, action: str = "save", saved_by: str = "", note: str = "") -> None:
+    """把技能**当前状态**写一条历史快照（不可变）。"""
+    row = get_skill(name)
+    if not row:
+        return
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO agent_skill_history (name, version, descr, body, hash, saved_by, action, note)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (row["name"], row["version"], row["desc"], row["body"], row["hash"],
+             saved_by, action, note),
+        )
+
+
+def list_skill_history(name: str, limit: int = 30) -> list[dict]:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT id, version, descr, length(body), hash, saved_at, saved_by, action, note
+               FROM agent_skill_history WHERE name = %s ORDER BY id DESC LIMIT %s""",
+            (name, limit),
+        )
+        rows = cur.fetchall()
+    return [{"id": r[0], "version": r[1], "desc": r[2], "chars": r[3], "hash": r[4],
+             "saved_at": str(r[5]), "saved_by": r[6], "action": r[7], "note": r[8]}
+            for r in rows]
+
+
+def get_skill_history(history_id: int) -> dict | None:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id, name, version, descr, body, hash FROM agent_skill_history
+                       WHERE id = %s""", (history_id,))
+        r = cur.fetchone()
+    if not r:
+        return None
+    return {"id": r[0], "name": r[1], "version": r[2], "desc": r[3], "body": r[4], "hash": r[5]}
+
+
+def rollback_skill(name: str, history_id: int, saved_by: str = "") -> None:
+    """回退到某个历史版本：把该快照写回当前，并**再记一条 action=rollback 的历史**。"""
+    snap = get_skill_history(history_id)
+    if not snap or snap["name"] != name:
+        raise KeyError(history_id)
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE agent_skill SET version=%s, descr=%s, body=%s, hash=%s, updated_at=now()
+               WHERE name=%s""",
+            (snap["version"], snap["desc"], snap["body"], snap["hash"], name),
+        )
+        if cur.rowcount == 0:
+            raise KeyError(name)
+    _snapshot_skill(name, action="rollback", saved_by=saved_by, note=f"回退到 #{history_id}")
 
 
 def set_skill_enabled(name: str, enabled: bool) -> None:
@@ -310,20 +364,16 @@ def create_skill(*, name: str, desc: str, body: str, version: str = "1.0.0") -> 
         raise ValueError("skill 名只能用小写字母、数字和连字符（3-50 字符）")
     if not desc.strip():
         raise ValueError("中文描述必须填，模型要靠它判断什么时候用这个技能")
-    target = SKILLS_DIR / name / "SKILL.md"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        "\n".join([
-            "---",
-            f"name: {name}",
-            f"version: {version}",
-            f"description: {desc.strip()}",
-            "---",
-            "",
-            body.strip(),
-            "",
-        ]),
-        encoding="utf-8",
-    )
-    sync_skills()
+    target = None
+    digest = hashlib.sha256(body.strip().encode("utf-8")).hexdigest()[:16]
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO agent_skill (name, version, descr, path, hash, body, updated_at)
+               VALUES (%s,%s,%s,'',%s,%s, now())
+               ON CONFLICT (name) DO UPDATE
+                 SET version=EXCLUDED.version, descr=EXCLUDED.descr,
+                     hash=EXCLUDED.hash, body=EXCLUDED.body, updated_at=now()""",
+            (name, version, desc.strip(), digest, body.strip()),
+        )
+    _snapshot_skill(name, action="create")
     return target
