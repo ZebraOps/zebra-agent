@@ -14,6 +14,8 @@ from typing import Any, Callable
 
 from openai import OpenAI
 
+from assistant.pricing import compute_cost
+
 
 @dataclass
 class ModelConfig:
@@ -21,12 +23,18 @@ class ModelConfig:
     model: str
     base_url: str
     api_key: str | None = None
-    cost_in: float = 0.0          # 元 / 1K prompt tokens
-    cost_out: float = 0.0         # 元 / 1K completion tokens
+    cost_in: float = 0.0          # 元 / 1K，输入（缓存未命中）
+    cost_out: float = 0.0         # 元 / 1K，输出
     max_tokens: int = 2048
+    cost_cache_in: float = 0.0    # 元 / 1K，输入（缓存命中）
+    peak_pricing: bool = False    # true = 上面存的是高峰价，空闲时段按半价
 
-    def cost_of(self, prompt_tokens: int, completion_tokens: int) -> float:
-        return round((prompt_tokens * self.cost_in + completion_tokens * self.cost_out) / 1000, 6)
+    def cost_of(self, cache_hit_tokens: int, cache_miss_tokens: int,
+                completion_tokens: int) -> float:
+        return compute_cost(cache_hit_tokens=cache_hit_tokens, cache_miss_tokens=cache_miss_tokens,
+                            completion_tokens=completion_tokens, cost_in=self.cost_in,
+                            cost_cache_in=self.cost_cache_in, cost_out=self.cost_out,
+                            peak_pricing=self.peak_pricing)
 
 
 @dataclass
@@ -35,6 +43,8 @@ class ChatResult:
     tool_calls: list[dict] = field(default_factory=list)
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cache_hit_tokens: int = 0
+    cache_miss_tokens: int = 0
     cost: float = 0.0
     latency_ms: int = 0
 
@@ -89,12 +99,21 @@ class ModelGateway:
         usage = getattr(resp, "usage", None)
         prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
         completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+        # DeepSeek 直接给 hit/miss；其它 provider 没这两个字段时，全部按「未命中」算（保守）
+        hit = int(getattr(usage, "prompt_cache_hit_tokens", 0) or 0)
+        miss = int(getattr(usage, "prompt_cache_miss_tokens", 0) or 0)
+        if hit == 0 and miss == 0:
+            miss = prompt_tokens
+        elif hit + miss != prompt_tokens:
+            miss = max(prompt_tokens - hit, 0)
         result = ChatResult(
             content=msg.content or "",
             tool_calls=_normalize_tool_calls(getattr(msg, "tool_calls", None)),
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
-            cost=self.cfg.cost_of(prompt_tokens, completion_tokens),
+            cache_hit_tokens=hit,
+            cache_miss_tokens=miss,
+            cost=self.cfg.cost_of(hit, miss, completion_tokens),
             latency_ms=latency_ms,
         )
         self._record(status="ok", result=result)
@@ -109,6 +128,8 @@ class ModelGateway:
             "model": self.cfg.model,
             "prompt_tokens": result.prompt_tokens if result else 0,
             "completion_tokens": result.completion_tokens if result else 0,
+            "cache_hit_tokens": result.cache_hit_tokens if result else 0,
+            "cache_miss_tokens": result.cache_miss_tokens if result else 0,
             "cost": result.cost if result else 0.0,
             "latency_ms": result.latency_ms if result else latency_ms,
             "status": status,

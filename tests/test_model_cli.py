@@ -5,11 +5,17 @@ from assistant import crypto, model_cli
 
 @pytest.fixture(autouse=True)
 def _cleanup():
+    # 记下测试前的默认模型，测试结束后原样还原——不能硬编码成 stub
+    with model_cli._conn() as c, c.cursor() as cur:
+        cur.execute("SELECT id FROM agent_model WHERE is_default LIMIT 1")
+        row = cur.fetchone()
+    previous = row[0] if row else None
     yield
-    # 测试不能留在库里，更不能把默认模型改成测试行
     with model_cli._conn() as c, c.cursor() as cur:
         cur.execute("DELETE FROM agent_model WHERE model LIKE '%%-test' OR provider LIKE 'prov-%%'")
-        cur.execute("UPDATE agent_model SET is_default = true WHERE provider = 'stub'")
+        if previous:
+            cur.execute("UPDATE agent_model SET is_default = false WHERE is_default")
+            cur.execute("UPDATE agent_model SET is_default = true WHERE id = %s", (previous,))
 
 
 def test_key_is_encrypted_at_rest():

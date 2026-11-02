@@ -28,6 +28,8 @@ class ModelIn(BaseModel):
     cost_in: float = 0.0
     cost_out: float = 0.0
     max_tokens: int = 2048
+    cost_cache_in: float = 0.0
+    peak_pricing: bool = False
 
 
 class ModelPatch(BaseModel):
@@ -38,6 +40,8 @@ class ModelPatch(BaseModel):
     cost_out: float | None = None
     max_tokens: int | None = None
     enabled: bool | None = None
+    cost_cache_in: float | None = None
+    peak_pricing: bool | None = None
 
 
 def _need_write(auth: tuple[Principal, str] = Depends(current)) -> Principal:
@@ -57,7 +61,8 @@ def create_model(body: ModelIn, _: Principal = Depends(_need_write)) -> dict:
     if not body.base_url.startswith(("http://", "https://")):
         raise HTTPException(400, "base_url 必须以 http:// 或 https:// 开头")
     mid = model_cli.add(body.provider, body.model, body.base_url, body.api_key,
-                        body.cost_in, body.cost_out, body.max_tokens)
+                        body.cost_in, body.cost_out, body.max_tokens,
+                        body.cost_cache_in, body.peak_pricing)
     return {"id": mid}
 
 

@@ -42,23 +42,28 @@ def _conn():
 
 
 def add(provider: str, model: str, base_url: str, key: str | None,
-        cost_in: float = 0.0, cost_out: float = 0.0, max_tokens: int = 2048) -> int:
+        cost_in: float = 0.0, cost_out: float = 0.0, max_tokens: int = 2048,
+        cost_cache_in: float = 0.0, peak_pricing: bool = False) -> int:
     cipher = crypto.encrypt(key) if key else None
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO agent_model (provider, model, base_url, key_cipher, cost_in, cost_out, max_tokens)
-               VALUES (%s,%s,%s,%s,%s,%s,%s)
+            """INSERT INTO agent_model (provider, model, base_url, key_cipher, cost_in, cost_out, max_tokens,
+                                         cost_cache_in, peak_pricing)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
                ON CONFLICT (provider, model) DO UPDATE
                  SET base_url=EXCLUDED.base_url, key_cipher=EXCLUDED.key_cipher,
-                     cost_in=EXCLUDED.cost_in, cost_out=EXCLUDED.cost_out, max_tokens=EXCLUDED.max_tokens
+                     cost_in=EXCLUDED.cost_in, cost_out=EXCLUDED.cost_out, max_tokens=EXCLUDED.max_tokens,
+                     cost_cache_in=EXCLUDED.cost_cache_in, peak_pricing=EXCLUDED.peak_pricing
                RETURNING id""",
-            (provider, model, base_url, cipher, Decimal(str(cost_in)), Decimal(str(cost_out)), max_tokens),
+            (provider, model, base_url, cipher, Decimal(str(cost_in)), Decimal(str(cost_out)), max_tokens,
+             Decimal(str(cost_cache_in)), peak_pricing),
         )
         return int(cur.fetchone()[0])
 
 
 def list_models(only_enabled: bool = False) -> list[dict]:
-    sql = "SELECT id, provider, model, base_url, key_cipher, cost_in, cost_out, max_tokens, enabled, is_default FROM agent_model"
+    sql = ("SELECT id, provider, model, base_url, key_cipher, cost_in, cost_out, cost_cache_in,"
+           " max_tokens, enabled, is_default, peak_pricing FROM agent_model")
     if only_enabled:
         sql += " WHERE enabled"
     sql += " ORDER BY id"
@@ -70,6 +75,7 @@ def list_models(only_enabled: bool = False) -> list[dict]:
         r["key_masked"] = crypto.mask(crypto.decrypt(cipher)) if cipher else ""
         r["cost_in"] = float(r["cost_in"])
         r["cost_out"] = float(r["cost_out"])
+        r["cost_cache_in"] = float(r["cost_cache_in"])
     return rows
 
 
@@ -95,7 +101,9 @@ def default_config() -> ModelConfig:
         raise RuntimeError("没有可用的模型配置，请先 add 一个并 set-default")
     key = crypto.decrypt(row["key_cipher"]) if row["key_cipher"] else None
     return ModelConfig(row["provider"], row["model"], row["base_url"], key,
-                       float(row["cost_in"]), float(row["cost_out"]), row["max_tokens"])
+                       float(row["cost_in"]), float(row["cost_out"]), row["max_tokens"],
+                       cost_cache_in=float(row["cost_cache_in"]),
+                       peak_pricing=bool(row["peak_pricing"]))
 
 
 def config_for(model_id: int) -> ModelConfig:
@@ -106,7 +114,9 @@ def config_for(model_id: int) -> ModelConfig:
         raise RuntimeError(f"模型 {model_id} 不存在")
     key = crypto.decrypt(row["key_cipher"]) if row["key_cipher"] else None
     return ModelConfig(row["provider"], row["model"], row["base_url"], key,
-                       float(row["cost_in"]), float(row["cost_out"]), row["max_tokens"])
+                       float(row["cost_in"]), float(row["cost_out"]), row["max_tokens"],
+                       cost_cache_in=float(row["cost_cache_in"]),
+                       peak_pricing=bool(row["peak_pricing"]))
 
 
 def main() -> None:
@@ -121,6 +131,8 @@ def main() -> None:
     a.add_argument("--cost-in", type=float, default=0.0)
     a.add_argument("--cost-out", type=float, default=0.0)
     a.add_argument("--max-tokens", type=int, default=2048)
+    a.add_argument("--cost-cache-in", type=float, default=0.0)
+    a.add_argument("--peak-pricing", action="store_true")
 
     sub.add_parser("list")
     for name in ("enable", "disable", "set-default"):
@@ -130,7 +142,8 @@ def main() -> None:
     args = ap.parse_args()
     if args.cmd == "add":
         mid = add(args.provider, args.model, args.base_url, args.key,
-                  args.cost_in, args.cost_out, args.max_tokens)
+                  args.cost_in, args.cost_out, args.max_tokens,
+                  args.cost_cache_in, args.peak_pricing)
         print(f"已保存模型 id={mid}")
     elif args.cmd == "list":
         for r in list_models():
