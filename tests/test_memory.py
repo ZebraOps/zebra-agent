@@ -85,3 +85,41 @@ def test_memory_api(admin_token):
     assert any("接口写入" in i["content"] for i in items)
     mid = items[0]["id"]
     assert c.delete(f"/assistant/memory/{mid}", headers=h).status_code == 200
+
+
+def test_memory_prune_keeps_useful_ones():
+    """超过上限时，按 hits / 手动添加 / 新旧 淘汰，而不是一股脑删最新的。"""
+    for i in range(3):
+        memory.add(USER, f"临时事实 {i}", kind="fact")
+    # 制造一条「常被用到」的记忆
+    hot = memory.add(USER, "常用：应用 todo-service id=1", kind="fact")
+    with memory._conn() as c, c.cursor() as cur:
+        cur.execute("UPDATE agent_memory SET hits = 20 WHERE id = %s", (hot,))
+    manual = memory.add(USER, "手动写的重要约定", kind="decision", source="page")
+
+    deleted = memory.prune(USER, keep=2)
+    assert deleted >= 1
+    left = {m["content"] for m in memory.list_for(USER)}
+    assert "常用：应用 todo-service id=1" in left
+    assert "手动写的重要约定" in left
+    assert not any("临时事实" in c for c in left)
+
+
+def test_prune_api(admin_token):
+    from fastapi.testclient import TestClient
+    import assistant.api as api_mod
+    c = TestClient(api_mod.app)
+    h = {"Authorization": f"Bearer {admin_token}"}
+    assert c.post("/assistant/memory/prune", headers=h).status_code == 200
+
+
+def test_title_summary_fallback_and_clean():
+    """起标题：模型不可用时退回首条消息，绝不抛。"""
+    from assistant import titles
+
+    class Boom:
+        def chat(self, **kwargs):
+            raise RuntimeError("no model")
+
+    assert titles.summarize(Boom(), "看看这个 pod", "答案") == ""
+    assert titles._clean("「查询 kube-system 的 Pod。」") == "查询 kube-system 的 Pod"

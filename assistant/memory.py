@@ -42,7 +42,35 @@ def add(user_id: str, content: str, *, kind: str = "fact", source: str = "model"
                RETURNING id""",
             (user_id, kind, content, source, source_session),
         )
-        return int(cur.fetchone()[0])
+        mid = int(cur.fetchone()[0])
+    prune(user_id)                     # 每加一条就顺手平衡一次，避免无限增长
+    return mid
+
+
+def prune(user_id: str, keep: int = MAX_ITEMS) -> int:
+    """记忆衰减：超过上限时，按「有用程度」淘汰最差的几条。
+
+    打分（越大越该留）：
+      hits * 3           —— 真的被反复用到的记忆
+      + 10（手动添加）    —— 人写的记忆是刻意维护的，别让模型记的东西把它挤掉
+      - 年龄天数 * 0.5    —— 越旧越可能过期（集群 id、临时环境这类）
+
+    为什么删而不是全留：注入预算只有 4000 字符，留一堆过期事实等于把新信息挤掉。
+    """
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """WITH scored AS (
+                 SELECT id, (hits * 3
+                             + CASE WHEN source = 'page' THEN 10 ELSE 0 END
+                             - EXTRACT(EPOCH FROM (now() - updated_at)) / 86400.0 * 0.5) AS score
+                 FROM agent_memory WHERE user_id = %s
+               )
+               DELETE FROM agent_memory
+               WHERE id IN (SELECT id FROM scored ORDER BY score ASC
+                            LIMIT GREATEST((SELECT count(*) FROM scored) - %s, 0))""",
+            (user_id, int(keep)),
+        )
+        return cur.rowcount
 
 
 def list_for(user_id: str, limit: int = MAX_ITEMS) -> list[dict]:

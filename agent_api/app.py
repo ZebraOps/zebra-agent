@@ -158,6 +158,65 @@ def advance_incident(incident_id: int, body: IncidentAdvance,
     return {"incident": row}
 
 
+class AutoAdvanceIn(BaseModel):
+    approval_id: int
+    actor: str = "xiaoma"
+
+
+@app.post("/api/incidents/auto-advance")
+def auto_advance(body: AutoAdvanceIn,
+                 _: Principal = Depends(require('agent:incident:write'))):
+    """写操作执行/验证完成后，自动推进关联事件。
+
+    为什么放控制面而不是让模型自己推：状态机要求 acting 必须指向真实 tool_call、
+    closed 必须指向 verified。这些是**事实**，该由系统按数据推，不该由模型自报。
+    """
+    s = store_for(body.actor)
+    with s._conn.cursor() as cur:
+        cur.execute("""SELECT id, state FROM agent_incident
+                       WHERE approval_id = %s ORDER BY id DESC LIMIT 1""",
+                    (body.approval_id,))
+        row = cur.fetchone()
+    if not row:
+        return {"ok": False, "reason": "no_incident", "steps": []}
+    incident_id, state = int(row[0]), row[1]
+
+    with s._conn.cursor() as cur:
+        cur.execute("""SELECT id, verify_status, result FROM agent_tool_call
+                       WHERE approval_id = %s AND dry_run = false
+                         AND COALESCE(args->>'action','') NOT LIKE 'rollback:%%'
+                       ORDER BY id DESC LIMIT 1""", (body.approval_id,))
+        tc = cur.fetchone()
+    tool_call_id = int(tc[0]) if tc else None
+    verify_status = tc[1] if tc else None
+    verify_result = tc[2] if tc else None
+
+    inc = Incidents(s)
+    steps: list[str] = []
+    try:
+        if state == "awaiting_approval" and tool_call_id:
+            inc.advance(incident_id, "acting", actor=body.actor, note="审批已通过，写操作已执行（自动推进）",
+                        approval_id=body.approval_id, tool_call_ids=[tool_call_id])
+            steps.append("awaiting_approval→acting")
+            state = "acting"
+
+        if state == "acting" and tool_call_id:
+            if verify_status == "verified":
+                inc.advance(incident_id, "verifying", actor=body.actor,
+                            note="回查验证通过（自动推进）",
+                            verify_result=verify_result if isinstance(verify_result, dict) else {"status": "verified"})
+                steps.append("acting→verifying")
+                inc.advance(incident_id, "closed", actor=body.actor,
+                            note="验证通过，事件关闭（自动推进）")
+                steps.append("verifying→closed")
+            else:
+                steps.append(f"停在 acting：验证状态 {verify_status or '未验证'}，不自动关闭")
+    except IncidentError as exc:
+        return {"ok": False, "reason": str(exc), "steps": steps, "incident_id": incident_id}
+    return {"ok": True, "incident_id": incident_id, "steps": steps,
+            "verify_status": verify_status}
+
+
 # ---------------- 审批 ----------------
 @app.get("/api/approvals")
 def list_approvals(status: str = "pending", limit: int = 20,

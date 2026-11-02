@@ -66,6 +66,13 @@ def messages(session_id: int, limit: int = 100) -> list[dict]:
                 for i, t, r, c, tk in cur.fetchall()]
 
 
+def title_of(session_id: int) -> str:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT title FROM agent_session WHERE id = %s", (session_id,))
+        row = cur.fetchone()
+        return (row[0] or "") if row else ""
+
+
 def touch_title(session_id: int, title: str) -> None:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute("UPDATE agent_session SET title = %s WHERE id = %s AND title = ''", (title[:80], session_id))

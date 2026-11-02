@@ -1,0 +1,64 @@
+"""会话标题自动摘要。
+
+为什么不用首条消息当标题：一句话往往只说了半截（「看看这个」），
+会话列表里十条有八条长得一样，翻历史全靠猜。
+
+做法：第一条问答结束后，用同一条模型链要一个 ≤16 字的标题。
+- 在后台线程里跑：请求已经返回给用户了，标题晚一秒补上不影响体验
+- 失败就退回「首条消息前 20 字」，不许因为起标题把对话搞坏
+- 只给 title 为空的会话起一次，不反复覆盖
+"""
+from __future__ import annotations
+
+import logging
+import threading
+
+log = logging.getLogger("xiaoma.titles")
+
+PROMPT = """给下面这段运维对话起一个标题。
+
+要求：
+- 不超过 16 个汉字（或 24 个字符），不要标点结尾，不要引号
+- 说清「对什么做了什么」，例如：查 kube-system Pod、改 todo-service 探针、建后端岗位
+- 只输出标题本身，不要解释
+
+用户：{q}
+助手：{a}
+"""
+
+
+def _clean(text: str) -> str:
+    t = (text or "").strip().splitlines()[0] if (text or "").strip() else ""
+    for ch in '「」""\'`#*':
+        t = t.replace(ch, "")
+    return t.strip().rstrip("。．.，,；;！!？? ")[:24]
+
+
+def summarize(gw, question: str, answer: str) -> str:
+    """同步调用：返回标题（可能为空串）。测试直接调它。"""
+    try:
+        resp = gw.chat(messages=[
+            {"role": "system", "content": "你只输出一个简短中文标题，不要标点，不要解释。"},
+            {"role": "user", "content": PROMPT.format(q=question[:500], a=(answer or "")[:1200])},
+        ])
+        return _clean(getattr(resp, "content", "") or "")
+    except Exception as exc:                          # noqa: BLE001
+        print(f"[xiaoma] 标题摘要失败：{type(exc).__name__}: {exc}", flush=True)
+        return ""
+
+
+def summarize_async(make_gw, session_id: int, question: str, answer: str,
+                    apply_title) -> None:
+    """后台线程起标题；apply_title(session_id, title) 负责落库（只在 title 为空时写）。"""
+
+    def run() -> None:
+        try:
+            title = summarize(make_gw(), question, answer)
+            if not title:
+                title = (question or "").strip()[:20]
+            if title:
+                apply_title(session_id, title)
+        except Exception as exc:                      # noqa: BLE001
+            print(f"[xiaoma] 后台起标题失败（session={session_id}）：{type(exc).__name__}: {exc}", flush=True)
+
+    threading.Thread(target=run, name=f"title-{session_id}", daemon=True).start()

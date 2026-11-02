@@ -16,8 +16,26 @@ from mcp_server.zebra_mcp.registry import (ROOT, load_catalog, load_hints, load_
 from mcp_server.zebra_mcp.store import Store
 
 
+def _auto_advance(control_api: str, token: str, approval_id: int) -> dict | None:
+    """写操作执行完，通知控制面按真实数据推进关联事件。失败不影响回答。"""
+    import json as _json
+    import urllib.request
+
+    body = _json.dumps({"approval_id": int(approval_id), "actor": "xiaoma"}).encode()
+    req = urllib.request.Request(f"{control_api}/api/incidents/auto-advance", data=body,
+                                 headers={"Authorization": f"Bearer {token}",
+                                          "Content-Type": "application/json"})
+    try:
+        return _json.loads(urllib.request.urlopen(req, timeout=15).read())
+    except Exception as exc:                          # noqa: BLE001
+        print(f"[xiaoma] 事件自动推进失败（approval={approval_id}）：{exc}", flush=True)
+        return None
+
+
 @dataclass
 class Toolset:
+    control_api: str = ""
+    token: str = ""
     schemas: list[dict] = field(default_factory=list)
     impls: dict[str, Callable[..., dict]] = field(default_factory=dict)
     direct: dict[str, Callable[..., dict]] = field(default_factory=dict)   # 不可按 action 收敛的工具
@@ -41,7 +59,7 @@ class Toolset:
             return {"error": "unknown_action", "tool": name, "action": args["action"],
                     "available": allowed}
         try:
-            return impl(
+            out = impl(
                 action=args["action"],
                 params=args.get("params") or {},
                 query=args.get("query") or {},
@@ -49,6 +67,12 @@ class Toolset:
                 approval_id=args.get("approval_id"),
                 dry_run=bool(args.get("dry_run")),
             )
+            # 真执行过写操作 → 让控制面按 tool_call 的验证结果推进事件
+            if args.get("approval_id") and self.control_api and isinstance(out, dict)                     and out.get("http_status"):
+                adv = _auto_advance(self.control_api, self.token, args["approval_id"])
+                if adv and adv.get("ok"):
+                    out["_incident_auto"] = adv
+            return out
         except TypeError as exc:                     # impl 签名不匹配时明确报错，不静默吞
             return {"error": "bad_arguments", "detail": str(exc)}
         except Exception as exc:                     # noqa: BLE001 - 一次工具失败不能炸掉整轮
@@ -113,7 +137,8 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
     # 手工登记的工具（source='manual'）也并进来，形状与 catalog 一致
     all_tools = list(catalog["tools"]) + capability.manual_tools()
 
-    ts = Toolset()
+    ts = Toolset(control_api=os.environ.get("ZEBRA_CONTROL_API", "http://127.0.0.1:4125"),
+                 token=user_token)
     for tool in all_tools:
         if enabled_map.get(tool["name"]) is False:
             continue                                  # 管理页停用

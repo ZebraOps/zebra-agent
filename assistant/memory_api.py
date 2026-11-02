@@ -29,6 +29,12 @@ def add_memory(body: MemoryIn, auth: tuple[Principal, str] = Depends(current)) -
     return {"id": mid}
 
 
+@router.post("/prune")
+def prune_memory(auth: tuple[Principal, str] = Depends(current)) -> dict:
+    """按「命中次数 / 是否手动添加 / 新旧」淘汰最没用的记忆。"""
+    return {"deleted": memory.prune(auth[0].sub)}
+
+
 @router.delete("/{memory_id}")
 def delete_memory(memory_id: int, auth: tuple[Principal, str] = Depends(current)) -> dict:
     try:

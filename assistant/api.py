@@ -27,7 +27,7 @@ from assistant import sessions
 from assistant.context import build_messages
 from assistant.loop import run_turn
 from assistant.modelgw import ModelGateway
-from assistant import capability, memory
+from assistant import capability, memory, titles
 from assistant.tools import build_toolset
 from mcp_server.zebra_mcp.registry import ROOT
 from mcp_server.zebra_mcp.store import Store
@@ -130,7 +130,8 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                 yield _sse("done", {"ok": False})
                 return
         else:
-            session_id = sessions.create(principal.sub, body.page_ctx, title=body.message[:40])
+            # 标题先留空，等第一轮问答结束由后台摘要补上（失败就退回首条消息）
+            session_id = sessions.create(principal.sub, body.page_ctx, title="")
 
         yield _sse("session", {"session_id": session_id, "trace_id": trace_id})
 
@@ -210,7 +211,11 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
 
             def worker() -> None:
                 try:
-                    holder["result"] = run_turn(gw, toolset, messages, emit=emit)
+                    answer, _events = run_turn(gw, toolset, messages, emit=emit)
+                    holder["result"] = (answer, _events)
+                    if not sessions.title_of(session_id):       # 只给新会话起一次
+                        titles.summarize_async(build_model, session_id, body.message, answer,
+                                               sessions.touch_title)
                 except Exception as exc:               # noqa: BLE001
                     holder["error"] = exc
                 finally:
@@ -232,7 +237,8 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
             answer, events = holder["result"]
             calls = [ev.payload for ev in events if ev.kind == "tool_start"]
             sessions.append(session_id, "assistant", answer, tool_calls=calls or None)
-            sessions.touch_title(session_id, body.message[:40])
+            # 标题交给后台摘要（titles.summarize_async），这里不再用首条消息顶替，
+            # 否则摘要永远写不进去（touch_title 只更新 title 为空的行）
             yield _sse("answer", {"content": answer})
             yield _sse("done", {"session_id": session_id, "trace_id": trace_id})
         except Exception:                              # noqa: BLE001
