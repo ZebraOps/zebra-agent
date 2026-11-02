@@ -145,16 +145,16 @@ class Store:
 
     # ---------- 审批 ----------
     def create_approval(self, *, tool: str, action: str, perm: str, risk: str, args: dict,
-                        pre_state: dict | None = None) -> int:
+                        pre_state: dict | None = None, origin: str = "human") -> int:
         if not self.available:
             raise RuntimeError("PG 不可用，无法创建审批单；写操作一律拒绝")
         with self._conn.cursor() as cur:
             cur.execute(
-                """INSERT INTO agent_approval (tool, action, perm, risk, args, args_digest, requested_by, pre_state)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                """INSERT INTO agent_approval (tool, action, perm, risk, args, args_digest, requested_by, pre_state, origin)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                 (tool, action, perm, risk, json.dumps(args, ensure_ascii=False),
                  args_digest(args), self.actor,
-                 json.dumps(pre_state, ensure_ascii=False) if pre_state is not None else None),
+                 json.dumps(pre_state, ensure_ascii=False) if pre_state is not None else None, origin),
             )
             return cur.fetchone()[0]
 

@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +24,8 @@ sys.path.insert(0, str(ROOT / "mcp_server" / "zebra_mcp"))
 
 from incidents import IncidentError, Incidents, STATES          # noqa: E402
 from store import Store                                         # noqa: E402
+
+from .auth import Principal, require                             # noqa: E402
 
 AUDIT_LOG = ROOT / "logs" / "tool_calls.jsonl"
 
@@ -71,7 +73,7 @@ def health() -> dict:
 
 
 @app.get("/api/stats")
-def stats() -> dict:
+def stats(_: Principal = Depends(require('agent:read'))) -> dict:
     s = store_for()
     psql = lambda sql: (lambda cur: (cur.execute(sql), cur.fetchone())[1])(s._conn.cursor())  # noqa: E731
     pending = psql("SELECT count(*) FROM agent_approval WHERE status='pending'")[0]
@@ -84,12 +86,13 @@ def stats() -> dict:
 
 # ---------------- incident ----------------
 @app.get("/api/incidents")
-def list_incidents(state: str = Query("open", description="open|all|closed|aborted 或具体状态")):
+def list_incidents(state: str = Query("open", description="open|all|closed|aborted 或具体状态"),
+                   _: Principal = Depends(require('agent:read'))):
     s = store_for()
     inc = Incidents(s)
     if state == "all":
         with s._conn.cursor() as cur:
-            cur.execute("""SELECT id, created_at, title, severity, state, actor FROM agent_incident
+            cur.execute("""SELECT id, created_at, title, severity, state, actor, origin FROM agent_incident
                            ORDER BY id DESC LIMIT 100""")
             ids = [r[0] for r in cur.fetchall()]
         return {"items": [inc.get(i) for i in ids]}
@@ -102,18 +105,21 @@ def list_incidents(state: str = Query("open", description="open|all|closed|abort
 
 
 @app.post("/api/incidents")
-def create_incident(body: IncidentCreate):
+def create_incident(body: IncidentCreate,
+                    p: Principal = Depends(require('agent:incident:write')),
+                    x_origin: str = Header(default="human")):
     s = store_for(body.actor)
     try:
         iid = Incidents(s).create(title=body.title, actor=body.actor,
-                                  severity=body.severity, symptom=body.symptom)
+                                  severity=body.severity, symptom=body.symptom,
+                                  origin="agent" if x_origin == "agent" else "human")
     except IncidentError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"id": iid, "state": "observe"}
 
 
 @app.get("/api/incidents/{incident_id}")
-def get_incident(incident_id: int):
+def get_incident(incident_id: int, _: Principal = Depends(require('agent:read'))):
     s = store_for()
     inc = Incidents(s)
     row = inc.get(incident_id)
@@ -132,7 +138,8 @@ def get_incident(incident_id: int):
 
 
 @app.post("/api/incidents/{incident_id}/advance")
-def advance_incident(incident_id: int, body: IncidentAdvance):
+def advance_incident(incident_id: int, body: IncidentAdvance,
+                     _: Principal = Depends(require('agent:incident:write'))):
     s = store_for(body.actor)
     try:
         row = Incidents(s).advance(
@@ -147,11 +154,12 @@ def advance_incident(incident_id: int, body: IncidentAdvance):
 
 # ---------------- 审批 ----------------
 @app.get("/api/approvals")
-def list_approvals(status: str = "pending", limit: int = 20):
+def list_approvals(status: str = "pending", limit: int = 20,
+                   _: Principal = Depends(require('agent:read'))):
     s = store_for()
     with s._conn.cursor() as cur:
         cur.execute("""SELECT id, created_at, tool, action, perm, risk, args, pre_state,
-                              status, requested_by, decided_by
+                              status, requested_by, decided_by, origin
                        FROM agent_approval WHERE (%s = 'all' OR status = %s)
                        ORDER BY id DESC LIMIT %s""", (status, status, limit))
         cols = [c[0] for c in cur.description]
@@ -159,7 +167,8 @@ def list_approvals(status: str = "pending", limit: int = 20):
 
 
 @app.post("/api/approvals/{approval_id}/decide")
-def decide_approval(approval_id: int, body: ApprovalDecision):
+def decide_approval(approval_id: int, body: ApprovalDecision,
+                    _: Principal = Depends(require('agent:approval:decide'))):
     s = store_for(body.by)
     row = s.get_approval(approval_id)
     if not row:
@@ -172,7 +181,8 @@ def decide_approval(approval_id: int, body: ApprovalDecision):
 
 # ---------------- 审计 ----------------
 @app.get("/api/tool-calls")
-def list_tool_calls(limit: int = 50, risk: str | None = None):
+def list_tool_calls(limit: int = 50, risk: str | None = None,
+                    _: Principal = Depends(require('agent:read'))):
     s = store_for()
     sql = """SELECT id, created_at, tool, perm, risk, approved_by, verify_status,
                     approval_id, rollback_of, duration_ms, error
@@ -190,13 +200,13 @@ def list_tool_calls(limit: int = 50, risk: str | None = None):
 
 
 @app.get("/api/incidents/{incident_id}/timeline")
-def incident_timeline(incident_id: int):
+def incident_timeline(incident_id: int, _: Principal = Depends(require('agent:read'))):
     s = store_for()
     return {"items": Incidents(s).timeline(incident_id)}
 
 
 @app.get("/api/meta")
-def meta() -> dict:
+def meta(_: Principal = Depends(require('agent:read'))) -> dict:
     """给页面用的枚举/约束说明，避免前端硬编码状态机。"""
     from incidents import REQUIRED, TRANSITIONS
     return {"states": STATES,

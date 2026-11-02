@@ -23,9 +23,11 @@ import yaml
 # 允许「作为脚本直接跑」和「作为包导入」两种方式
 try:
     from .store import Store, args_digest
+    from .control_tools import register_control_tools
 except ImportError:                                   # 直接 python server.py 时
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from store import Store, args_digest              # type: ignore[no-redef]
+    from control_tools import register_control_tools  # type: ignore[no-redef]
 
 # 兼容 mcp 1.x / 2.x：2.x 把 FastMCP 更名为 MCPServer，且构造参数不同
 try:                                                  # mcp >= 2
@@ -328,6 +330,9 @@ def build_server():
                          f"可用 action：{getattr(impl, '_action_help', '')}"),
         )(impl)
         registered += 1
+
+    if os.environ.get("ZEBRA_CONTROL_API", "http://127.0.0.1:4125") and             os.environ.get("ZEBRA_ENABLE_CONTROL_TOOLS", "1") == "1":
+        registered += register_control_tools(mcp, lambda: client.token)
 
     print(f"[zebra-mcp] 已注册 {registered} 个工具 · 网关 {GATEWAY} · "
           f"写操作={'开' if ALLOW_WRITE else '关'} · "

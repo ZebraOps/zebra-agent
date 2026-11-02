@@ -57,14 +57,15 @@ class Incidents:
         self.conn = store._conn          # 复用同一连接
 
     # ---------- 创建 ----------
-    def create(self, *, title: str, actor: str, severity: str = "medium", symptom: str) -> int:
+    def create(self, *, title: str, actor: str, severity: str = "medium", symptom: str,
+               origin: str = "human") -> int:
         if severity not in ("low", "medium", "high", "critical"):
             raise IncidentError(f"severity 必须是 low/medium/high/critical，收到 {severity}")
         with self.conn.cursor() as cur:
             cur.execute(
-                """INSERT INTO agent_incident (title, severity, state, actor, symptom, trace_id)
-                   VALUES (%s,%s,'observe',%s,%s,%s) RETURNING id""",
-                (title, severity, actor, symptom, self.store._trace_id),
+                """INSERT INTO agent_incident (title, severity, state, actor, symptom, trace_id, origin)
+                   VALUES (%s,%s,'observe',%s,%s,%s,%s) RETURNING id""",
+                (title, severity, actor, symptom, self.store._trace_id, origin),
             )
             iid = cur.fetchone()[0]
             cur.execute(
