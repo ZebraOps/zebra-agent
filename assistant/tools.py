@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -19,9 +20,16 @@ from mcp_server.zebra_mcp.store import Store
 class Toolset:
     schemas: list[dict] = field(default_factory=list)
     impls: dict[str, Callable[..., dict]] = field(default_factory=dict)
+    direct: dict[str, Callable[..., dict]] = field(default_factory=dict)   # 不可按 action 收敛的工具
     names: list[str] = field(default_factory=list)
 
     def dispatch(self, name: str, args: dict | None = None) -> dict:
+        fn = self.direct.get(name)
+        if fn is not None:
+            try:
+                return fn(**(args or {}))
+            except TypeError as exc:
+                return {"error": "bad_arguments", "detail": str(exc)}
         impl = self.impls.get(name)
         if impl is None:
             return {"error": "unknown_tool", "tool": name, "available": sorted(self.names)}
@@ -87,4 +95,82 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
         ts.impls[tool["name"]] = impl
         ts.names.append(tool["name"])
         ts.schemas.append(_schema_for(tool, exposed))
+
+    # 控制面（事件 / 审批）也进工具集：小马要能看事件、开事件，但不能审
+    ts.direct = build_control_tools(user_token, os.environ.get("ZEBRA_CONTROL_API", "http://127.0.0.1:4125"))
+    ts.names.extend(ts.direct.keys())
+    ts.schemas.extend(_CONTROL_SCHEMAS)
     return ts
+
+
+# ---------------- 控制面工具（incident / 审批）----------------
+# 这些不是「资源 + action」的形状，直接按函数参数调；审批仍然只能由人做。
+
+_CONTROL_SCHEMAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "incident_list",
+            "description": "列出运维事件（state=open/all 或具体状态）。事件是状态机对象。",
+            "parameters": {"type": "object", "properties": {
+                "state": {"type": "string", "description": "open / all / observe / plan / closed …"}}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "incident_open",
+            "description": "开一个运维事件（observe 状态）。症状要写清：看到什么、影响面多大。",
+            "parameters": {"type": "object", "properties": {
+                "title": {"type": "string"},
+                "symptom": {"type": "string"},
+                "severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]}},
+                "required": ["title", "symptom"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "incident_advance",
+            "description": ("推进事件状态：observe→hypothesize→plan→awaiting_approval→acting"
+                            "→verifying→closed，任意状态可→aborted，verifying 可退回 plan。"),
+            "parameters": {"type": "object", "properties": {
+                "incident_id": {"type": "integer"},
+                "to_state": {"type": "string"},
+                "note": {"type": "string"},
+                "hypothesis": {"type": "string"},
+                "plan": {"type": "object"},
+                "approval_id": {"type": "integer"},
+                "tool_call_ids": {"type": "array", "items": {"type": "integer"}},
+                "verify_result": {"type": "object"}},
+                "required": ["incident_id", "to_state"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "approval_list",
+            "description": "查看写操作审批队列（只读）。审批只能由人做。",
+            "parameters": {"type": "object", "properties": {
+                "status": {"type": "string", "description": "pending / approved / executed / rejected"}}},
+        },
+    },
+]
+
+
+def build_control_tools(user_token: str, control_api: str = "http://127.0.0.1:4125") -> dict:
+    from mcp_server.zebra_mcp.control_tools import ControlClient
+    c = ControlClient(lambda: user_token, base=control_api)
+    return {
+        "incident_list": lambda state="open": c.get(f"/api/incidents?state={state}"),
+        "incident_open": lambda title, symptom, severity="medium": c.post(
+            "/api/incidents", {"title": title, "symptom": symptom,
+                               "severity": severity, "actor": "agent:xiaoma"}),
+        "incident_advance": lambda incident_id, to_state, note="", hypothesis=None, plan=None,
+        approval_id=None, tool_call_ids=None, verify_result=None: c.post(
+            f"/api/incidents/{incident_id}/advance",
+            {"to_state": to_state, "actor": "agent:xiaoma", "note": note,
+             "hypothesis": hypothesis, "plan": plan, "approval_id": approval_id,
+             "tool_call_ids": tool_call_ids, "verify_result": verify_result}),
+        "approval_list": lambda status="pending": c.get(f"/api/approvals?status={status}"),
+    }

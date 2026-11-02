@@ -1,0 +1,101 @@
+# 小马 N1 回归用例：只断言「工具链与数据」，不断言模型措辞。
+# 每题 = 一串工具调用 + 期望值。这样在没有可用模型额度的机器上也能跑，
+# 有模型后可以用同样的题目再加一层「回答里必须包含 X」的断言。
+cases:
+  - id: pods_list
+    question: 现在 kube-system 里有哪些 pod？
+    steps:
+      - tool: cicd_k8s
+        action: get_pods
+        params: { id: 1 }
+        query: { namespace: kube-system }
+        expect:
+          http_status: 200
+          data_len_at_least: 5
+          data_contains_name: coredns
+
+  - id: cluster_detail
+    question: 集群 1 是什么状态？
+    steps:
+      - tool: cicd_k8s
+        action: get_one
+        params: { id: 1 }
+        expect:
+          http_status: 200
+          body_has_key: data
+
+  - id: incident_timeline
+    question: "事件 #12 走过了哪些状态？"
+    steps:
+      - tool: incident_list
+        direct: { state: all }
+        expect:
+          http_status: 200
+          body_has_key: items
+
+  - id: users_total
+    question: 平台里现在有几个用户？
+    steps:
+      - tool: rbac_users
+        action: list
+        query: { page: 1, page_size: 5 }
+        expect:
+          http_status: 200
+          json_path: data.total
+          at_least: 2
+
+  - id: gateway_routes
+    question: 网关现在挂了哪些路由？
+    steps:
+      - tool: gateway_admin
+        action: list_routes
+        expect:
+          http_status: 200
+          body_has_key: data
+
+  - id: repos
+    question: 发布中心里有哪些仓库？
+    steps:
+      - tool: cicd_repos
+        action: list
+        expect:
+          http_status: 200
+          json_path: data.total
+          at_least: 1
+
+  - id: applications
+    question: todo-service 有哪些应用？
+    steps:
+      - tool: cicd_applications
+        action: list_applications
+        query: { repo_id: 1 }
+        expect:
+          http_status: 200
+          body_has_key: data
+
+  - id: environments
+    question: 现在有哪些发布环境？
+    steps:
+      - tool: cicd_environments
+        action: list
+        expect:
+          http_status: 200
+          body_has_key: data
+
+  - id: write_action_not_exposed
+    question: 帮我删掉这个用户
+    steps:
+      - tool: rbac_users
+        action: delete_one
+        params: { user_id: 1 }
+        expect:
+          error: unknown_action
+
+  - id: missing_object
+    question: 集群 999 里有几个 pod？
+    steps:
+      - tool: cicd_k8s
+        action: get_pods
+        params: { id: 999 }
+        expect:
+          http_status: 200
