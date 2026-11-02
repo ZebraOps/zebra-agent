@@ -46,11 +46,14 @@ def history(session_id: int, limit: int = 16) -> list[dict]:
 def list_sessions(user_id: str, limit: int = 20) -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(
-            """SELECT id, created_at, title, model FROM agent_session
-               WHERE user_id = %s ORDER BY id DESC LIMIT %s""",
+            """SELECT s.id, s.created_at, s.title, s.model,
+                      (SELECT count(*) FROM agent_message m WHERE m.session_id = s.id) AS msg_count
+               FROM agent_session s
+               WHERE s.user_id = %s ORDER BY s.id DESC LIMIT %s""",
             (user_id, limit),
         )
-        return [{"id": i, "created_at": str(t), "title": ti, "model": m} for i, t, ti, m in cur.fetchall()]
+        return [{"id": i, "created_at": str(t), "title": ti, "model": m, "message_count": n}
+                for i, t, ti, m, n in cur.fetchall()]
 
 
 def messages(session_id: int, limit: int = 100) -> list[dict]:
