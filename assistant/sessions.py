@@ -23,6 +23,13 @@ def append(session_id: int, role: str, content: str = "", tool_calls=None, token
         )
 
 
+def owner_of(session_id: int) -> str | None:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT user_id FROM agent_session WHERE id = %s", (session_id,))
+        row = cur.fetchone()
+        return row[0] if row else None
+
+
 def history(session_id: int, limit: int = 16) -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(

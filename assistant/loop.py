@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 MAX_RESULT_CHARS = 4000
+MAX_CALLS_PER_STEP = 8        # 模型一次最多返回多少个 tool_call 被执行
 
 
 @dataclass
@@ -43,8 +44,15 @@ def run_turn(gw, toolset, messages: list[dict], max_steps: int = 8,
     answer = ""
 
     for step in range(max_steps):
-        result = gw.chat(convo, tools=toolset.schemas)
-        calls = result.tool_calls or []
+        try:
+            result = gw.chat(convo, tools=toolset.schemas)
+        except Exception as exc:                     # noqa: BLE001 - 模型层失败也要给可读结果
+            fire('error', reason='model_failed', detail=str(exc)[:300], step=step)
+            # 细节进事件（给排障看），给用户的只有一句人话，避免把上游 key/URL 带出去
+            answer = '模型调用失败，请检查模型配置（详情见本次 trace 的 error 事件）。'
+            fire('answer', content=answer)
+            return answer, events
+        calls = (result.tool_calls or [])[:MAX_CALLS_PER_STEP]
 
         if not calls:
             answer = result.content or ""
@@ -63,8 +71,8 @@ def run_turn(gw, toolset, messages: list[dict], max_steps: int = 8,
         })
 
         for i, call in enumerate(calls):
-            name, args = call["name"], call.get("args") or {}
-            call_id = call["id"] or f"call_{step}_{i}"
+            name, args = call.get('name', ''), call.get('args') or {}
+            call_id = call.get('id') or f'call_{step}_{i}'
             fingerprint = f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False)}"
 
             if name not in toolset.names:

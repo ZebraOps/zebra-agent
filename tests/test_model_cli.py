@@ -1,4 +1,15 @@
+import pytest
+
 from assistant import crypto, model_cli
+
+
+@pytest.fixture(autouse=True)
+def _cleanup():
+    yield
+    # 测试不能留在库里，更不能把默认模型改成测试行
+    with model_cli._conn() as c, c.cursor() as cur:
+        cur.execute("DELETE FROM agent_model WHERE model LIKE '%%-test' OR provider LIKE 'prov-%%'")
+        cur.execute("UPDATE agent_model SET is_default = true WHERE provider = 'stub'")
 
 
 def test_key_is_encrypted_at_rest():

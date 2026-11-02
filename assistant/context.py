@@ -21,8 +21,12 @@ CONTEXT_BLOCK = """
 """
 
 
+MAX_HISTORY_CHARS = 24000     # 历史总字符预算：超了从最早的一条开始丢
+
+
 def build_messages(system: str, page_ctx: dict | None, history: list[dict],
-                   user_msg: str, max_turns: int = 8) -> list[dict]:
+                   user_msg: str, max_turns: int = 8,
+                   max_chars: int = MAX_HISTORY_CHARS) -> list[dict]:
     page_ctx = page_ctx or {}
     selection = {k: v for k, v in page_ctx.items() if k != "path"}
     # 页面上下文始终追加在 system 末尾——自定义 system 不必知道这个约定，
@@ -36,6 +40,17 @@ def build_messages(system: str, page_ctx: dict | None, history: list[dict],
     clean = [m for m in history if m.get("role") in ("user", "assistant") and m.get("content")]
     keep = max_turns * 2
     trimmed = clean[-keep:] if len(clean) > keep else clean
+
+    # 条数够不代表 token 够：从最新往回累加字符，超预算就把最早的丢掉
+    budgeted: list[dict] = []
+    total = 0
+    for msg in reversed(trimmed):
+        size = len(msg.get("content") or "")
+        if budgeted and total + size > max_chars:
+            break
+        budgeted.append(msg)
+        total += size
+    trimmed = list(reversed(budgeted))
 
     # 保证历史以 user 开头（模型对以 assistant 开头的历史容易困惑）
     while trimmed and trimmed[0]["role"] != "user":

@@ -33,7 +33,7 @@ def test_chat_requires_jwt():
 
 def test_chat_streams_events(monkeypatch, admin_token):
     monkeypatch.setattr(api_mod, "build_model", lambda: FakeGW())
-    monkeypatch.setattr(api_mod, "build_toolset_for", lambda principal, token: FakeTS())
+    monkeypatch.setattr(api_mod, "build_toolset_for", lambda *a, **kw: FakeTS())
     client = TestClient(api_mod.app)
     r = client.post("/assistant/chat",
                     json={"message": "集群有几个 pod", "page_ctx": {"path": "/agent/console"}},
@@ -48,7 +48,7 @@ def test_chat_streams_events(monkeypatch, admin_token):
 
 def test_session_is_persisted(monkeypatch, admin_token):
     monkeypatch.setattr(api_mod, "build_model", lambda: FakeGW())
-    monkeypatch.setattr(api_mod, "build_toolset_for", lambda principal, token: FakeTS())
+    monkeypatch.setattr(api_mod, "build_toolset_for", lambda *a, **kw: FakeTS())
     client = TestClient(api_mod.app)
     r = client.post("/assistant/chat", json={"message": "记一下这个会话"},
                     headers={"Authorization": f"Bearer {admin_token}"})
@@ -64,7 +64,7 @@ def test_session_is_persisted(monkeypatch, admin_token):
 
 def test_llm_call_is_recorded(monkeypatch, admin_token):
     monkeypatch.setattr(api_mod, "build_model", lambda: FakeGW())
-    monkeypatch.setattr(api_mod, "build_toolset_for", lambda principal, token: FakeTS())
+    monkeypatch.setattr(api_mod, "build_toolset_for", lambda *a, **kw: FakeTS())
     client = TestClient(api_mod.app)
     client.post("/assistant/chat", json={"message": "记一下用量"},
                 headers={"Authorization": f"Bearer {admin_token}"})

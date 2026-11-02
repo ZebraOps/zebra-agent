@@ -59,18 +59,25 @@ def args_digest(args: dict) -> str:
 class Store:
     """审计与审批。PG 不可用时退化为"只写 JSONL"，但写操作会被拒绝。"""
 
-    def __init__(self, jsonl_path: Path, actor: str = "zebra-mcp"):
+    def __init__(self, jsonl_path: Path, actor: str = "zebra-mcp", trace_id: str | None = None):
         self.jsonl_path = jsonl_path
         self.actor = actor
         self._conn = None
-        self._trace_id: str | None = None
+        # 小马会把「同一次对话」的 trace_id 传进来，让 llm_call 与 tool_call 能 join；
+        # MCP server 不传，就自己造一个。
+        self._trace_id: str | None = trace_id
         self._step = 0
         self._dsn = dsn()
         if self._dsn and psycopg2:
             try:
                 self._conn = psycopg2.connect(self._dsn, connect_timeout=5)
                 self._conn.autocommit = True
-                self._ensure_trace()
+                if self._trace_id:
+                    # 外部给了 trace_id（小马）：要自己补一行 agent_trace，
+                    # 否则 agent_tool_call.trace_id 的外键会挂空。
+                    self.open_trace(agent_identity=self.actor.split(":")[0])
+                else:
+                    self._ensure_trace()
             except Exception as exc:                     # noqa: BLE001
                 print(f"[zebra-mcp] PG 不可用，审计退化为 JSONL：{exc}", flush=True)
                 self._conn = None
@@ -87,6 +94,26 @@ class Store:
                 (self._trace_id, self._trace_id, self.actor, "zebra-mcp",
                  "MCP 工具会话（每次 server 启动一条 trace，便于把同一进程的调用串起来）"),
             )
+
+    def open_trace(self, *, session_id: int | None = None, agent_identity: str = "xiaoma",
+                   goal: str = "") -> str:
+        """用已有 trace_id 开一条 trace 记录（幂等）。小马在每个请求开始时调一次，
+        这样 agent_llm_call 与 agent_tool_call 能挂在同一条 trace 上。"""
+        if not self._trace_id:
+            self._trace_id = f"mcp-{uuid.uuid4().hex[:12]}"
+        if self._conn:
+            try:
+                with self._conn.cursor() as cur:
+                    cur.execute(
+                        """INSERT INTO agent_trace (trace_id, session_id, actor_open_id, agent_identity, goal, status)
+                           VALUES (%s, %s, %s, %s, %s, 'running')
+                           ON CONFLICT (trace_id) DO NOTHING""",
+                        (self._trace_id, str(session_id) if session_id else self._trace_id,
+                         self.actor, agent_identity, goal[:200]),
+                    )
+            except Exception as exc:                 # noqa: BLE001 - trace 写失败不阻断对话
+                print(f"[store] 开 trace 失败：{exc}", flush=True)
+        return self._trace_id
 
     @property
     def available(self) -> bool:

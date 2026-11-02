@@ -16,9 +16,10 @@ def test_schema_shape(admin_token):
     for sc in action_tools:
         enum = sc["function"]["parameters"]["properties"]["action"]["enum"]
         assert all(not a.startswith(("create", "update", "delete")) for a in enum)
-    # 控制面必须有事件与审批，但绝不能有"批准"动作
+    # 只读模式下：能看事件与审批，但不能开事件 / 推状态 / 审批
     names = {sc["function"]["name"] for sc in ts.schemas}
-    assert {"incident_list", "incident_open", "approval_list"} <= names
+    assert {"incident_list", "approval_list"} <= names
+    assert "incident_open" not in names and "incident_advance" not in names
     assert not any("decide" in n or "approve" in n for n in names)
 
 
@@ -63,3 +64,23 @@ def test_user_identity_is_enforced(admin_token):
     ts = build_toolset(GATEWAY, agent_token)
     r = ts.dispatch("rbac_roles", {"action": "list"})   # agent-mcp 没授过 /rbac/roles
     assert r["http_status"] == 403
+
+
+def test_control_write_tools_need_allow_write(admin_token):
+    """写门控：不允许写时，事件写工具不该出现在工具集里。"""
+    ts = build_toolset(GATEWAY, admin_token, allow_write=True)
+    names = {sc["function"]["name"] for sc in ts.schemas}
+    assert {"incident_open", "incident_advance"} <= names   # 开了写才出现
+
+
+def test_tool_exception_becomes_error_dict(admin_token):
+    """一次工具炸了不能抛出去，要变成错误结果喂回模型。"""
+    ts = build_toolset(GATEWAY, admin_token)
+    impl = ts.impls["rbac_users"]
+
+    def boom(**kw):
+        raise RuntimeError("boom")
+    boom._exposed_actions = ["list"]
+    ts.impls["rbac_users"] = boom
+    out = ts.dispatch("rbac_users", {"action": "list"})
+    assert out["error"] == "tool_failed" and "boom" in out["detail"]

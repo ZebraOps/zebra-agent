@@ -2,16 +2,22 @@
 
 一次请求的事件序列：
   session  → (tool_start → tool_end)*  → answer → done
-流式只在「事件」层面，不做 token 级流式（N1 刻意简化，见计划）。
+
+事件是真的边跑边推：run_turn 通过 emit 回调把事件塞进队列，生成器立刻 yield 出去，
+所以前端能看到「正在调用 cicd_k8s…」，而不是等答案生成完才一次性出现。
 """
 from __future__ import annotations
 
 import json
+import logging
 import os
+import queue
+import threading
 import uuid
+from pathlib import Path
 from typing import Iterator
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -21,6 +27,10 @@ from assistant.context import build_messages
 from assistant.loop import run_turn
 from assistant.modelgw import ModelGateway
 from assistant.tools import build_toolset
+from mcp_server.zebra_mcp.registry import ROOT
+from mcp_server.zebra_mcp.store import Store
+
+log = logging.getLogger("xiaoma")
 
 GATEWAY = os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121")
 
@@ -38,7 +48,9 @@ def current(authorization: str | None = Header(default=None)) -> tuple[Principal
     p = principal_from_header(authorization)
     if not p.has("agent:read"):
         raise HTTPException(403, "缺少权限点 agent:read")
-    token = (authorization or "").split(" ", 1)[1].strip()
+    token = (authorization or "").partition(" ")[2].strip()
+    if not token:
+        raise HTTPException(401, "Bearer token 为空")
     return p, token
 
 
@@ -47,8 +59,8 @@ def build_model() -> ModelGateway:
     return ModelGateway(default_config(), recorder=lambda rec: None)
 
 
-def build_toolset_for(principal: Principal, token: str):
-    return build_toolset(GATEWAY, token, allow_write=False,
+def build_toolset_for(principal: Principal, token: str, trace_id: str | None = None):
+    return build_toolset(GATEWAY, token, allow_write=False, trace_id=trace_id,
                          actor=f"xiaoma:{principal.name or principal.sub}")
 
 
@@ -63,13 +75,15 @@ def health() -> dict:
 
 @app.get("/assistant/sessions")
 def list_sessions(auth: tuple[Principal, str] = Depends(current)) -> dict:
-    principal = auth[0]
-    return {"items": sessions.list_sessions(principal.name or principal.sub)}
+    return {"items": sessions.list_sessions(auth[0].sub)}
 
 
 @app.get("/assistant/sessions/{session_id}/messages")
-def session_messages(session_id: int, authorization: str | None = Header(default=None)) -> dict:
-    principal_from_header(authorization)
+def session_messages(session_id: int, auth: tuple[Principal, str] = Depends(current)) -> dict:
+    owner = sessions.owner_of(session_id)
+    # 不区分「不存在」与「不是你的」：统一 404，避免拿 id 探测别人有没有会话
+    if owner is None or owner != auth[0].sub:
+        raise HTTPException(404, "会话不存在")
     return {"items": sessions.messages(session_id)}
 
 
@@ -80,41 +94,81 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
 
     def stream() -> Iterator[str]:
         session_id = body.session_id
-        if session_id is None:
-            session_id = sessions.create(principal.name or principal.sub, body.page_ctx,
-                                         title=body.message[:40])
+        if session_id is not None:
+            owner = sessions.owner_of(session_id)
+            if owner is None or owner != principal.sub:
+                yield _sse("error", {"detail": "会话不存在"})
+                yield _sse("done", {"ok": False})
+                return
+        else:
+            session_id = sessions.create(principal.sub, body.page_ctx, title=body.message[:40])
+
         yield _sse("session", {"session_id": session_id, "trace_id": trace_id})
 
-        sessions.append(session_id, "user", body.message)
-        history = sessions.history(session_id, limit=16)
+        audit_log = Path(os.environ.get("ZEBRA_AUDIT_LOG", ROOT / "logs" / "tool_calls.jsonl"))
+        actor = f"xiaoma:{principal.name or principal.sub}"
+        store = Store(audit_log, actor=actor, trace_id=trace_id)
+        store.open_trace(session_id=session_id, agent_identity="xiaoma", goal=body.message[:200])
 
         def recorder(rec: dict) -> None:
             try:
                 sessions.record_llm_call(rec, trace_id, session_id)
-            except Exception:                      # noqa: BLE001 - 审计失败不阻断对话
-                pass
+            except Exception:                          # noqa: BLE001
+                log.exception("写 agent_llm_call 失败（trace=%s）", trace_id)
 
         try:
+            history = sessions.history(session_id, limit=16)      # 先取历史
+            sessions.append(session_id, "user", body.message)      # 再落库，避免自己重复进 prompt
+
             gw = build_model()
             gw.recorder = recorder
-            toolset = build_toolset_for(principal, token)
+            toolset = build_toolset_for(principal, token, trace_id=trace_id)
             messages = build_messages("", body.page_ctx, history, body.message)
 
+            q: queue.Queue = queue.Queue()
+            done_marker = object()
+            holder: dict = {}
+
             def emit(ev) -> None:
-                pass                                   # 事件由 run_turn 的返回值统一发
+                q.put(ev)
 
-            answer, events = run_turn(gw, toolset, messages, emit=emit)
-            for ev in events:
-                if ev.kind in ("tool_start", "tool_end", "error", "limit"):
-                    yield _sse(ev.kind, ev.payload)
+            def worker() -> None:
+                try:
+                    holder["result"] = run_turn(gw, toolset, messages, emit=emit)
+                except Exception as exc:               # noqa: BLE001
+                    holder["error"] = exc
+                finally:
+                    q.put(done_marker)
 
-            sessions.append(session_id, "assistant", answer)
+            threading.Thread(target=worker, daemon=True).start()
+
+            while True:
+                item = q.get()
+                if item is done_marker:
+                    break
+                if getattr(item, "kind", "") == "answer":
+                    continue                           # 答案最后统一发，避免重复
+                yield _sse(item.kind, item.payload)
+
+            if "error" in holder:
+                raise holder["error"]
+
+            answer, events = holder["result"]
+            calls = [ev.payload for ev in events if ev.kind == "tool_start"]
+            sessions.append(session_id, "assistant", answer, tool_calls=calls or None)
             sessions.touch_title(session_id, body.message[:40])
             yield _sse("answer", {"content": answer})
             yield _sse("done", {"session_id": session_id, "trace_id": trace_id})
-        except Exception as exc:                   # noqa: BLE001 - 一定要让前端收到可读错误
-            yield _sse("error", {"detail": str(exc)[:500]})
+        except Exception:                              # noqa: BLE001
+            log.exception("小马对话失败（trace=%s）", trace_id)
+            yield _sse("error", {"detail": f"内部错误，trace={trace_id}"})
             yield _sse("done", {"session_id": session_id, "trace_id": trace_id, "ok": False})
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+if __name__ == "__main__":                             # python -m assistant.api
+    import uvicorn
+    uvicorn.run(app, host=os.environ.get("ZEBRA_ASSISTANT_HOST", "127.0.0.1"),
+                port=int(os.environ.get("ZEBRA_ASSISTANT_PORT", "4126")))

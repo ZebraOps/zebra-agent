@@ -39,9 +39,6 @@ def load_catalog(path=None) -> dict:
     return yaml.safe_load(target.read_text(encoding="utf-8"))
 
 
-VERIFY_RULES = Path(os.environ.get("ZEBRA_VERIFY_RULES", ROOT / "tools" / "verify_rules.yaml"))
-AUTO_VERIFY_RULES = ROOT / "tools" / "verify_rules.auto.yaml"
-
 
 def load_verify_rules() -> dict[tuple[str, str], dict]:
     """写操作的验证规则：{(tool, action): rule}。没规则的写动作 = 未验证。
@@ -104,13 +101,21 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict) 
 
 
 
+def _origin_of(actor: str | None) -> str:
+    """机器身份优先：agent-* / xiaoma-* 都算 agent。不看与本请求无关的环境变量。"""
+    a = (actor or "").lower()
+    return "agent" if a.startswith(("agent", "xiaoma", "mcp")) else "human"
+
+
 def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                    registry: dict | None = None, rules: dict | None = None,
-                   hints: dict | None = None):
+                   hints: dict | None = None, allow_write: bool | None = None):
     """为单个工具生成实现：一个资源一个工具，动作用 action 参数选择。"""
+    # allow_write 显式给定时以它为准（小马按调用方决定），否则退回环境变量（MCP server）
+    can_write = ALLOW_WRITE if allow_write is None else allow_write
     exposed = [
         a for a in tool["actions"]
-        if a["risk"] == "read" or (ALLOW_WRITE and a["risk"] == "write")
+        if a["risk"] == "read" or (can_write and a["risk"] == "write")
     ]
     by_id = {a["id"]: a for a in exposed}
     if not by_id:
@@ -169,7 +174,7 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                 aid = store.create_approval(tool=tool["name"], action=action,
                                             perm=spec["perm"], risk=spec["risk"], args=args,
                                             pre_state=pre_state,
-                                            origin="agent" if str(USER).startswith("agent") else "human")
+                                            origin=_origin_of(getattr(store, "actor", None)))
                 store.log_event(event="pending_approval", tool=tool["name"], action=action,
                                 perm=spec["perm"], risk=spec["risk"], args=args,
                                 approval_id=aid)

@@ -46,9 +46,13 @@ class Toolset:
                 params=args.get("params") or {},
                 query=args.get("query") or {},
                 body=args.get("body"),
+                approval_id=args.get("approval_id"),
+                dry_run=bool(args.get("dry_run")),
             )
         except TypeError as exc:                     # impl 签名不匹配时明确报错，不静默吞
             return {"error": "bad_arguments", "detail": str(exc)}
+        except Exception as exc:                     # noqa: BLE001 - 一次工具失败不能炸掉整轮
+            return {"error": "tool_failed", "tool": name, "detail": str(exc)[:300]}
 
 
 def _schema_for(tool: dict, actions: list[dict]) -> dict:
@@ -74,11 +78,13 @@ def _schema_for(tool: dict, actions: list[dict]) -> dict:
 
 
 def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
-                  catalog_path: Path | None = None, actor: str = "xiaoma") -> Toolset:
+                  catalog_path: Path | None = None, actor: str = "xiaoma",
+                  trace_id: str | None = None) -> Toolset:
     catalog = load_catalog(catalog_path)
     client = GatewayClient(gateway_base, token=user_token)
     # 工具调用必须留审计：与小马的所有动作同一条链（agent_tool_call）
-    store = Store(Path(ROOT / "logs" / "tool_calls.jsonl"), actor=actor)
+    audit_log = Path(os.environ.get("ZEBRA_AUDIT_LOG", ROOT / "logs" / "tool_calls.jsonl"))
+    store = Store(audit_log, actor=actor, trace_id=trace_id)
     rules, hints = load_verify_rules(), load_hints()
     registry = {t["name"]: {a["id"]: a for a in t["actions"]} for t in catalog["tools"]}
 
@@ -88,7 +94,8 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
                    if a["risk"] == "read" or (allow_write and a["risk"] == "write")]
         if not exposed:
             continue
-        impl = make_tool_impl(tool, client, store=store, registry=registry, rules=rules, hints=hints)
+        impl = make_tool_impl(tool, client, store=store, registry=registry, rules=rules,
+                              hints=hints, allow_write=allow_write)
         if impl is None:
             continue
         impl._exposed_actions = [a["id"] for a in exposed]     # dispatch 用它做二次校验
@@ -96,10 +103,16 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
         ts.names.append(tool["name"])
         ts.schemas.append(_schema_for(tool, exposed))
 
-    # 控制面（事件 / 审批）也进工具集：小马要能看事件、开事件，但不能审
-    ts.direct = build_control_tools(user_token, os.environ.get("ZEBRA_CONTROL_API", "http://127.0.0.1:4125"))
+    # 控制面（事件 / 审批）：只读工具永远可用；开事件 / 推状态属于写操作，受 allow_write 门控。
+    # 审批（approve/decide）永远不提供 —— 那是人的权力。
+    control = build_control_tools(user_token, os.environ.get("ZEBRA_CONTROL_API", "http://127.0.0.1:4125"),
+                                  actor=actor)
+    allowed_control = {"incident_list", "approval_list"}
+    if allow_write:
+        allowed_control |= {"incident_open", "incident_advance"}
+    ts.direct = {k: v for k, v in control.items() if k in allowed_control}
     ts.names.extend(ts.direct.keys())
-    ts.schemas.extend(_CONTROL_SCHEMAS)
+    ts.schemas.extend([sc for sc in _CONTROL_SCHEMAS if sc["function"]["name"] in allowed_control])
     return ts
 
 
@@ -158,18 +171,19 @@ _CONTROL_SCHEMAS = [
 ]
 
 
-def build_control_tools(user_token: str, control_api: str = "http://127.0.0.1:4125") -> dict:
+def build_control_tools(user_token: str, control_api: str = "http://127.0.0.1:4125",
+                        actor: str = "xiaoma") -> dict:
     from mcp_server.zebra_mcp.control_tools import ControlClient
     c = ControlClient(lambda: user_token, base=control_api)
     return {
         "incident_list": lambda state="open": c.get(f"/api/incidents?state={state}"),
         "incident_open": lambda title, symptom, severity="medium": c.post(
             "/api/incidents", {"title": title, "symptom": symptom,
-                               "severity": severity, "actor": "agent:xiaoma"}),
+                               "severity": severity, "actor": actor}),
         "incident_advance": lambda incident_id, to_state, note="", hypothesis=None, plan=None,
         approval_id=None, tool_call_ids=None, verify_result=None: c.post(
             f"/api/incidents/{incident_id}/advance",
-            {"to_state": to_state, "actor": "agent:xiaoma", "note": note,
+            {"to_state": to_state, "actor": actor, "note": note,
              "hypothesis": hypothesis, "plan": plan, "approval_id": approval_id,
              "tool_call_ids": tool_call_ids, "verify_result": verify_result}),
         "approval_list": lambda status="pending": c.get(f"/api/approvals?status={status}"),
