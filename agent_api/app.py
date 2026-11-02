@@ -112,7 +112,7 @@ def create_incident(body: IncidentCreate,
     try:
         iid = Incidents(s).create(title=body.title, actor=body.actor,
                                   severity=body.severity, symptom=body.symptom,
-                                  origin="agent" if x_origin == "agent" else "human")
+                                  origin="agent" if (x_origin == "agent" or p.is_agent) else "human")
     except IncidentError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"id": iid, "state": "observe"}

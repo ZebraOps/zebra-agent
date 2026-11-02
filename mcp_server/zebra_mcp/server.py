@@ -48,7 +48,22 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG_PATH = Path(os.environ.get("ZEBRA_CATALOG", ROOT / "tools" / "catalog.yaml"))
 GATEWAY = os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121")
 USER = os.environ.get("ZEBRA_USER", "admin")
-PASSWORD = os.environ.get("ZEBRA_PASSWORD", "admin")
+
+
+def _resolve_password(user: str) -> str:
+    """agent-* 账号的密码只放 deploy/.env，不写进配置文件。"""
+    if os.environ.get("ZEBRA_PASSWORD"):
+        return os.environ["ZEBRA_PASSWORD"]
+    if user.startswith("agent"):
+        env = ROOT / "deploy" / ".env"
+        if env.exists():
+            for line in env.read_text(encoding="utf-8").splitlines():
+                if line.startswith("ZEBRA_AGENT_PASSWORD="):
+                    return line.split("=", 1)[1].strip()
+    return "admin"
+
+
+PASSWORD = _resolve_password(USER)
 ALLOW_WRITE = os.environ.get("ZEBRA_ALLOW_WRITE", "0") == "1"
 AUDIT_LOG = Path(os.environ.get("ZEBRA_AUDIT_LOG", ROOT / "logs" / "tool_calls.jsonl"))
 

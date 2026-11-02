@@ -44,10 +44,20 @@ _cache: dict[str, tuple[float, dict]] = {}
 CACHE_TTL = 60.0
 
 
+# 权限点 → RBAC 里的 (method, uri) 组合。ZebraRBAC 的 /api/authorization 返回的
+# functions 是 [{"method": "*", "uri": "/xxx"}] 而不是名字，所以这里必须按 uri 匹配。
+PERMS: dict[str, tuple[str, str]] = {
+    "agent:read": ("GET", "/__agent_read"),
+    "agent:incident:write": ("POST", "/__agent_incident_write"),
+    "agent:approval:decide": ("POST", "/__agent_approval_decide"),
+}
+
+
 class Principal:
     def __init__(self, sub: str, perms: dict):
         self.sub = sub
         self.perms = perms
+        self.name = str((perms or {}).get("userName") or "")
 
     @property
     def is_all(self) -> bool:
@@ -57,10 +67,23 @@ class Principal:
         p = self.perms.get("permissions") or {}
         if p.get("all"):
             return True
-        return perm in (p.get("functions") or [])
+        want_method, want_uri = PERMS.get(perm, ("*", perm))
+        for f in (p.get("functions") or []):
+            if isinstance(f, dict):
+                uri, method = f.get("uri"), (f.get("method") or "*")
+            else:
+                uri, method = str(f), "*"
+            if uri == want_uri and method in ("*", want_method):
+                return True
+        return False
+
+    @property
+    def is_agent(self) -> bool:
+        """以 agent 命名规则识别机器身份（agent-*），用于给产物打标。"""
+        return self.name.lower().startswith("agent")
 
     def describe(self) -> dict:
-        return {"sub": self.sub,
+        return {"sub": self.sub, "name": self.name,
                 "roles_all": bool((self.perms.get("roles") or {}).get("all")),
                 "perms_all": self.is_all}
 
