@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG_PATH = Path(os.environ.get("ZEBRA_CATALOG", ROOT / "tools" / "catalog.yaml"))
 VERIFY_RULES = Path(os.environ.get("ZEBRA_VERIFY_RULES", ROOT / "tools" / "verify_rules.yaml"))
 AUTO_VERIFY_RULES = ROOT / "tools" / "verify_rules.auto.yaml"
+GENERATED_VERIFY_RULES = ROOT / "tools" / "verify_rules.generated.yaml"
 HINTS = Path(os.environ.get("ZEBRA_HINTS", ROOT / "tools" / "schema_hints.yaml"))
 ALLOW_WRITE = os.environ.get("ZEBRA_ALLOW_WRITE", "0") == "1"
 USER = os.environ.get("ZEBRA_USER", "admin")
@@ -46,7 +47,7 @@ def load_verify_rules() -> dict[tuple[str, str], dict]:
     手写规则（verify_rules.yaml）优先；自动生成的（verify_rules.auto.yaml）补充。
     """
     merged: dict[tuple[str, str], dict] = {}
-    for path in (AUTO_VERIFY_RULES, VERIFY_RULES):   # 先 auto，后手写覆盖
+    for path in (AUTO_VERIFY_RULES, GENERATED_VERIFY_RULES, VERIFY_RULES):   # 后写覆盖前写
         if not path.exists():
             continue
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -67,7 +68,7 @@ def load_hints() -> dict:
 
 
 def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
-               request_body: dict | None = None) -> dict:
+               request_body: dict | None = None, result_body: dict | None = None) -> dict:
     """执行一条验证：按规则回查，返回 {status, detail}。
 
     expect 支持：
@@ -85,7 +86,22 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
     if spec is None:
         return {"status": "unverified", "detail": f"验证动作不存在: {then}"}
 
-    verify_params = params if then.get("params_from") == "path" else {}
+    verify_params = dict(params) if then.get("params_from") == "path" else {}
+    # 创建类常用：用「刚创建返回的 id」去回查（列表形状未知时也能精确验证）
+    if then.get("id_from_result"):
+        created_id = None
+        cur = result_body
+        for part in str(then.get("id_path") or "data.id").split("."):
+            if isinstance(cur, dict):
+                cur = cur.get(part)
+            else:
+                cur = None
+                break
+        created_id = cur
+        if created_id is None:
+            return {"status": "failed", "detail": "创建结果里没有 id，无法回查"}
+        key = (spec.get("params") or ["id"])[0]
+        verify_params = {key: created_id}
     res = client.call(spec["method"], spec.get("gw_path") or spec["path"],
                       params=verify_params, query={}, body=None)
     expect = rule.get("expect") or {}
@@ -105,6 +121,15 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
             else:
                 return None
         return target
+
+    if expect.get("equals_from_result_id"):
+        cur = result_body
+        for part in str(expect.get("equals_from_result_id")).split("."):
+            cur = cur.get(part) if isinstance(cur, dict) else None
+        got = _dig(resp_body, expect.get("json_path") or "data.id")
+        if got != cur:
+            ok = False
+            reasons.append(f"{expect.get('json_path')}={got!r} 与创建返回的 id {cur!r} 不一致")
 
     if expect.get("json_path") and "equals" in expect:
         got = _dig(resp_body, expect["json_path"])
@@ -136,6 +161,29 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
             if not hit:
                 ok = False
                 reasons.append(f"{lp} 里找不到 {field}={want!r}")
+
+    # 绑定类：回查子列表，必须出现/不再出现路径参数里的那个 id
+    for key, want_present in (("list_contains_from_params", True),
+                              ("list_not_contains_from_params", False)):
+        spec = expect.get(key)
+        if not spec:
+            continue
+        items = _dig(resp_body, spec.get("list_path") or "data")
+        if not isinstance(items, list):
+            ok = False
+            reasons.append(f"{spec.get('list_path')} 不是列表")
+            continue
+        field = spec.get("list_field")
+        want = (params or {}).get(spec.get("param") or "")
+        try:
+            want_cmp = int(want) if str(want).isdigit() else want
+        except Exception:                                 # noqa: BLE001
+            want_cmp = want
+        found = any(isinstance(it, dict) and (it.get(field) == want_cmp or str(it.get(field)) == str(want))
+                    for it in items)
+        if found != want_present:
+            ok = False
+            reasons.append(f"{field}={want!r} {'不在' if want_present else '仍出现在'}列表里")
 
     if expect.get("must_be_non_empty"):
         target = resp_body
@@ -293,7 +341,8 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
             rule = (rules or {}).get((tool["name"], action))
             if ok and rule and registry:
                 try:
-                    vr = run_verify(rule, registry, client, params or {}, request_body=body)
+                    vr = run_verify(rule, registry, client, params or {}, request_body=body,
+                                    result_body=result.get("body"))
                     verify_status = "verified" if vr["status"] == "verified" else vr["status"]
                     result["_verify"] = vr
                 except Exception as exc:              # noqa: BLE001

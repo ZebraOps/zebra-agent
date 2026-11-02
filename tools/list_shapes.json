@@ -1,0 +1,437 @@
+{
+  "cicd_applications.list_template": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_applications.list_environment": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_applications.list_applications": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_environments.list": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_image_registries.list": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_k8s.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "api_server",
+      "ca_cert",
+      "client_cert",
+      "client_key",
+      "created_at",
+      "description",
+      "enabled",
+      "environment",
+      "id",
+      "is_active",
+      "name",
+      "namespace",
+      "skip_verify",
+      "token",
+      "updated_at",
+      "vendor"
+    ]
+  },
+  "cicd_languages.list": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_linux_machines.list": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_repos.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "c_name",
+      "created_at",
+      "e_name",
+      "id",
+      "platform",
+      "repo_build_path",
+      "repo_department",
+      "repo_deploy_type",
+      "repo_desc",
+      "repo_language",
+      "repo_manager",
+      "repo_number",
+      "repo_ssh_url",
+      "repo_url",
+      "updated_at"
+    ]
+  },
+  "cicd_templates.list_build": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_templates.list_deployment": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_vendors.list": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "gateway_admin.list_routes": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "CreatedAt",
+      "DeletedAt",
+      "ID",
+      "UpdatedAt",
+      "description",
+      "enabled",
+      "prefix",
+      "rewrite",
+      "target"
+    ]
+  },
+  "gateway_admin.list_whitelists": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "CreatedAt",
+      "DeletedAt",
+      "ID",
+      "UpdatedAt",
+      "description",
+      "method",
+      "path"
+    ]
+  },
+  "rbac_authorization.list": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "rbac_components.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "comp_desc",
+      "component_id",
+      "component_name",
+      "ctime",
+      "group",
+      "group_id",
+      "status",
+      "utime"
+    ]
+  },
+  "rbac_functions.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "ctime",
+      "func_id",
+      "func_name",
+      "group",
+      "group_id",
+      "method_type",
+      "status",
+      "uri",
+      "utime"
+    ]
+  },
+  "rbac_groups.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "ctime",
+      "description",
+      "group_id",
+      "group_name",
+      "status",
+      "utime"
+    ]
+  },
+  "rbac_jobs.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "ctime",
+      "description",
+      "job_code",
+      "job_id",
+      "job_name",
+      "utime"
+    ]
+  },
+  "rbac_menus.list_menus": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "ctime",
+      "icon",
+      "menu_id",
+      "menu_key",
+      "menu_name",
+      "order_num",
+      "parent_id",
+      "path",
+      "status",
+      "utime"
+    ]
+  },
+  "rbac_menus.list_tree": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "children",
+      "ctime",
+      "icon",
+      "menu_id",
+      "menu_key",
+      "menu_name",
+      "order_num",
+      "parent_id",
+      "path",
+      "status",
+      "utime"
+    ]
+  },
+  "rbac_organizations.list_organizations": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "ctime",
+      "level",
+      "order_num",
+      "org_code",
+      "org_id",
+      "org_name",
+      "org_type",
+      "parent_id",
+      "utime"
+    ]
+  },
+  "rbac_organizations.list_tree": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "children",
+      "ctime",
+      "level",
+      "order_num",
+      "org_code",
+      "org_id",
+      "org_name",
+      "org_type",
+      "parent_id",
+      "utime"
+    ]
+  },
+  "rbac_positions.list": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "rbac_roles.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "ctime",
+      "group",
+      "group_id",
+      "projects",
+      "role_desc",
+      "role_id",
+      "role_name",
+      "status",
+      "utime"
+    ]
+  },
+  "rbac_route.list": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "rbac_users.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "avatar",
+      "ctime",
+      "department",
+      "dept",
+      "dingtalk_userid",
+      "disable_at",
+      "email",
+      "employee_id",
+      "feishu_userid",
+      "gender",
+      "job_ids",
+      "last_ip",
+      "last_login",
+      "nickname",
+      "role_ids",
+      "status",
+      "superuser",
+      "tel",
+      "user_id",
+      "username",
+      "wechat",
+      "wechat_userid"
+    ]
+  },
+  "cicd_k8s.get_one": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "api_server",
+      "ca_cert",
+      "client_cert",
+      "client_key",
+      "created_at",
+      "description",
+      "enabled",
+      "environment",
+      "id",
+      "is_active",
+      "name",
+      "namespace",
+      "skip_verify",
+      "token",
+      "updated_at",
+      "vendor"
+    ]
+  },
+  "cicd_repos.get_one": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "c_name",
+      "created_at",
+      "e_name",
+      "id",
+      "platform",
+      "repo_build_path",
+      "repo_department",
+      "repo_deploy_type",
+      "repo_desc",
+      "repo_language",
+      "repo_manager",
+      "repo_number",
+      "repo_ssh_url",
+      "repo_url",
+      "updated_at"
+    ]
+  },
+  "rbac_components.get": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "comp_desc",
+      "component_id",
+      "component_name",
+      "ctime",
+      "group",
+      "group_id",
+      "status",
+      "utime"
+    ]
+  },
+  "rbac_functions.get": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "ctime",
+      "func_id",
+      "func_name",
+      "group",
+      "group_id",
+      "method_type",
+      "status",
+      "uri",
+      "utime"
+    ]
+  },
+  "rbac_groups.get": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "ctime",
+      "description",
+      "group_id",
+      "group_name",
+      "status",
+      "utime"
+    ]
+  },
+  "rbac_jobs.get_one": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "ctime",
+      "description",
+      "job_code",
+      "job_id",
+      "job_name",
+      "utime"
+    ]
+  },
+  "rbac_roles.get_one": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "ctime",
+      "group",
+      "group_id",
+      "projects",
+      "role_desc",
+      "role_id",
+      "role_name",
+      "status",
+      "utime"
+    ]
+  },
+  "rbac_users.get_one": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "avatar",
+      "ctime",
+      "department",
+      "dept",
+      "dingtalk_userid",
+      "disable_at",
+      "email",
+      "employee_id",
+      "feishu_userid",
+      "gender",
+      "job_ids",
+      "last_ip",
+      "last_login",
+      "nickname",
+      "role_ids",
+      "status",
+      "superuser",
+      "tel",
+      "user_id",
+      "username",
+      "wechat",
+      "wechat_userid"
+    ]
+  }
+}

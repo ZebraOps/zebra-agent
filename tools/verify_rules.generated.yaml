@@ -1,0 +1,1039 @@
+generated: true
+rules:
+- tool: cicd_applications
+  action: create_template
+  strength: medium
+  then:
+    tool: cicd_applications
+    action: get_one
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_applications
+  action: update_one
+  strength: weak
+  then:
+    tool: cicd_applications
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_applications
+  action: create_applications
+  strength: medium
+  then:
+    tool: cicd_applications
+    action: get_one_2
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_applications
+  action: update_one_2
+  strength: weak
+  then:
+    tool: cicd_applications
+    action: get_one_2
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_applications
+  action: delete_one
+  strength: strong
+  then:
+    tool: cicd_applications
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_applications
+  action: delete_one_2
+  strength: strong
+  then:
+    tool: cicd_applications
+    action: get_one_2
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_deploys
+  action: create
+  strength: medium
+  then:
+    tool: cicd_deploys
+    action: get
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_environments
+  action: create
+  strength: medium
+  then:
+    tool: cicd_environments
+    action: get
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_environments
+  action: update
+  strength: weak
+  then:
+    tool: cicd_environments
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_environments
+  action: delete
+  strength: strong
+  then:
+    tool: cicd_environments
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_image_registries
+  action: create
+  strength: medium
+  then:
+    tool: cicd_image_registries
+    action: get
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_image_registries
+  action: update
+  strength: weak
+  then:
+    tool: cicd_image_registries
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_image_registries
+  action: delete
+  strength: strong
+  then:
+    tool: cicd_image_registries
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_k8s
+  action: create
+  strength: medium
+  then:
+    tool: cicd_k8s
+    action: get_one
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_k8s
+  action: update
+  strength: weak
+  then:
+    tool: cicd_k8s
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_k8s
+  action: delete
+  strength: strong
+  then:
+    tool: cicd_k8s
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_languages
+  action: create
+  strength: medium
+  then:
+    tool: cicd_languages
+    action: get
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_languages
+  action: update
+  strength: weak
+  then:
+    tool: cicd_languages
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_languages
+  action: delete
+  strength: strong
+  then:
+    tool: cicd_languages
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_linux_machines
+  action: create
+  strength: medium
+  then:
+    tool: cicd_linux_machines
+    action: get_one
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_linux_machines
+  action: update
+  strength: weak
+  then:
+    tool: cicd_linux_machines
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_linux_machines
+  action: delete
+  strength: strong
+  then:
+    tool: cicd_linux_machines
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_repos
+  action: create
+  strength: medium
+  then:
+    tool: cicd_repos
+    action: get_one
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_repos
+  action: update
+  strength: weak
+  then:
+    tool: cicd_repos
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_repos
+  action: delete
+  strength: strong
+  then:
+    tool: cicd_repos
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_templates
+  action: create_build
+  strength: medium
+  then:
+    tool: cicd_templates
+    action: get_one
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_templates
+  action: update_one
+  strength: weak
+  then:
+    tool: cicd_templates
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_templates
+  action: create_one
+  strength: weak
+  then:
+    tool: cicd_templates
+    action: list_build
+  expect:
+    http_status: 200
+    json_path: data.id
+    must_be_non_empty: true
+  note: 没有可回查的列表/详情，只断言响应里有 id
+- tool: cicd_templates
+  action: create_deployment
+  strength: medium
+  then:
+    tool: cicd_templates
+    action: get_one_2
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_templates
+  action: update_one_2
+  strength: weak
+  then:
+    tool: cicd_templates
+    action: get_one_2
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_templates
+  action: create_one_2
+  strength: weak
+  then:
+    tool: cicd_templates
+    action: list_build
+  expect:
+    http_status: 200
+    json_path: data.id
+    must_be_non_empty: true
+  note: 没有可回查的列表/详情，只断言响应里有 id
+- tool: cicd_templates
+  action: delete_one
+  strength: strong
+  then:
+    tool: cicd_templates
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_templates
+  action: delete_one_2
+  strength: weak
+  then:
+    tool: cicd_templates
+    action: list_build
+  expect:
+    http_status: 200
+  note: 没有对应查询接口，只确认列表仍可用
+- tool: cicd_templates
+  action: delete_one_3
+  strength: strong
+  then:
+    tool: cicd_templates
+    action: get_one_2
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_templates
+  action: delete_one_4
+  strength: weak
+  then:
+    tool: cicd_templates
+    action: list_build
+  expect:
+    http_status: 200
+  note: 没有对应查询接口，只确认列表仍可用
+- tool: cicd_vendors
+  action: create
+  strength: medium
+  then:
+    tool: cicd_vendors
+    action: get
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_vendors
+  action: update
+  strength: weak
+  then:
+    tool: cicd_vendors
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_vendors
+  action: delete
+  strength: strong
+  then:
+    tool: cicd_vendors
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: gateway_admin
+  action: create_routes
+  strength: strong
+  then:
+    tool: gateway_admin
+    action: list_routes
+  expect:
+    http_status: 200
+    list_path: data
+    list_field: prefix
+    from_body: prefix
+  note: 回查列表里是否出现 prefix（字段名已用真实数据核对）
+- tool: gateway_admin
+  action: update
+  strength: weak
+  then:
+    tool: gateway_admin
+    action: list_routes
+  expect:
+    http_status: 200
+  note: 没有单条查询接口
+- tool: gateway_admin
+  action: disable
+  strength: strong
+  then:
+    tool: gateway_admin
+    action: list_routes
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.enabled
+    equals: false
+  note: 回查 enabled 字段
+- tool: gateway_admin
+  action: enable
+  strength: strong
+  then:
+    tool: gateway_admin
+    action: list_routes
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.enabled
+    equals: true
+  note: 回查 enabled 字段
+- tool: gateway_admin
+  action: reload
+  strength: weak
+  then:
+    tool: gateway_admin
+    action: list_routes
+  expect:
+    http_status: 200
+  note: 同步/重载后列表接口仍正常
+- tool: gateway_admin
+  action: create_whitelists
+  strength: strong
+  then:
+    tool: gateway_admin
+    action: list_whitelists
+  expect:
+    http_status: 200
+    list_path: data
+    list_field: path
+    from_body: path
+  note: 回查列表里是否出现 path（字段名已用真实数据核对）
+- tool: gateway_admin
+  action: delete_one
+  strength: weak
+  then:
+    tool: gateway_admin
+    action: list_routes
+  expect:
+    http_status: 200
+  note: 没有对应查询接口，只确认列表仍可用
+- tool: gateway_admin
+  action: delete_one_2
+  strength: weak
+  then:
+    tool: gateway_admin
+    action: list_routes
+  expect:
+    http_status: 200
+  note: 没有对应查询接口，只确认列表仍可用
+- tool: rbac_components
+  action: create
+  strength: strong
+  then:
+    tool: rbac_components
+    action: list
+  expect:
+    http_status: 200
+    list_path: data.records
+    list_field: component_name
+    from_body: component_name
+  note: 回查列表里是否出现 component_name（字段名已用真实数据核对）
+- tool: rbac_components
+  action: sync
+  strength: weak
+  then:
+    tool: rbac_components
+    action: list
+  expect:
+    http_status: 200
+  note: 同步/重载后列表接口仍正常
+- tool: rbac_components
+  action: update
+  strength: strong
+  then:
+    tool: rbac_components
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.component_name
+    equals_from_body: component_name
+  note: 回查 data.component_name 是否等于写入值
+- tool: rbac_components
+  action: delete
+  strength: strong
+  then:
+    tool: rbac_components
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: rbac_functions
+  action: create
+  strength: strong
+  then:
+    tool: rbac_functions
+    action: list
+  expect:
+    http_status: 200
+    list_path: data.records
+    list_field: func_name
+    from_body: func_name
+  note: 回查列表里是否出现 func_name（字段名已用真实数据核对）
+- tool: rbac_functions
+  action: sync
+  strength: weak
+  then:
+    tool: rbac_functions
+    action: list
+  expect:
+    http_status: 200
+  note: 同步/重载后列表接口仍正常
+- tool: rbac_functions
+  action: update
+  strength: strong
+  then:
+    tool: rbac_functions
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.func_name
+    equals_from_body: func_name
+  note: 回查 data.func_name 是否等于写入值
+- tool: rbac_functions
+  action: delete
+  strength: strong
+  then:
+    tool: rbac_functions
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: rbac_groups
+  action: create
+  strength: strong
+  then:
+    tool: rbac_groups
+    action: list
+  expect:
+    http_status: 200
+    list_path: data.records
+    list_field: group_name
+    from_body: group_name
+  note: 回查列表里是否出现 group_name（字段名已用真实数据核对）
+- tool: rbac_groups
+  action: update
+  strength: strong
+  then:
+    tool: rbac_groups
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.group_name
+    equals_from_body: group_name
+  note: 回查 data.group_name 是否等于写入值
+- tool: rbac_groups
+  action: delete
+  strength: strong
+  then:
+    tool: rbac_groups
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: rbac_jobs
+  action: create_jobs
+  strength: strong
+  then:
+    tool: rbac_jobs
+    action: list
+  expect:
+    http_status: 200
+    list_path: data.records
+    list_field: job_name
+    from_body: job_name
+  note: 回查列表里是否出现 job_name（字段名已用真实数据核对）
+- tool: rbac_jobs
+  action: update
+  strength: strong
+  then:
+    tool: rbac_jobs
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.job_name
+    equals_from_body: job_name
+  note: 回查 data.job_name 是否等于写入值
+- tool: rbac_jobs
+  action: create_one
+  strength: weak
+  then:
+    tool: rbac_jobs
+    action: list
+  expect:
+    http_status: 200
+    json_path: data.id
+    must_be_non_empty: true
+  note: 没有可回查的列表/详情，只断言响应里有 id
+- tool: rbac_jobs
+  action: delete_one
+  strength: weak
+  then:
+    tool: rbac_jobs
+    action: list
+  expect:
+    http_status: 200
+  note: 没有对应查询接口，只确认列表仍可用
+- tool: rbac_jobs
+  action: delete_one_2
+  strength: strong
+  then:
+    tool: rbac_jobs
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: rbac_menus
+  action: create
+  strength: strong
+  then:
+    tool: rbac_menus
+    action: list_menus
+  expect:
+    http_status: 200
+    list_path: data.records
+    list_field: menu_name
+    from_body: menu_name
+  note: 回查列表里是否出现 menu_name（字段名已用真实数据核对）
+- tool: rbac_menus
+  action: sync
+  strength: weak
+  then:
+    tool: rbac_menus
+    action: list_menus
+  expect:
+    http_status: 200
+  note: 同步/重载后列表接口仍正常
+- tool: rbac_menus
+  action: update
+  strength: weak
+  then:
+    tool: rbac_menus
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: rbac_menus
+  action: delete
+  strength: strong
+  then:
+    tool: rbac_menus
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: rbac_organizations
+  action: create
+  strength: strong
+  then:
+    tool: rbac_organizations
+    action: list_organizations
+  expect:
+    http_status: 200
+    list_path: data
+    list_field: org_name
+    from_body: org_name
+  note: 回查列表里是否出现 org_name（字段名已用真实数据核对）
+- tool: rbac_organizations
+  action: update
+  strength: weak
+  then:
+    tool: rbac_organizations
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: rbac_organizations
+  action: delete
+  strength: strong
+  then:
+    tool: rbac_organizations
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: rbac_positions
+  action: create
+  strength: medium
+  then:
+    tool: rbac_positions
+    action: get
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: rbac_positions
+  action: update
+  strength: weak
+  then:
+    tool: rbac_positions
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: rbac_positions
+  action: delete
+  strength: strong
+  then:
+    tool: rbac_positions
+    action: get
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: rbac_roles
+  action: create_roles
+  strength: strong
+  then:
+    tool: rbac_roles
+    action: list
+  expect:
+    http_status: 200
+    list_path: data.records
+    list_field: role_name
+    from_body: role_name
+  note: 回查列表里是否出现 role_name（字段名已用真实数据核对）
+- tool: rbac_roles
+  action: update
+  strength: strong
+  then:
+    tool: rbac_roles
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.role_name
+    equals_from_body: role_name
+  note: 回查 data.role_name 是否等于写入值
+- tool: rbac_roles
+  action: create_components
+  strength: weak
+  then:
+    tool: rbac_roles
+    action: get_components
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: true
+  note: 绑定类：子列表非空
+- tool: rbac_roles
+  action: create_functions
+  strength: weak
+  then:
+    tool: rbac_roles
+    action: get_functions
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: true
+  note: 绑定类：子列表非空
+- tool: rbac_roles
+  action: create_menus
+  strength: weak
+  then:
+    tool: rbac_roles
+    action: get_menus
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: true
+  note: 绑定类：子列表非空
+- tool: rbac_roles
+  action: create_users
+  strength: weak
+  then:
+    tool: rbac_roles
+    action: get_users
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: true
+  note: 绑定类：子列表非空
+- tool: rbac_roles
+  action: delete_one
+  strength: strong
+  then:
+    tool: rbac_roles
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: rbac_roles
+  action: delete_components
+  strength: weak
+  then:
+    tool: rbac_roles
+    action: get_components
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: false
+  note: 删除绑定：子列表仍可读（未做精确断言）
+- tool: rbac_roles
+  action: delete_functions
+  strength: weak
+  then:
+    tool: rbac_roles
+    action: get_functions
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: false
+  note: 删除绑定：子列表仍可读（未做精确断言）
+- tool: rbac_roles
+  action: delete_menus
+  strength: weak
+  then:
+    tool: rbac_roles
+    action: get_menus
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: false
+  note: 删除绑定：子列表仍可读（未做精确断言）
+- tool: rbac_roles
+  action: delete_users
+  strength: weak
+  then:
+    tool: rbac_roles
+    action: get_users
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: false
+  note: 删除绑定：子列表仍可读（未做精确断言）
+- tool: rbac_user_organizations
+  action: create
+  strength: weak
+  then:
+    tool: rbac_user_organizations
+    action: ''
+  expect:
+    http_status: 200
+    json_path: data.id
+    must_be_non_empty: true
+  note: 没有可回查的列表/详情，只断言响应里有 id
+- tool: rbac_user_organizations
+  action: update
+  strength: weak
+  then:
+    tool: rbac_user_organizations
+    action: ''
+  expect:
+    http_status: 200
+  note: 没有单条查询接口
+- tool: rbac_user_organizations
+  action: delete
+  strength: weak
+  then:
+    tool: rbac_user_organizations
+    action: ''
+  expect:
+    http_status: 200
+  note: 没有对应查询接口，只确认列表仍可用
+- tool: rbac_users
+  action: create_users
+  strength: strong
+  then:
+    tool: rbac_users
+    action: list
+  expect:
+    http_status: 200
+    list_path: data.records
+    list_field: username
+    from_body: username
+  note: 回查列表里是否出现 username（字段名已用真实数据核对）
+- tool: rbac_users
+  action: update_one
+  strength: strong
+  then:
+    tool: rbac_users
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.username
+    equals_from_body: username
+  note: 回查 data.username 是否等于写入值
+- tool: rbac_users
+  action: create_roles
+  strength: weak
+  then:
+    tool: rbac_users
+    action: get_roles
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: true
+  note: 绑定类：子列表非空
+- tool: rbac_users
+  action: update_roles
+  strength: weak
+  then:
+    tool: rbac_users
+    action: get_roles
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: rbac_users
+  action: delete_one
+  strength: strong
+  then:
+    tool: rbac_users
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: rbac_users
+  action: delete_roles
+  strength: weak
+  then:
+    tool: rbac_users
+    action: get_roles
+    params_from: path
+  expect:
+    http_status: 200
+    must_be_non_empty: false
+  note: 删除绑定：子列表仍可读（未做精确断言）
+unverifiable:
+- tool: cicd_k8s
+  action: connect
+  reason: 建立连接是瞬时动作，集群状态没有字段可断言
+- tool: cicd_linux_machines
+  action: connect
+  reason: 建立连接是瞬时动作，机器状态没有字段可断言
+- tool: cicd_servers
+  action: exec
+  reason: 在容器里执行命令，效果只在命令输出里，接口没有可回查的状态
