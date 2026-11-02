@@ -101,6 +101,7 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
     # 工具调用必须留审计：与小马的所有动作同一条链（agent_tool_call）
     audit_log = Path(os.environ.get("ZEBRA_AUDIT_LOG", ROOT / "logs" / "tool_calls.jsonl"))
     store = Store(audit_log, actor=actor, trace_id=trace_id)
+    store.session_id = session_id          # 审批单要记住属于哪个对话，批准后才能自动续跑
     rules, hints = load_verify_rules(), load_hints()
     registry = {t["name"]: {a["id"]: a for a in t["actions"]} for t in catalog["tools"]}
 

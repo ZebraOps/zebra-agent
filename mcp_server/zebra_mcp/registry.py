@@ -77,6 +77,8 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
                                            （写操作最常用的写法：写入什么就验证什么）
                                            可写字符串（与 json_path 同名）或 {json_path: 字段名}
       must_be_non_empty + json_path     —— 非空
+      list_path + list_field + from_body
+                                        —— 创建类：回查列表里必须出现刚创建的那条
     """
     then = rule.get("then") or {}
     spec = (registry.get(then.get("tool")) or {}).get(then.get("action"))
@@ -119,6 +121,21 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
         if got != want:
             ok = False
             reasons.append(f"{path}={got!r} 期望写入值 {want!r}")
+
+    # 创建类：回查列表里必须出现这个名字（等于请求体里的某字段）
+    lp = expect.get("list_path")
+    if lp:
+        items = _dig(resp_body, lp)
+        if not isinstance(items, list):
+            ok = False
+            reasons.append(f"{lp} 不是列表（拿到 {type(items).__name__}）")
+        else:
+            field = expect.get("list_field")
+            want = (request_body or {}).get(expect.get("from_body") or "")
+            hit = any(isinstance(it, dict) and it.get(field) == want for it in items)
+            if not hit:
+                ok = False
+                reasons.append(f"{lp} 里找不到 {field}={want!r}")
 
     if expect.get("must_be_non_empty"):
         target = resp_body

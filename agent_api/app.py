@@ -166,7 +166,7 @@ def list_approvals(status: str = "pending", limit: int = 20,
     with s._conn.cursor() as cur:
         cur.execute("""SELECT a.id, a.created_at, a.tool, a.action, a.perm, a.risk, a.args,
                               a.pre_state, a.status, a.requested_by, a.decided_by, a.origin,
-                              a.executed_at, a.decided_at, a.rolled_back_at, a.error,
+                              a.executed_at, a.decided_at, a.rolled_back_at, a.error, a.session_id,
                               (SELECT tc.verify_status FROM agent_tool_call tc
                                 WHERE tc.approval_id = a.id AND tc.dry_run = false
                                   AND COALESCE(tc.args->>'action','') NOT LIKE 'rollback:%%'

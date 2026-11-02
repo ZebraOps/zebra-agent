@@ -66,6 +66,7 @@ class Store:
         # 小马会把「同一次对话」的 trace_id 传进来，让 llm_call 与 tool_call 能 join；
         # MCP server 不传，就自己造一个。
         self._trace_id: str | None = trace_id
+        self.session_id: int | None = None        # 小马对话时会设，审批单要记下来（批准后可自动续跑）
         self._step = 0
         self._dsn = dsn()
         if self._dsn and psycopg2:
@@ -245,11 +246,13 @@ class Store:
             raise RuntimeError("PG 不可用，无法创建审批单；写操作一律拒绝")
         with self._conn.cursor() as cur:
             cur.execute(
-                """INSERT INTO agent_approval (tool, action, perm, risk, args, args_digest, requested_by, pre_state, origin)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                """INSERT INTO agent_approval (tool, action, perm, risk, args, args_digest, requested_by,
+                                              pre_state, origin, session_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                 (tool, action, perm, risk, json.dumps(args, ensure_ascii=False),
                  args_digest(args), self.actor,
-                 json.dumps(pre_state, ensure_ascii=False) if pre_state is not None else None, origin),
+                 json.dumps(pre_state, ensure_ascii=False) if pre_state is not None else None, origin,
+                 self.session_id),
             )
             return cur.fetchone()[0]
 

@@ -52,3 +52,13 @@ rules:
       http_status: 200
       json_path: data.health_check_url
       equals_from_body: health_check_url
+
+  # 创建岗位：回查岗位列表，必须出现刚建的这个名字
+  - tool: rbac_jobs
+    action: create_jobs
+    then: { tool: rbac_jobs, action: list }
+    expect:
+      http_status: 200
+      list_path: data.records
+      list_field: job_name
+      from_body: job_name

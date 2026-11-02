@@ -83,6 +83,25 @@ def health() -> dict:
     return {"status": "ok"}
 
 
+class ResumeIn(BaseModel):
+    session_id: int
+    approval_id: int
+
+
+@app.post("/assistant/resume")
+def resume(body: ResumeIn, auth: tuple[Principal, str] = Depends(current)) -> StreamingResponse:
+    """审批通过后自动把小马叫回来执行。
+
+    产品上的教训：批准了但没人告诉小马，写入就永远停在 approved —— 这不是用户的问题。
+    """
+    return chat(ChatIn(
+        message=f"审批单 {body.approval_id} 已由人工批准，请核对后带 approval_id={body.approval_id} 执行，执行完汇报验证结果。",
+        session_id=body.session_id,
+        allow_write=True,
+        page_ctx={"path": "/agent/approvals"},
+    ), auth)
+
+
 @app.get("/assistant/sessions")
 def list_sessions(auth: tuple[Principal, str] = Depends(current)) -> dict:
     return {"items": sessions.list_sessions(auth[0].sub)}
@@ -118,6 +137,7 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
         audit_log = Path(os.environ.get("ZEBRA_AUDIT_LOG", ROOT / "logs" / "tool_calls.jsonl"))
         actor = f"xiaoma:{principal.name or principal.sub}"
         store = Store(audit_log, actor=actor, trace_id=trace_id)
+        store.session_id = session_id
         store.open_trace(session_id=session_id, agent_identity="xiaoma", goal=body.message[:200])
 
         def recorder(rec: dict) -> None:
