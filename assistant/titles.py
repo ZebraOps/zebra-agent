@@ -35,13 +35,22 @@ def _clean(text: str) -> str:
 
 
 def summarize(gw, question: str, answer: str) -> str:
-    """同步调用：返回标题（可能为空串）。测试直接调它。"""
+    """同步调用：返回标题（可能为空串）。测试直接调它。
+
+    一个必须挡住的失效模式：模型把**答案**原样当标题交回来
+    （「集群里有 8 个 pod」这种），存进列表就完全看不出聊了什么。
+    这种宁可退回「首条消息前 20 字」。
+    """
     try:
         resp = gw.chat(messages=[
             {"role": "system", "content": "你只输出一个简短中文标题，不要标点，不要解释。"},
             {"role": "user", "content": PROMPT.format(q=question[:500], a=(answer or "")[:1200])},
         ])
-        return _clean(getattr(resp, "content", "") or "")
+        title = _clean(getattr(resp, "content", "") or "")
+        body = (answer or "").strip()
+        if title and body and (title in body or body.startswith(title)):
+            return ""
+        return title
     except Exception as exc:                          # noqa: BLE001
         print(f"[xiaoma] 标题摘要失败：{type(exc).__name__}: {exc}", flush=True)
         return ""

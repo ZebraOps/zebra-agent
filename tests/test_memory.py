@@ -123,3 +123,16 @@ def test_title_summary_fallback_and_clean():
 
     assert titles.summarize(Boom(), "看看这个 pod", "答案") == ""
     assert titles._clean("「查询 kube-system 的 Pod。」") == "查询 kube-system 的 Pod"
+
+
+def test_title_rejects_answer_echo():
+    """模型把答案当标题交回来时必须拒绝，退回首条消息。"""
+    from assistant import titles
+
+    class Echo:
+        def chat(self, **kwargs):
+            class R:
+                content = "集群里有 8 个 pod"
+            return R()
+
+    assert titles.summarize(Echo(), "集群有几个 pod", "集群里有 8 个 pod，分别是 coredns…") == ""
