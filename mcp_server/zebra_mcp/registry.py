@@ -1,0 +1,233 @@
+"""工具目录 / 验证规则 / 工具实现工厂 —— 与传输层（stdio / http）无关。
+
+从 server.py 抽出，供两条前端共用：
+- MCP server（Hermes 等外部 harness，stdio）
+- 小马（平台内置助手，进程内直接调 impl）
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+try:
+    from .gateway_client import GatewayClient
+    from .store import Store, args_digest
+except ImportError:                                   # 直接作为脚本 / 单文件导入
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from gateway_client import GatewayClient           # type: ignore[no-redef]
+    from store import Store, args_digest               # type: ignore[no-redef]
+
+ROOT = Path(__file__).resolve().parents[2]
+CATALOG_PATH = Path(os.environ.get("ZEBRA_CATALOG", ROOT / "tools" / "catalog.yaml"))
+VERIFY_RULES = Path(os.environ.get("ZEBRA_VERIFY_RULES", ROOT / "tools" / "verify_rules.yaml"))
+AUTO_VERIFY_RULES = ROOT / "tools" / "verify_rules.auto.yaml"
+HINTS = Path(os.environ.get("ZEBRA_HINTS", ROOT / "tools" / "schema_hints.yaml"))
+ALLOW_WRITE = os.environ.get("ZEBRA_ALLOW_WRITE", "0") == "1"
+USER = os.environ.get("ZEBRA_USER", "admin")
+
+
+def load_catalog() -> dict:
+    if not CATALOG_PATH.exists():
+        raise SystemExit(f"找不到工具目录 {CATALOG_PATH}，先跑 python tools/gen_catalog.py")
+    return yaml.safe_load(CATALOG_PATH.read_text(encoding="utf-8"))
+
+
+VERIFY_RULES = Path(os.environ.get("ZEBRA_VERIFY_RULES", ROOT / "tools" / "verify_rules.yaml"))
+AUTO_VERIFY_RULES = ROOT / "tools" / "verify_rules.auto.yaml"
+
+
+def load_verify_rules() -> dict[tuple[str, str], dict]:
+    """写操作的验证规则：{(tool, action): rule}。没规则的写动作 = 未验证。
+
+    手写规则（verify_rules.yaml）优先；自动生成的（verify_rules.auto.yaml）补充。
+    """
+    merged: dict[tuple[str, str], dict] = {}
+    for path in (AUTO_VERIFY_RULES, VERIFY_RULES):   # 先 auto，后手写覆盖
+        if not path.exists():
+            continue
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for r in (data.get("rules") or []):
+            merged[(r["tool"], r["action"])] = r
+    return merged
+
+
+HINTS = Path(os.environ.get("ZEBRA_HINTS", ROOT / "tools" / "schema_hints.yaml"))
+
+
+def load_hints() -> dict:
+    """action 的参数提示（由 tools/enrich_schema.py 从在线 API 文档抽取）。"""
+    if not HINTS.exists():
+        return {}
+    data = yaml.safe_load(HINTS.read_text(encoding="utf-8")) or {}
+    return data.get("hints") or {}
+
+
+def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict) -> dict:
+    """执行一条验证：按规则回查，返回 {status, detail}。"""
+    then = rule.get("then") or {}
+    spec = (registry.get(then.get("tool")) or {}).get(then.get("action"))
+    if spec is None:
+        return {"status": "unverified", "detail": f"验证动作不存在: {then}"}
+
+    verify_params = params if then.get("params_from") == "path" else {}
+    res = client.call(spec["method"], spec.get("gw_path") or spec["path"],
+                      params=verify_params, query={}, body=None)
+    expect = rule.get("expect") or {}
+    ok = True
+    reasons = []
+
+    if "http_status" in expect and res["http_status"] != expect["http_status"]:
+        ok = False
+        reasons.append(f"http_status={res['http_status']} 期望 {expect['http_status']}")
+
+    body = res.get("body") or {}
+    if expect.get("must_be_non_empty"):
+        target = body
+        for part in str(expect.get("json_path", "")).split("."):
+            if part and isinstance(target, dict):
+                target = target.get(part)
+        if not target:
+            ok = False
+            reasons.append(f"{expect.get('json_path')} 为空或不存在")
+
+    return {"status": "verified" if ok else "failed",
+            "detail": "; ".join(reasons) or "回查符合预期",
+            "verify_call": {"tool": then.get("tool"), "action": then.get("action"),
+                            "http_status": res["http_status"]}}
+
+
+
+def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
+                   registry: dict | None = None, rules: dict | None = None,
+                   hints: dict | None = None):
+    """为单个工具生成实现：一个资源一个工具，动作用 action 参数选择。"""
+    exposed = [
+        a for a in tool["actions"]
+        if a["risk"] == "read" or (ALLOW_WRITE and a["risk"] == "write")
+    ]
+    by_id = {a["id"]: a for a in exposed}
+    if not by_id:
+        return None
+
+    def _hint(action_id: str) -> str:
+        h = (hints or {}).get(f"{tool['name']}.{action_id}") or {}
+        bits = []
+        if h.get("query"):
+            bits.append("query=" + ",".join(h["query"][:8]))
+        if h.get("body_fields"):
+            bits.append("body=" + ",".join(h["body_fields"][:12]))
+        if h.get("body_required"):
+            bits.append("必填=" + ",".join(h["body_required"]))
+        return ("  [" + "; ".join(bits) + "]") if bits else ""
+
+    action_help = "; ".join(f"{a['id']}({a['risk']}){_hint(a['id'])}" for a in exposed)
+
+    def impl(action: str, params: dict | None = None, query: dict | None = None,
+             body: dict | None = None, approval_id: int | None = None,
+             dry_run: bool = False) -> dict:
+        spec = by_id.get(action)
+        if spec is None:
+            return {"error": f"未知 action: {action}", "available": list(by_id)}
+
+        missing = [p for p in spec["params"] if p not in (params or {})]
+        if missing:
+            return {"error": f"缺少路径参数: {missing}", "action": action}
+
+        gw_path = spec.get("gw_path") or spec["path"]
+        args = {"action": action, "params": params or {}, "query": query or {}, "body": body}
+        approved_by = None
+
+        # ---------- 写操作：dry-run → 建审批单 → 校验审批 ----------
+        if spec["risk"] != "read":
+            if dry_run:
+                return {
+                    "status": "dry_run",
+                    "would_call": {"method": spec["method"], "path": gw_path,
+                                   "params": params or {}, "query": query or {}, "body": body},
+                    "note": "未执行。先不带 approval_id 调一次生成审批单，批准后带 approval_id 重调。",
+                }
+            if approval_id is None:
+                # 执行前抓一份原状态：审批人能看到"从什么改成什么"，回滚也靠它
+                pre_state = None
+                if registry and params:
+                    getter = (registry.get(tool["name"]) or {}).get("get_one")
+                    if getter and all(p in (params or {}) for p in getter["params"]):
+                        snap = client.call(getter["method"], getter.get("gw_path") or getter["path"],
+                                           params=params or {}, query={}, body=None)
+                        data = (snap.get("body") or {}).get("data")
+                        if snap["http_status"] == 200 and isinstance(data, dict):
+                            pre_state = data
+
+                # agent 生成的审批单必须打标：origin 由发起身份决定，不看调用方自报
+                aid = store.create_approval(tool=tool["name"], action=action,
+                                            perm=spec["perm"], risk=spec["risk"], args=args,
+                                            pre_state=pre_state,
+                                            origin="agent" if str(USER).startswith("agent") else "human")
+                store.log_event(event="pending_approval", tool=tool["name"], action=action,
+                                perm=spec["perm"], risk=spec["risk"], args=args,
+                                approval_id=aid)
+                return {
+                    "status": "pending_approval",
+                    "approval_id": aid,
+                    "how_to_approve": f"python -m zebra_mcp.approval_cli approve {aid} --by <你的名字>",
+                    "next": f"批准后带 approval_id={aid} 重新调用本工具",
+                }
+
+            row = store.get_approval(int(approval_id))
+            if not row:
+                return {"error": f"审批单 {approval_id} 不存在"}
+            if row["tool"] != tool["name"] or row["action"] != action:
+                return {"error": "审批单与本次调用不匹配（tool/action 不同）"}
+            if row["args_digest"] != args_digest(args):
+                return {"error": "参数与审批单不一致，拒绝执行（防换参数复用审批）"}
+            if row["status"] == "pending":
+                return {"error": f"审批单 {approval_id} 仍在待审批状态"}
+            if row["status"] != "approved":
+                return {"error": f"审批单 {approval_id} 状态为 {row['status']}，不可执行"}
+            approved_by = row.get("decided_by")
+
+        # ---------- 执行 ----------
+        started = time.time()
+        result = client.call(spec["method"], gw_path, params=params or {},
+                             query=query or {}, body=body)
+        duration = (time.time() - started) * 1000
+        ok = 200 <= result["http_status"] < 300
+
+        # ---------- Verify（只有写操作需要）----------
+        verify_status = "n/a"
+        if spec["risk"] != "read":
+            verify_status = None                      # 默认未验证 → 会进 v_unverified_writes
+            rule = (rules or {}).get((tool["name"], action))
+            if ok and rule and registry:
+                vr = run_verify(rule, registry, client, params or {})
+                verify_status = "verified" if vr["status"] == "verified" else vr["status"]
+                result["_verify"] = vr
+            elif ok and not rule:
+                result["_verify"] = {"status": "unverified",
+                                     "detail": "该写动作还没定义验证规则（tools/verify_rules.yaml）"}
+
+        store.log_call(
+            tool=tool["name"], action=action, perm=spec["perm"], risk=spec["risk"],
+            args=args, dry_run=dry_run, http_status=result["http_status"],
+            duration_ms=duration, approved_by=approved_by,
+            approval_id=approval_id if spec["risk"] != "read" else None,
+            verify_status=verify_status,
+            error=None if ok else json.dumps(result["body"], ensure_ascii=False)[:500],
+        )
+
+        if spec["risk"] != "read" and approval_id is not None:
+            store.mark_executed(int(approval_id), ok=ok, result=result["body"],
+                                error=None if ok else "upstream_non_2xx")
+        return result
+
+    impl.__doc__ = (f"{tool['service']} · {tool['resource']}；风险上限 {tool['risk_max']}。"
+                    f"可用 action：{action_help}")
+    impl._action_help = action_help          # FastMCP 用显式 description，这里传出去
+    impl.__name__ = tool["name"]
+    return impl
