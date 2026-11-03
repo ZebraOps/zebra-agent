@@ -65,8 +65,15 @@ def clear_memory(auth: tuple[Principal, str] = Depends(current)) -> dict:
 
 
 @router.get("/sessions")
-def my_sessions(auth: tuple[Principal, str] = Depends(current)) -> dict:
-    return {"items": sessions.list_sessions(auth[0].sub, limit=50)}
+def my_sessions(limit: int = 20, offset: int = 0,
+                auth: tuple[Principal, str] = Depends(current)) -> dict:
+    """对话记录分页。以前写死 limit=50，第 51 条起界面上永远看不到。"""
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    return {
+        "items": sessions.list_sessions(auth[0].sub, limit=limit, offset=offset),
+        "total": sessions.count_sessions(auth[0].sub),
+    }
 
 
 @router.get("/sessions/{session_id}")

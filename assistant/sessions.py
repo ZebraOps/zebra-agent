@@ -43,14 +43,14 @@ def history(session_id: int, limit: int = 16) -> list[dict]:
         return [{"role": r, "content": c} for r, c in cur.fetchall()]
 
 
-def list_sessions(user_id: str, limit: int = 20) -> list[dict]:
+def list_sessions(user_id: str, limit: int = 20, offset: int = 0) -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(
             """SELECT s.id, s.created_at, s.title, s.model,
                       (SELECT count(*) FROM agent_message m WHERE m.session_id = s.id) AS msg_count
                FROM agent_session s
-               WHERE s.user_id = %s ORDER BY s.id DESC LIMIT %s""",
-            (user_id, limit),
+               WHERE s.user_id = %s ORDER BY s.id DESC LIMIT %s OFFSET %s""",
+            (user_id, limit, offset),
         )
         return [{"id": i, "created_at": str(t), "title": ti, "model": m, "message_count": n}
                 for i, t, ti, m, n in cur.fetchall()]
@@ -90,3 +90,9 @@ def record_llm_call(record: dict, trace_id: str, session_id: int | None) -> None
              record.get("cache_miss_tokens", 0), record.get("cost", 0), record.get("latency_ms", 0),
              record.get("status", "ok"), record.get("error")),
         )
+
+
+def count_sessions(user_id: str) -> int:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM agent_session WHERE user_id = %s", (user_id,))
+        return int(cur.fetchone()[0])
