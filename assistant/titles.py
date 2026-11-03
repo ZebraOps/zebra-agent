@@ -27,6 +27,16 @@ PROMPT = """给下面这段运维对话起一个标题。
 """
 
 
+# 判定「标题有没有指向用户问的东西」时忽略的虚词/量词。
+# 只留实词才能区分「集群里有 8 个 pod」和「记一下这个会话」——两者共享的全是虚词。
+_STOP = set("的了吗呢吧啊是有个里在和与就都也还很把被让给对从到要会能可以不我你他她它们这那些一下")
+
+
+def _core(text: str) -> set:
+    """取中文实词集合：只要汉字，去掉虚词。"""
+    return {ch for ch in (text or "") if "\u4e00" <= ch <= "\u9fff"} - _STOP
+
+
 def _clean(text: str) -> str:
     t = (text or "").strip().splitlines()[0] if (text or "").strip() else ""
     for ch in '「」""\'`#*':
@@ -48,7 +58,18 @@ def summarize(gw, question: str, answer: str) -> str:
         ])
         title = _clean(getattr(resp, "content", "") or "")
         body = (answer or "").strip()
-        if title and body and (title in body or body.startswith(title)):
+        if not title:
+            return ""
+        # 下面三条都是为了挡住「问 A 答 B」式的假标题：
+        # 1) 太短（「好」「已」）等于没标题
+        if len(title) < 4:
+            return ""
+        # 2) 标题就是答案原文
+        if body and (title in body or body.startswith(title)):
+            return ""
+        # 3) 标题和用户问的话没有共同实词 → 它描述的不是这次对话
+        q_core, t_core = _core(question), _core(title)
+        if q_core and t_core and not (q_core & t_core):
             return ""
         return title
     except Exception as exc:                          # noqa: BLE001

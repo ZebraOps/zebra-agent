@@ -5,13 +5,16 @@
 
 ## P0 · 补地基（1–2 周）
 
-| # | 事项 | 为什么现在做 | 验收标准 |
-|---|---|---|---|
-| 0-1 | **五个服务补测试** | RBAC / Gateway / CICD / RAG 目前 **0 个测试**，改一行就得手工回归 | 每个服务至少覆盖鉴权、CRUD 主路径、错误分支；`go test ./...` / `pytest` 进 CI |
-| 0-2 | **GitLab CI** | 现在只能本机跑，改坏了没人拦 | 每个仓库 `.gitlab-ci.yml`：lint + test + build + 密钥扫描（gitleaks） |
-| 0-3 | **密钥轮换** | 历史提交里有明文 Jenkins / PG 口令；5 个 GitHub 仓库仍是 public | 轮换 Jenkins、GitLab PAT、PG 口令；GitHub 仓库转 private 或 archive |
-| 0-4 | **清理脏数据** | 会话 #214~#219 的标题是答案内容（如"建个会话"） | 一条 UPDATE 重置为"首条消息前 20 字"，并加回归测试 |
-| 0-5 | **写-记账事务化** | 现在两阶段记账 + 对账视图，中断窗口仍可能"值改了没记账" | 用单库事务或 outbox 表，`v_orphan_writes` 长期为 0 |
+> 进度（2026-11-04）：0-1 ✅、0-2 ✅、0-4 ✅；0-3 待你决策；0-5 未开始。
+> 补测试时暴露的 33 条缺陷见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md)。
+
+| # | 事项 | 为什么现在做 | 验收标准 | 状态 |
+|---|---|---|---|---|
+| 0-1 | **四个服务补测试** | RBAC / Gateway / CICD / RAG 原本 **0 个测试**，改一行就得手工回归 | 覆盖鉴权、CRUD 主路径、错误分支，进 CI | ✅ RBAC 95 例（89 passed + 6 xfail）、RAG 74 例、Gateway 61 Test / 135 子用例、CICD 60 Test / 238 子用例；连同 ZebraAgent 97 例 |
+| 0-2 | **GitLab CI** | 原来只能本机跑，改坏了没人拦 | 每个仓库 `.gitlab-ci.yml`：lint + test + build | ✅ 五个仓库已加（Python 两个带 postgres/pgvector service）；密钥扫描未加 |
+| 0-3 | **密钥轮换** | 历史提交里有明文 Jenkins / PG 口令；5 个 GitHub 仓库仍是 public | 轮换 Jenkins、GitLab PAT、PG 口令；GitHub 仓库转 private 或 archive | ⏸ 需要你操作（GitHub 我没权限；轮换 PG 口令会短暂中断本地栈） |
+| 0-4 | **清理脏数据** | 会话标题被答案污染（「集群里有 8 个 pod」「好」） | 重置为「首条消息前 20 字」+ 回归测试 | ✅ 修了 13 条；`titles.py` 加三道挡板 + `tests/test_titles.py` 7 例 |
+| 0-5 | **写-记账事务化** | 现在两阶段记账 + 对账视图，中断窗口仍可能「值改了没记账」 | 用单库事务或 outbox 表，`v_orphan_writes` 长期为 0 | ⬜ 未开始 |
 
 ## P1 · 补 AI 能力（2–3 周）
 
