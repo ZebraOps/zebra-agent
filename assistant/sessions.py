@@ -56,14 +56,36 @@ def list_sessions(user_id: str, limit: int = 20, offset: int = 0) -> list[dict]:
                 for i, t, ti, m, n in cur.fetchall()]
 
 
-def messages(session_id: int, limit: int = 100) -> list[dict]:
+def messages(session_id: int, limit: int = 30, before_id: int | None = None) -> list[dict]:
+    """取**最新**的 limit 条（不是最早的），可带 before_id 往前翻。
+
+    原实现 ORDER BY id LIMIT N 取的是最早 N 条：几百条消息的会话，
+    用户打开只能看到开头，最近的对话反而看不到。
+    """
+    sql = "SELECT id, created_at, role, content, tokens FROM agent_message WHERE session_id = %s"
+    args: list = [session_id]
+    if before_id is not None:
+        sql += " AND id < %s"
+        args.append(before_id)
+    sql += " ORDER BY id DESC LIMIT %s"
+    args.append(limit)
     with _conn() as conn, conn.cursor() as cur:
-        cur.execute(
-            "SELECT id, created_at, role, content, tokens FROM agent_message WHERE session_id = %s ORDER BY id LIMIT %s",
-            (session_id, limit),
-        )
-        return [{"id": i, "created_at": str(t), "role": r, "content": c, "tokens": tk}
-                for i, t, r, c, tk in cur.fetchall()]
+        cur.execute(sql, tuple(args))
+        rows = cur.fetchall()
+    rows.reverse()   # 倒序取、正序还，界面都是从旧到新
+    return [{"id": i, "created_at": str(t), "role": r, "content": c, "tokens": tk}
+            for i, t, r, c, tk in rows]
+
+
+def count_messages(session_id: int, before_id: int | None = None) -> int:
+    sql = "SELECT count(*) FROM agent_message WHERE session_id = %s"
+    args: list = [session_id]
+    if before_id is not None:
+        sql += " AND id < %s"
+        args.append(before_id)
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute(sql, tuple(args))
+        return int(cur.fetchone()[0])
 
 
 def title_of(session_id: int) -> str:

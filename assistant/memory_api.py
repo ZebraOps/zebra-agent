@@ -90,8 +90,14 @@ def my_sessions(limit: int = 20, offset: int = 0,
 
 
 @router.get("/sessions/{session_id}")
-def session_messages(session_id: int, auth: tuple[Principal, str] = Depends(current)) -> dict:
+def session_messages(session_id: int, limit: int = 30, before_id: int | None = None,
+                     auth: tuple[Principal, str] = Depends(current)) -> dict:
+    """会话消息：默认取最新 30 条，可用 before_id 往前翻（界面上的「加载更早」）。"""
     owner = sessions.owner_of(session_id)
     if owner is None or owner != auth[0].sub:
         raise HTTPException(404, "会话不存在")
-    return {"items": sessions.messages(session_id, limit=200)}
+    limit = max(1, min(limit, 200))
+    items = sessions.messages(session_id, limit=limit, before_id=before_id)
+    total = sessions.count_messages(session_id)
+    has_more = bool(items) and sessions.count_messages(session_id, before_id=items[0]["id"]) > 0
+    return {"items": items, "total": total, "has_more": has_more}
