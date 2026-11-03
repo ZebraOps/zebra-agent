@@ -80,15 +80,23 @@ def prune(user_id: str, keep: int = MAX_ITEMS) -> int:
         return cur.rowcount
 
 
-def list_for(user_id: str, limit: int = MAX_ITEMS) -> list[dict]:
+def list_for(user_id: str, limit: int = MAX_ITEMS, offset: int = 0) -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(
             """SELECT id, kind, content, source, hits, updated_at FROM agent_memory
                WHERE user_id = %s AND deleted_at IS NULL
-               ORDER BY updated_at DESC LIMIT %s""",
-            (user_id, limit),
+               ORDER BY updated_at DESC LIMIT %s OFFSET %s""",
+            (user_id, limit, offset),
         )
         return [_row(r) for r in cur.fetchall()]
+
+
+def count_for(user_id: str) -> int:
+    """未归档记忆总数（列表分页用）。"""
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM agent_memory WHERE user_id = %s AND deleted_at IS NULL",
+                    (user_id,))
+        return int(cur.fetchone()[0])
 
 
 def delete(user_id: str, memory_id: int) -> None:
@@ -112,15 +120,22 @@ def restore(user_id: str, memory_id: int) -> None:
             raise KeyError(memory_id)
 
 
-def list_archived(user_id: str, limit: int = 100) -> list[dict]:
+def list_archived(user_id: str, limit: int = 100, offset: int = 0) -> list[dict]:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(
             """SELECT id, kind, content, source, hits, updated_at, deleted_at
                FROM agent_memory
                WHERE user_id = %s AND deleted_at IS NOT NULL
-               ORDER BY deleted_at DESC LIMIT %s""",
-            (user_id, limit))
+               ORDER BY deleted_at DESC LIMIT %s OFFSET %s""",
+            (user_id, limit, offset))
         return [_row_deleted(r) for r in cur.fetchall()]
+
+
+def count_archived(user_id: str) -> int:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM agent_memory WHERE user_id = %s AND deleted_at IS NOT NULL",
+                    (user_id,))
+        return int(cur.fetchone()[0])
 
 
 def clear(user_id: str) -> int:

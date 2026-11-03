@@ -16,8 +16,15 @@ class MemoryIn(BaseModel):
 
 
 @router.get("")
-def list_memory(auth: tuple[Principal, str] = Depends(current)) -> dict:
-    return {"items": memory.list_for(auth[0].sub)}
+def list_memory(limit: int = 20, offset: int = 0,
+                auth: tuple[Principal, str] = Depends(current)) -> dict:
+    """记忆列表（分页）。记忆本身有 MAX_ITEMS 上限（40），但列表不该一次铺满。"""
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    return {
+        "items": memory.list_for(auth[0].sub, limit=limit, offset=offset),
+        "total": memory.count_for(auth[0].sub),
+    }
 
 
 @router.post("")
@@ -30,9 +37,15 @@ def add_memory(body: MemoryIn, auth: tuple[Principal, str] = Depends(current)) -
 
 
 @router.get("/archived")
-def archived(auth: tuple[Principal, str] = Depends(current)) -> dict:
-    """已归档（软删除）的记忆：不再注入，但可以恢复。"""
-    return {"items": memory.list_archived(auth[0].sub)}
+def archived(limit: int = 20, offset: int = 0,
+             auth: tuple[Principal, str] = Depends(current)) -> dict:
+    """已归档（软删除）的记忆：不再注入，但可以恢复。支持分页。"""
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    return {
+        "items": memory.list_archived(auth[0].sub, limit=limit, offset=offset),
+        "total": memory.count_archived(auth[0].sub),
+    }
 
 
 @router.post("/{memory_id}/restore")
