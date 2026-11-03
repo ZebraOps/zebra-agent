@@ -282,10 +282,18 @@ def auto_advance(body: AutoAdvanceIn,
 
 # ---------------- 审批 ----------------
 @app.get("/api/approvals")
-def list_approvals(status: str = "pending", limit: int = 20,
+def list_approvals(status: str = "pending", limit: int = 20, offset: int = 0,
                    _: Principal = Depends(require('agent:read'))):
+    """审批列表：支持分页。
+
+    审批单只增不减，凭据差事会越堆越多；以前固定 LIMIT 50 没有翻页，
+    第 51 条之后在界面上永远看不到（也搜不到），等于数据在系统里消失。
+    """
     s = store_for()
     with s._conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM agent_approval WHERE (%s = 'all' OR status = %s)",
+                    (status, status))
+        total = int(cur.fetchone()[0])
         cur.execute("""SELECT a.id, a.created_at, a.tool, a.action, a.perm, a.risk, a.args,
                               a.pre_state, a.status, a.requested_by, a.decided_by, a.origin,
                               a.executed_at, a.decided_at, a.rolled_back_at, a.error, a.session_id,
@@ -298,9 +306,10 @@ def list_approvals(status: str = "pending", limit: int = 20,
                                   AND COALESCE(tc.args->>'action','') NOT LIKE 'rollback:%%'
                                 ORDER BY tc.id DESC LIMIT 1) AS tool_call_id
                        FROM agent_approval a WHERE (%s = 'all' OR a.status = %s)
-                       ORDER BY a.id DESC LIMIT %s""", (status, status, limit))
+                       ORDER BY a.id DESC LIMIT %s OFFSET %s""",
+                    (status, status, limit, offset))
         cols = [c[0] for c in cur.description]
-        return {"items": [dict(zip(cols, r)) for r in cur.fetchall()]}
+        return {"items": [dict(zip(cols, r)) for r in cur.fetchall()], "total": total}
 
 
 @app.post("/api/approvals/{approval_id}/decide")
