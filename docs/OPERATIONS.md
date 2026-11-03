@@ -54,10 +54,29 @@ done
 ## 4. 端口占用排查
 
 ```bash
-netstat -ano | grep -E "412[0-6]" | head
-# 杀进程（Windows）
-taskkill //PID <pid> //F
+netstat -ano | grep -E "412[0-6] .*LISTENING" | head
 ```
+
+**重启本机 Python 服务必须走这四步**，否则很容易起成“以为重启了、其实还是旧进程”（端口被占时新进程会直接 exit，日志里只有一行 `Errno 10048`）：
+
+```bash
+# ① 拿到真正在监听的 PID（不是 TIME_WAIT 那些）
+netstat -ano | grep ":4125 .*LISTENING"
+
+# ② 杀进程。git-bash 下 taskkill //PID 会被 MSYS 改写参数导致失败，
+#    用 python 走 subprocess 最稳：
+python -c "import subprocess;subprocess.run(['taskkill','/PID','<pid>','/F'])"
+
+# ③ 确认端口真的释放（列表为空才算释放）
+netstat -ano | grep ":4125 .*LISTENING"
+
+# ④ 起服务后：health 只能证明进程活着，必须再打一条**真实业务请求**
+curl -s http://127.0.0.1:4125/health
+curl -s http://127.0.0.1:4125/api/incidents?state=all&limit=5 -H "Authorization: Bearer <token>"
+```
+
+> 判断“跑的是新代码”的硬证据是业务响应里出现新字段（例如 `total`），不是 `/health` 返回 200。
+> 另外：**同一个端口只能起一个实例**，重复启动的第二个会以 `exit 1/3` 退出并在日志里写 `Errno 10048`。看到这个报错先查端口，别改代码。
 
 ## 5. 数据库
 
