@@ -98,10 +98,12 @@ def list_incidents(
     since: str = Query("", description="创建时间下限，YYYY-MM-DD"),
     until: str = Query("", description="创建时间上限，YYYY-MM-DD（含当天）"),
     states: str = Query("", description="逗号分隔的多状态过滤，优先于 state"),
-    limit: int = Query(100, ge=1, le=500),
+    actor: str = Query("", description="操作人（精确匹配）"),
+    sort: str = Query("desc", description="desc=最新在前（默认）；asc=按创建时间正序，看演进用"),
+    limit: int = Query(20, ge=1, le=200),
     offset: int = Query(0, ge=0),
     _: Principal = Depends(require('agent:read'))):
-    """事件列表：支持关键字、时间范围、多状态过滤。
+    """事件列表：关键字 / 时间范围 / 多状态 / 操作人 / 排序 / 分页。
 
     以前只有 state 一个开关，翻历史只能靠“全部 + 目视”，复盘时没法定位。
     """
@@ -132,6 +134,14 @@ def list_incidents(
         where.append("created_at < (%s::date + INTERVAL '1 day')")
         args.append(until)
 
+    who = actor.strip()
+    if who:
+        where.append("actor = %s")
+        args.append(who)
+
+    # 复盘看演进用正序；日常排查用倒序（默认）
+    order = "created_at ASC, id ASC" if sort.lower() == "asc" else "id DESC"
+
     cond = ("WHERE " + " AND ".join(where)) if where else ""
     with s._conn.cursor() as cur:
         cur.execute(f"SELECT count(*) FROM agent_incident {cond}", args)
@@ -139,7 +149,7 @@ def list_incidents(
         cur.execute(
             f"""SELECT id, created_at, title, severity, state, actor, origin, symptom
                 FROM agent_incident {cond}
-                ORDER BY id DESC LIMIT %s OFFSET %s""",
+                ORDER BY {order} LIMIT %s OFFSET %s""",
             args + [limit, offset],
         )
         rows = cur.fetchall()
@@ -149,6 +159,18 @@ def list_incidents(
         "state": r[4], "actor": r[5], "origin": r[6], "symptom": r[7],
     } for r in rows]
     return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+@app.get("/api/incidents/facets")
+def incident_facets(_: Principal = Depends(require('agent:read'))):
+    """筛选下拉的真实选项：操作人清单 + 各状态的事件数。"""
+    s = store_for()
+    with s._conn.cursor() as cur:
+        cur.execute("SELECT actor, count(*) FROM agent_incident GROUP BY actor ORDER BY count(*) DESC")
+        actors = [{"value": a, "count": int(c)} for a, c in cur.fetchall() if a]
+        cur.execute("SELECT state, count(*) FROM agent_incident GROUP BY state")
+        states = {st: int(c) for st, c in cur.fetchall()}
+    return {"actors": actors, "states": states}
 
 
 @app.post("/api/incidents")
