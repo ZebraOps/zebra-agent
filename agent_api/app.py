@@ -92,22 +92,63 @@ def stats(_: Principal = Depends(require('agent:read'))) -> dict:
 
 # ---------------- incident ----------------
 @app.get("/api/incidents")
-def list_incidents(state: str = Query("open", description="open|all|closed|aborted 或具体状态"),
-                   _: Principal = Depends(require('agent:read'))):
+def list_incidents(
+    state: str = Query("open", description="open|all|closed|aborted 或具体状态"),
+    q: str = Query("", description="搜索标题 / 症状 / 编号"),
+    since: str = Query("", description="创建时间下限，YYYY-MM-DD"),
+    until: str = Query("", description="创建时间上限，YYYY-MM-DD（含当天）"),
+    states: str = Query("", description="逗号分隔的多状态过滤，优先于 state"),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    _: Principal = Depends(require('agent:read'))):
+    """事件列表：支持关键字、时间范围、多状态过滤。
+
+    以前只有 state 一个开关，翻历史只能靠“全部 + 目视”，复盘时没法定位。
+    """
     s = store_for()
-    inc = Incidents(s)
-    if state == "all":
-        with s._conn.cursor() as cur:
-            cur.execute("""SELECT id, created_at, title, severity, state, actor, origin FROM agent_incident
-                           ORDER BY id DESC LIMIT 100""")
-            ids = [r[0] for r in cur.fetchall()]
-        return {"items": [inc.get(i) for i in ids]}
-    if state == "open":
-        return {"items": inc.list_open()}
+    where, args = [], []
+
+    wanted = [x.strip() for x in states.split(",") if x.strip()]
+    if wanted:
+        where.append("state = ANY(%s)")
+        args.append(wanted)
+    elif state == "open":
+        where.append("state NOT IN ('closed','aborted')")
+    elif state not in ("", "all"):
+        where.append("state = %s")
+        args.append(state)
+
+    kw = q.strip()
+    if kw:
+        like = f"%{kw}%"
+        where.append("(title ILIKE %s OR COALESCE(symptom,'') ILIKE %s OR CAST(id AS TEXT) = %s)")
+        args += [like, like, kw]
+
+    if since:
+        where.append("created_at >= %s::date")
+        args.append(since)
+    if until:
+        # 含当天：< 次日零点
+        where.append("created_at < (%s::date + INTERVAL '1 day')")
+        args.append(until)
+
+    cond = ("WHERE " + " AND ".join(where)) if where else ""
     with s._conn.cursor() as cur:
-        cur.execute("""SELECT id FROM agent_incident WHERE state = %s ORDER BY id DESC LIMIT 100""", (state,))
-        ids = [r[0] for r in cur.fetchall()]
-    return {"items": [inc.get(i) for i in ids]}
+        cur.execute(f"SELECT count(*) FROM agent_incident {cond}", args)
+        total = int(cur.fetchone()[0])
+        cur.execute(
+            f"""SELECT id, created_at, title, severity, state, actor, origin, symptom
+                FROM agent_incident {cond}
+                ORDER BY id DESC LIMIT %s OFFSET %s""",
+            args + [limit, offset],
+        )
+        rows = cur.fetchall()
+
+    items = [{
+        "id": r[0], "created_at": r[1].isoformat(), "title": r[2], "severity": r[3],
+        "state": r[4], "actor": r[5], "origin": r[6], "symptom": r[7],
+    } for r in rows]
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 @app.post("/api/incidents")
