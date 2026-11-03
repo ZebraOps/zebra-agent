@@ -7,7 +7,8 @@
 | 层级 | 用什么 | 出处 |
 |---|---|---|
 | **完整徽章**（头像 / README / Notion / 周边） | 橙帽斑马 + 双显示器 + 立体字标 | `ref/gitlab-avatar.png`（大明 2026 年做的那版，已成品牌基准） |
-| **简化标记**（侧边栏 28px / favicon） | 橙帽斑马头，无显示器无文字 | `generated_v4/S2.png` → `zebra-s2-tile-*.png` |
+| **侧边栏 / favicon** | 橙帽 + 帽徽扳手的斑马头（大明提供） | `ref/candidate-wrench-zebra.jpg` → `zebra-hero-tile-*.png` |
+| 备选标记 | 同款但不带扳手，小尺寸更干净 | `generated_v4/S2.png` → `zebra-s2-tile-*.png` |
 
 色板：橙 `#F87A30`（品牌暖色，只出现在 logo）、深蓝 `#29265B`、炭灰。
 界面主色仍是青绿 `#14b8a6`（大明 2026-11-03 明确「主色保持青绿」）——**logo 里的橙是固定资产，不跟主题走**。
