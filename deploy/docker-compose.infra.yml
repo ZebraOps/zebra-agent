@@ -32,7 +32,7 @@ services:
       - -c
       - max_connections=100
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"   # 只给本机服务用，不再对局域网开放
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d:ro
@@ -61,8 +61,8 @@ services:
       GITLAB_TOKEN: ${GITLAB_TOKEN:-}
       GITLAB_NAMESPACE: ${GITLAB_NAMESPACE:-zebra-ops}
     ports:
-      - "9080:8080"          # 宿主机 9080：8080 落在 Windows Hyper-V 保留端口段(8007-8106)，绑不上
-      - "50000:50000"
+      - "127.0.0.1:9080:8080"          # 宿主机 9080：8080 落在 Windows Hyper-V 保留端口段(8007-8106)，绑不上
+      - "127.0.0.1:50000:50000"
     volumes:
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock

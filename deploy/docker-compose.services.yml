@@ -41,7 +41,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "4121:4121"
+      - "127.0.0.1:4121:4121"
     networks:
       - infra
 
@@ -81,7 +81,28 @@ services:
       ZEBRA_REDIS_ADDR: host.docker.internal:6379
       TZ: Asia/Shanghai
     ports:
-      - "4123:4123"
+      - "127.0.0.1:4123:4123"
+    networks:
+      - infra
+
+  # 唯一对外的一层：静态托管 dist + 反代 API + 登录限速 + 安全头。
+  # 只绑 127.0.0.1:8080 给 cloudflared 用；不往局域网暴露任何端口。
+  edge:
+    image: nginx:1.27-alpine
+    container_name: zebra-edge
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18080:80"   # 8080 落在 Windows 的保留端口段，绑不上
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/proxy_common.conf:/etc/nginx/conf.d/proxy_common.conf:ro
+      - ./nginx/security_headers.conf:/etc/nginx/conf.d/security_headers.conf:ro
+      # 前端产物由 ZebraAdmin 构建产生：cd ZebraAdmin && npm run build
+      - ../../zebraops/ZebraAdmin/dist:/usr/share/nginx/html:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - gateway
     networks:
       - infra
 

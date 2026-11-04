@@ -18,7 +18,7 @@ run_rbac() {
   cd "$ROOT/ZebraRBAC"
   export PG_DB="$PG_DB_RBAC"
   exec "$ROOT/.venv-rbac/Scripts/python.exe" -m uvicorn app.main:app \
-    --host 0.0.0.0 --port "${RBAC_PORT:-4122}"
+    --host "${ZEBRA_BIND:-127.0.0.1}" --port "${RBAC_PORT:-4122}"
 }
 
 run_rag() {
@@ -26,7 +26,7 @@ run_rag() {
   cd "$ROOT/ZebraRAG"
   export PG_DB="$PG_DB_RAG"
   exec "$ROOT/.venv-rag/Scripts/python.exe" -m uvicorn app.main:app \
-    --host 0.0.0.0 --port "${RAG_PORT:-4124}"
+    --host "${ZEBRA_BIND:-127.0.0.1}" --port "${RAG_PORT:-4124}"
 }
 
 migrate_rbac() {

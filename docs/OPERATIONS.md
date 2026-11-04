@@ -6,12 +6,16 @@
 
 顺序不是随意的——网关要连 RBAC，小马要连网关和 PG。
 
+> **入口只有一层**：`zebra-edge`（nginx 容器，`127.0.0.1:18080`）托管前端构建产物、反代全部 API，
+> 并做登录限速与安全头。其余服务只绑回环或只在 docker 内网，公网入口仅 Cloudflare Tunnel。
+> 前端改动要先 `npm run build` 出 `dist`（edge 直接挂载这个目录），否则线上看到的是旧包。
+
 ```bash
 # ① 基础设施（PG / Jenkins / registry）
 cd F:/code/ZebraAgent
 docker compose -f deploy/docker-compose.infra.yml up -d
 
-# ② 服务容器（gateway / cicd）
+# ② 服务容器（gateway / cicd）+ 边缘入口 edge
 docker compose -f deploy/docker-compose.services.yml up -d --build
 
 # ③ 本机 Python 服务（RBAC 4122 / RAG 4124 / 控制面 4125 / 小马 4126）
@@ -20,9 +24,23 @@ cd F:/code/zebraops/ZebraRAG  && ./start.sh
 cd F:/code/ZebraAgent && F:/code/.venv-mcp/Scripts/python.exe -m uvicorn agent_api.app:app --host 127.0.0.1 --port 4125
 cd F:/code/ZebraAgent && F:/code/.venv-mcp/Scripts/python.exe -m assistant.api
 
-# ④ 前端
+# ④ 前端开发（只监听 127.0.0.1，不再对局域网/公网开放）
 cd F:/code/zebraops/ZebraAdmin && npm run dev
 ```
+
+### 端口绑定一览（2026-11-04 收敛后）
+
+| 端口 | 进程/容器 | 绑定 | 谁能访问 |
+|---|---|---|---|
+| 18080 | zebra-edge（nginx） | `127.0.0.1` | 本机 + cloudflared |
+| 4120 | Vite dev | `127.0.0.1` | 本机 |
+| 4121 / 4123 | gateway / cicd | `127.0.0.1` + docker 内网 | 本机 + 容器 |
+| 4122 / 4124 | RBAC / RAG | `127.0.0.1` | 本机 + 容器（经 host.docker.internal） |
+| 4125 / 4126 | 控制面 / 小马 | `127.0.0.1` | 本机 + edge |
+| 5432 / 9080 / 50000 | PG / Jenkins | `127.0.0.1` | 本机 + 容器 |
+| 5000 | registry | `0.0.0.0` | **仍对局域网开放**（kind 拉镜像需要，待改造） |
+
+Docker Desktop 的 `host.docker.internal` 能直连宿主 `127.0.0.1` 上的服务，所以宿主进程不需要绑 `0.0.0.0`。
 
 ## 2. 健康检查（一次看全）
 
