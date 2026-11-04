@@ -82,6 +82,71 @@ PROBES: dict[str, dict] = {
 }
 
 
+# ---------------- 视图 ----------------
+# 按 SeeCode 的规矩：一张图 ≤ 9 个节点、≤ 12 条边，只留一条主路径 + 1 个焦点。
+# 18 个节点塞一张读不动，所以拆成两个视图，共用同一份节点定义与健康探测。
+FOCAL: dict[str, str] = {"architecture": "gw", "delivery": "cicd"}
+
+VIEWS: dict[str, dict] = {
+    "architecture": {
+        "title": "网络架构",
+        "desc": "公网只穿过一层边缘，服务之间不出本机",
+        "caption": "云 → 隧道 → edge → 服务 → 数据；除 Cloudflare 外无任何入站端口暴露",
+        "nodes": [
+            {"id": "user", "col": 0, "row": 0},
+            {"id": "cf", "col": 1, "row": 0},
+            {"id": "edge", "col": 2, "row": 0},
+            {"id": "gw", "col": 3, "row": 0},
+            {"id": "xiaoma", "col": 3, "row": 1},
+            {"id": "rbac", "col": 4, "row": 0},
+            {"id": "cicd", "col": 4, "row": 1},
+            {"id": "rag", "col": 4, "row": 2},
+            {"id": "pg", "col": 5, "row": 1},
+        ],
+        "edges": [
+            {"from": "user", "to": "cf", "label": "HTTPS", "kind": "primary"},
+            {"from": "cf", "to": "edge", "label": "Tunnel", "kind": "primary"},
+            {"from": "edge", "to": "gw", "label": "/rbac", "kind": "primary"},
+            {"from": "edge", "to": "xiaoma", "label": "/assistant", "kind": "link"},
+            {"from": "gw", "to": "rbac", "label": "鉴权", "kind": "primary"},
+            {"from": "gw", "to": "cicd", "label": "发布", "kind": "call"},
+            {"from": "gw", "to": "rag", "label": "检索", "kind": "call"},
+            {"from": "xiaoma", "to": "gw", "label": "工具调用", "kind": "link"},
+            {"from": "rbac", "to": "pg", "label": "用户权限", "kind": "call"},
+            {"from": "cicd", "to": "pg", "label": "任务", "kind": "call"},
+            {"from": "rag", "to": "pg", "label": "pgvector", "kind": "call"},
+        ],
+    },
+    "delivery": {
+        "title": "发布链路",
+        "desc": "一次点击之后：排队、构建、推镜像、滚动到集群",
+        "caption": "队列把请求与执行解耦；每一步都写回任务状态，失败可从任意阶段重试",
+        "nodes": [
+            {"id": "edge", "col": 0, "row": 0},
+            {"id": "gw", "col": 1, "row": 0},
+            {"id": "cicd", "col": 2, "row": 0},
+            {"id": "redis", "col": 2, "row": 1},
+            {"id": "pg", "col": 2, "row": 2},
+            {"id": "jenkins", "col": 3, "row": 0},
+            {"id": "harbor", "col": 3, "row": 1},
+            {"id": "kind", "col": 4, "row": 0},
+        ],
+        "edges": [
+            {"from": "edge", "to": "gw", "label": "/cicd", "kind": "primary"},
+            {"from": "gw", "to": "cicd", "label": "POST /deploy", "kind": "primary"},
+            {"from": "cicd", "to": "redis", "label": "入队", "kind": "primary"},
+            {"from": "redis", "to": "cicd", "label": "消费", "kind": "async"},
+            {"from": "cicd", "to": "jenkins", "label": "触发构建", "kind": "primary"},
+            {"from": "jenkins", "to": "harbor", "label": "推镜像", "kind": "primary"},
+            {"from": "cicd", "to": "harbor", "label": "校验 tag", "kind": "call"},
+            {"from": "cicd", "to": "kind", "label": "apply", "kind": "primary"},
+            {"from": "cicd", "to": "pg", "label": "写状态", "kind": "call"},
+            {"from": "kind", "to": "harbor", "label": "拉镜像", "kind": "link"},
+        ],
+    },
+}
+
+
 def _http_ok(url: str, timeout: float = 1.5) -> tuple[bool, str]:
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:  # noqa: S310 - 全是本机地址
@@ -134,6 +199,8 @@ def snapshot(force: bool = False) -> dict:
     data = {
         "nodes": nodes,
         "edges": EDGES,
+        "views": VIEWS,
+        "focal": FOCAL,
         "summary": {
             "ok": ok, "down": down,
             "risks": [n["id"] for n in nodes if n["kind"] == "risk"],
