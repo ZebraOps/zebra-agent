@@ -17,8 +17,8 @@
 
 | # | 级别 | 现象 | 位置 | 证据 |
 |---|---|---|---|---|
-| R1 | 高 | `POST /api/login/refresh-token` **永远 500**，有效令牌也一样 | `app/core/security.py:44` 用了不存在的 `settings.JWT_ALGORITHM` | `AttributeError: 'Settings' object has no attribute 'JWT_ALGORITHM'` |
-| R2 | 高 | `GET /api/users/{id}/job` **必 500** | `app/api/v1/endpoints/users.py:300` 访问 `user.job`，模型只有 `user_jobs` | `AttributeError: 'User' object has no attribute 'job'` |
+| R1 | ✅ 已修 | 高 | `POST /api/login/refresh-token` **永远 500**，有效令牌也一样 | `app/core/security.py:44` 用了不存在的 `settings.JWT_ALGORITHM` | `AttributeError: 'Settings' object has no attribute 'JWT_ALGORITHM'` |
+| R2 | ✅ 已修 | 高 | `GET /api/users/{id}/job` **必 500** | `app/api/v1/endpoints/users.py:300` 访问 `user.job`，模型只有 `user_jobs` | `AttributeError: 'User' object has no attribute 'job'` |
 | R3 | 中 | 跨分组创建同名角色 → 500 | API 只校验「分组内唯一」(`roles.py:54`)，但 `roles.role_name` 是全局 unique | `UniqueViolation: duplicate key ... "ix_roles_role_name"` |
 | R4 | 中 | 库里存在非数字工号时，创建用户必 500 | `app/crud/user.py:94` 用 `cast(Integer)` 取最大工号 | `InvalidTextRepresentation: invalid input syntax for type integer: "EMP001"` |
 | R5 | 低 | 401 丢 `WWW-Authenticate`；422 返回 `{"detail":[...]}`，与全局 `{code,message,data}` 信封不一致 | `main.py:167-180` 自定义异常handler 丢 `exc.headers` | 前端需兼容两种结构 |
@@ -27,11 +27,11 @@
 
 | # | 级别 | 现象 | 位置 | 证据 |
 |---|---|---|---|---|
-| G1 | 高 | **分块重叠完全无效**：`start = end - overlap` 紧接着被 `if start < end: start = end` 覆盖 | `app/core/rag/chunking.py:78-81` | `TextChunker(20,5).chunk_text(<60字>)` → `[0:20][20:40][40:60]`，不共享字符 |
+| G1 | ✅ 已修 | 高 | **分块重叠完全无效**：`start = end - overlap` 紧接着被 `if start < end: start = end` 覆盖 | `app/core/rag/chunking.py:78-81` | `TextChunker(20,5).chunk_text(<60字>)` → `[0:20][20:40][40:60]`，不共享字符 |
 | G2 | 中 | `chunk_overlap=0` 被静默替换成 50 | `chunking.py:20` `chunk_overlap or settings.CHUNK_OVERLAP` | `TextChunker(chunk_overlap=0).chunk_overlap == 50` |
 | G3 | 中 | 单块可能超过 `chunk_size` | `_find_sentence_boundary` 从 `start+chunk_size` **向后**找边界 | `chunk_size=10` + `"A"*10+"B"*12+"。"` → 单块 23 字符 |
 | G4 | 低 | 空内容产出空块并入库 | `chunk_text("   ")` → `[{"content": ""}]` | 无校验 |
-| G5 | 高 | `doc_types` 无匹配时**过滤条件被静默丢弃** → 返回全库块（跨知识库泄漏） | `retrieval.py:52` 的 `if doc_ids:` | 传不存在的类型 → 返回所有块 |
+| G5 | ✅ 已修 | 高 | `doc_types` 无匹配时**过滤条件被静默丢弃** → 返回全库块（跨知识库泄漏） | `retrieval.py:52` 的 `if doc_ids:` | 传不存在的类型 → 返回所有块 |
 | G6 | 中 | `top_k` 在 API 层校验后被忽略，永远用 `settings.TOP_K=10` | `query.py` 未把 `top_k` 传进 `RAGPipeline.query` | `top_k=1` 仍返回 3 条来源 |
 | G7 | 中 | 不存在的 `collection_id` → 500（应 404/400） | `POST /api/documents` 未处理 FK 错误 | `ForeignKeyViolationError` |
 | G8 | 中 | 删知识库后文档变孤儿，`chunks.collection_id` 仍指向已删 ID | `DELETE /api/collections/{id}` | 返回 200，但归属丢失 |
@@ -44,7 +44,7 @@
 
 | # | 级别 | 现象 | 位置 | 证据 |
 |---|---|---|---|---|
-| W1 | 高 | **路由前缀无边界判断**：`/rbac` 会吃掉 `/rbacx/users`，上游收到 `/apix/users` | `internal/router/manager.go:118,166` | `TestServeProxy/前缀无边界匹配` |
+| W1 | ✅ 已修 | 高 | **路由前缀无边界判断**：`/rbac` 会吃掉 `/rbacx/users`，上游收到 `/apix/users` | `internal/router/manager.go:118,166` | `TestServeProxy/前缀无边界匹配` |
 | W2 | 中 | `X-Forwarded-Host` 被写成**上游**地址，不是真实 Host | `internal/middleware/proxy.go:63-68`（Director 先改了 `req.Host`） | `TestProxyHandlerForwardsMethodBodyAndHeaders` |
 | W3 | 中 | `UpdateRoute` 把任何 DB 错误映射成 404，故障被掩盖 | `internal/handler/route.go:114-117` | 断连时返回「路由不存在」 |
 | W4 | 中 | `UpdateRoute` 响应返回**更新前**的旧数据；`Reload()` 错误被吞 | `handler/route.go:136-141` | `Updates(map)` 不回填结构体 |
@@ -56,11 +56,11 @@
 
 | # | 级别 | 现象 | 位置 | 证据 |
 |---|---|---|---|---|
-| C1 | 高 | **镜像 tag 改写破坏带端口的 registry**：`registry:5000/zebra/api:1.0` → `registry:20241104` | `internal/service/deployService.go:582-587` `strings.Split(image,":")[0]` | 实测下发错误镜像 |
-| C2 | 高 | digest 引用被改写：`api@sha256:deadbeef` → `api@sha256:20241104` | 同上 | 非法镜像引用 |
-| C3 | 高 | Jenkins Job 参数默认值错位：`TARGET_BRANCH` 默认值=仓库 URL，`Repo_URL`=镜像 tag | `deployService.go:742` Sprintf 参数顺序 | 渲染出的 XML 可见 |
+| C1 | ✅ 已修 | 高 | **镜像 tag 改写破坏带端口的 registry**：`registry:5000/zebra/api:1.0` → `registry:20241104` | `internal/service/deployService.go:582-587` `strings.Split(image,":")[0]` | 实测下发错误镜像 |
+| C2 | ✅ 已修 | 高 | digest 引用被改写：`api@sha256:deadbeef` → `api@sha256:20241104` | 同上 | 非法镜像引用 |
+| C3 | ✅ 已修 | 高 | Jenkins Job 参数默认值错位：`TARGET_BRANCH` 默认值=仓库 URL，`Repo_URL`=镜像 tag | `deployService.go:742` Sprintf 参数顺序 | 渲染出的 XML 可见 |
 | C4 | 中 | 模板缺 `spec.selector` → panic | `deployService.go:598` 无条件解引用 | nil pointer |
-| C5 | 中 | `envFrom` 用 `secretRef` → panic | `deployService.go:616-624` 无条件解引用 `e.ConfigMapRef` | nil pointer |
+| C5 | ✅ 已修 | 中 | `envFrom` 用 `secretRef` → panic | `deployService.go:616-624` 无条件解引用 `e.ConfigMapRef` | nil pointer |
 | C6 | 低 | `GetDeploymentHandler` 缺 deployment 名前置校验（另两个 handler 都有） | `k8sApi.go:388` | 空名 → 500 而非 400 |
 | C7 | 中 | Harbor/GitLab 客户端不校验 HTTP 状态码：401/500 时返回 `err=nil, tags=[]`，把鉴权失败误报成「镜像未推送」 | `harbor.go:33`、`gitlab.go:96` | 错误语义被反转 |
 | C8 | 低 | `LoadRedisPassword` 忽略默认值，与其他 `Load*` 语义不一致 | `cicd_config.go:177` | 空串 |
