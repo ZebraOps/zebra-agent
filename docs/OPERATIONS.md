@@ -125,3 +125,21 @@ F:/code/.venv-mcp/Scripts/python.exe -m pytest tests -q
 | `configs.yaml`（Go 服务） | 敏感字段已清空 | 是（值由环境变量注入） |
 
 **任何 token / 口令 / key 都不得进代码、进 Notion、进聊天。**
+
+### 管理员口令
+
+仓库里**不再有任何管理员口令**（README 的示例、`create_admin.py` 的初始值都已清掉）。
+口令只存在于数据库的 bcrypt 哈希里，明文只在设置它的那一刻经过终端。
+
+```bash
+# 忘记口令 / 换口令：交互输入两次，不回显、不进 shell 历史
+cd F:/code/zebraops/ZebraRBAC
+../.venv-rbac/Scripts/python.exe scripts/reset_password.py admin
+
+# 首次初始化（账号不存在时）：同样交互输入；自动化可临时用 ZEBRA_ADMIN_PASSWORD
+../.venv-rbac/Scripts/python.exe create_admin.py
+```
+
+`create_admin.py` 在账号已存在时**不会覆盖**，避免误改线上账号；
+`reset_password.py` 会顺带把 `status` 置为 `0`、清空 `disable_at`，
+所以「口令对了仍登不上」时先怀疑账号被禁用，用这个脚本一次性拉回正常态。
