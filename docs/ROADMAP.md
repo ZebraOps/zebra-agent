@@ -20,11 +20,34 @@
 
 | # | 事项 | 价值 | 验收标准 |
 |---|---|---|---|
-| 1-1 | **RAG 接入工具面** | 现在 RAG 是孤岛（`/rag/query` 404），小马答平台问题只能靠模型记忆 | 网关加 `/rag/*` 路由 + `rag_query` MCP 工具；问"SOP 里重启服务的步骤"能给出**带出处**的答案 |
-| 1-2 | **外部 MCP 服务器接入 runtime** | `/agent/mcp` 只能登记/探测，工具用不上 | 支持常驻会话 + 健康检查 + 工具名前缀消歧；接入 1 个外部 server 并跑通一次调用 |
+| 1-1 | **RAG 接入工具面** ✅ | 现在 RAG 是孤岛（`/rag/query` 404），小马答平台问题只能靠模型记忆 | 网关加 `/rag/*` 路由 + `rag_query` MCP 工具；问"SOP 里重启服务的步骤"能给出**带出处**的答案 |
+| 1-2 | **外部 MCP 服务器接入 runtime** ✅ | `/agent/mcp` 只能登记/探测，工具用不上 | 支持常驻会话 + 健康检查 + 工具名前缀消歧；接入 1 个外部 server 并跑通一次调用 |
 | 1-3 | **验证强度升级** | 41 条 weak 等于"接口通了"，不是"事做对了" | 能回查的全部升到 medium 以上；weak 降到 ≤15，且每条写明为什么只能 weak |
 | 1-4 | **destructive 分级放开** | 现在 delete 完全不暴露，模型连"能不能删"都无法判断 | 三档：只读 / 写 / 危险写（危险写要二次确认 + 双人审批） |
 | 1-5 | **模型行为评测** | 编造工具名、多 tool_call、忽略工具结果没有数据 | 20 条固定场景集，统计工具调用正确率、编造率、平均轮次，每次改 prompt 前后对比 |
+
+### 1-1 / 1-2 完成记录（2026-11-04）
+
+**1-1 RAG 接入工具面**，做的时候发现 RAG 本身是断的，先修了三处：
+
+| 问题 | 说明 |
+|---|---|
+| `process_document` 从未被任何 API 调用 | `POST /api/documents` 只存正文，chunks 表永远 0 行 → 检索永远为空。现在创建即分块 + 嵌入 |
+| 出处分不出是哪篇 | `sources` 只有 doc_id，现在带 title / collection_id |
+| LLM 端点默认值错 | `LLM_API_ENDPOINT` 默认是 `…/coding/anthropic`，拼 `/v1/chat/completions` 必然 404 |
+
+链路（全部实测）：文档 → 分块 → 嵌入 → 检索 → 网关 `/rag/query` → MCP 工具 `rag_query`。
+工具总数 28 → 29，返回 answer + sources(title)。
+本地模型桩补了 `/v1/embeddings`（1536 维词袋哈希、确定性），不带 tools 的 chat 请求改回文本答案。
+
+**1-2 外部 MCP 服务器接入 runtime**：接入第三方 `@modelcontextprotocol/server-filesystem`（stdio），
+探测到 14 个工具，常驻会话复用，经工具集实际调用成功：
+
+```
+mcp_fs-ext__list_directory → [FILE] AI-NATIVE.md … [DIR] superpowers
+```
+
+工具名前缀规则 `mcp_<server>__<tool>`，外部工具共 17 条（另有一个内置 demo server）。
 
 ## P2 · 产品化（3–4 周）
 
