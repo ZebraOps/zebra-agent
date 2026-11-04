@@ -81,17 +81,22 @@ def main() -> None:
         })()""")
         print("表单登录 →", login)
         time.sleep(2)
-        tok = c.js("""(async () => {
-            const r = await fetch('/rbac/login/access-token', {
-              method: 'POST', headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({username: 'admin', password: 'admin'})
-            });
-            const b = await r.json();
-            const t = b?.data?.token || '';
-            if (t) localStorage.setItem('zebra_admin_token', JSON.stringify(t));
-            return t ? 'token-ok' : 'token-fail:' + JSON.stringify(b).slice(0, 80);
-        })()""")
-        print("登录注入 →", tok)
+        # 口令只从环境读，不进源码；没配就跳过注入，后面的用例自己会暴露出来
+        _pwd = _admin_password()
+        if _pwd:
+            tok = c.js("""(async () => {
+                const r = await fetch('/rbac/login/access-token', {
+                  method: 'POST', headers: {'Content-Type': 'application/json'},
+                  body: JSON.stringify({username: 'admin', password: %s})
+                });
+                const b = await r.json();
+                const t = b?.data?.token || '';
+                if (t) localStorage.setItem('zebra_admin_token', JSON.stringify(t));
+                return t ? 'token-ok' : 'token-fail:' + JSON.stringify(b).slice(0, 80);
+            })()""" % json.dumps(_pwd))
+            print("登录注入 →", tok)
+        else:
+            print("登录注入 → 跳过（未设置 ZEBRA_ADMIN_PASSWORD）")
 
         # 2) 打开事件台
         c.call("Page.navigate", url="http://127.0.0.1:4120/agent/console")
@@ -163,3 +168,18 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def _admin_password() -> str:
+    """口令从不写进源码：只认环境变量（ZEBRA_ADMIN_PASSWORD，其次 deploy/.env）。"""
+    import os
+    if os.environ.get("ZEBRA_ADMIN_PASSWORD"):
+        return os.environ["ZEBRA_ADMIN_PASSWORD"]
+    env_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy", ".env")
+    try:
+        for line in open(env_file, encoding="utf-8"):
+            if line.startswith("ZEBRA_ADMIN_PASSWORD="):
+                return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
