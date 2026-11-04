@@ -21,9 +21,17 @@ def _load_env() -> None:
 
 
 _load_env()
+# PG_SERVER 有两种写法：ZebraRBAC/Go 服务用 host:port，这里要拆开。
+# 不兼容的话 shell 里 export 过 PG_SERVER=127.0.0.1:5432 就会让整包测试报
+# "could not translate host name"，看起来像代码坏了。
+_srv = os.environ.get("PG_SERVER", "127.0.0.1")
+_pg_host, _, _pg_port = _srv.partition(":")
+_pg_host = _pg_host or "127.0.0.1"
+_pg_port = os.environ.get("PG_PORT") or (_pg_port or "5432")
+
 os.environ.setdefault("ZEBRA_DSN", (
-    f"host={os.environ.get('PG_SERVER', '127.0.0.1')} "
-    f"port={os.environ.get('PG_PORT', '5432')} "
+    f"host={_pg_host} "
+    f"port={_pg_port} "
     f"dbname={os.environ.get('PG_DB', 'zebra_cicd')} "
     f"user={os.environ.get('PG_USER', 'zebra')} "
     f"password={os.environ.get('PG_PASSWORD', '')}"
