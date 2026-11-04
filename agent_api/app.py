@@ -388,6 +388,13 @@ def incident_timeline(incident_id: int, _: Principal = Depends(require('agent:re
     return {"items": Incidents(s).timeline(incident_id)}
 
 
+@app.get("/api/topology")
+def topology(_: Principal = Depends(require('agent:read')), force: bool = False) -> dict:
+    """系统拓扑 + 实时健康。前端「系统架构」页用；5 秒缓存，force=true 强制重探。"""
+    from .topology import snapshot
+    return snapshot(force=force)
+
+
 @app.get("/api/meta")
 def meta(_: Principal = Depends(require('agent:read'))) -> dict:
     """给页面用的枚举/约束说明，避免前端硬编码状态机。"""
