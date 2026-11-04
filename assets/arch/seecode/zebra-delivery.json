@@ -1,0 +1,34 @@
+{
+  "type": "architecture",
+  "title": "ZebraOps 发布链路",
+  "subtitle": "一次点击之后：排队、构建、推镜像、滚动到集群",
+  "eyebrow": "DELIVERY",
+  "lang": "zh-CN",
+  "skin": "light",
+  "motion": "trace",
+  "dir": "LR",
+  "nodes": [
+    { "id": "page", "label": "发布页", "sub": "选环境 + 镜像 tag", "kind": "external", "row": 0, "col": 0 },
+    { "id": "gw", "label": "Gateway", "sub": "鉴权后转发", "tag": "4121", "row": 0, "col": 1 },
+    { "id": "cicd", "label": "CI/CD", "sub": "建任务 + 状态机", "focal": true, "tag": "4123", "row": 0, "col": 2 },
+    { "id": "redis", "label": "Redis", "sub": "asynq 队列", "kind": "store", "tag": "6379", "row": 1, "col": 2 },
+    { "id": "jenkins", "label": "Jenkins", "sub": "拉代码 + 构建", "tag": "9080", "row": 0, "col": 3 },
+    { "id": "registry", "label": "Registry", "sub": "镜像仓库", "kind": "store", "tag": "5000", "row": 1, "col": 3 },
+    { "id": "kind", "label": "kind 集群", "sub": "apply + 滚动更新", "kind": "store", "tag": "8679", "row": 0, "col": 4 },
+    { "id": "pg", "label": "PostgreSQL", "sub": "任务 / 部署记录", "kind": "store", "tag": "5432", "row": 2, "col": 2 }
+  ],
+  "edges": [
+    ["page", "gw", "提交", "primary"],
+    ["gw", "cicd", "POST /deploy", "primary"],
+    ["cicd", "redis", "入队", "primary"],
+    ["redis", "cicd", "消费", "async"],
+    ["cicd", "jenkins", "触发构建", "primary"],
+    ["jenkins", "registry", "推送镜像", "primary"],
+    ["cicd", "registry", "校验 tag"],
+    ["cicd", "kind", "kubectl apply", "primary"],
+    ["cicd", "pg", "写状态"],
+    ["kind", "registry", "拉镜像", "link"]
+  ],
+  "caption": "队列把请求与执行解耦；每一步都写回任务状态，失败可从任意阶段重试",
+  "out": "zebra-delivery.html"
+}

@@ -1,0 +1,152 @@
+{
+  "type": "architecture",
+  "title": "ZebraOps 网络架构",
+  "subtitle": "入口收敛后：公网只穿过一层边缘，服务之间不出本机",
+  "eyebrow": "ARCHITECTURE",
+  "lang": "zh-CN",
+  "skin": "light",
+  "motion": "trace",
+  "dir": "LR",
+  "nodes": [
+    {
+      "id": "user",
+      "label": "用户",
+      "sub": "浏览器 / 手机",
+      "kind": "external",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "cf",
+      "label": "Cloudflare",
+      "sub": "TLS · WAF · Access",
+      "kind": "security",
+      "tag": "443",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "edge",
+      "label": "edge",
+      "sub": "nginx · 18080（仅回环）",
+      "tag": "入口",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "gw",
+      "label": "Gateway",
+      "sub": "路由 · 鉴权 · 权限交集",
+      "focal": true,
+      "tag": "4121",
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "xiaoma",
+      "label": "小马",
+      "sub": "会话 · 工具编排",
+      "tag": "4126",
+      "row": 1,
+      "col": 3
+    },
+    {
+      "id": "rbac",
+      "label": "RBAC",
+      "sub": "用户 / 角色 / 权限",
+      "tag": "4122",
+      "row": 0,
+      "col": 4
+    },
+    {
+      "id": "cicd",
+      "label": "CI/CD",
+      "sub": "发布 · K8s 操作",
+      "tag": "4123",
+      "row": 1,
+      "col": 4
+    },
+    {
+      "id": "rag",
+      "label": "RAG",
+      "sub": "入库 · 检索",
+      "tag": "4124",
+      "row": 2,
+      "col": 4
+    },
+    {
+      "id": "pg",
+      "label": "PostgreSQL",
+      "sub": "业务库 + pgvector",
+      "kind": "store",
+      "tag": "5432",
+      "row": 1,
+      "col": 5
+    }
+  ],
+  "edges": [
+    [
+      "user",
+      "cf",
+      "HTTPS",
+      "primary"
+    ],
+    [
+      "cf",
+      "edge",
+      "Tunnel",
+      "primary"
+    ],
+    [
+      "edge",
+      "gw",
+      "/rbac /cicd",
+      "primary"
+    ],
+    [
+      "edge",
+      "xiaoma",
+      "/assistant",
+      "link"
+    ],
+    [
+      "gw",
+      "rbac",
+      "鉴权",
+      "primary"
+    ],
+    [
+      "gw",
+      "cicd",
+      "发布"
+    ],
+    [
+      "gw",
+      "rag",
+      "检索"
+    ],
+    [
+      "xiaoma",
+      "gw",
+      "工具调用",
+      "link"
+    ],
+    [
+      "rbac",
+      "pg",
+      "用户权限"
+    ],
+    [
+      "cicd",
+      "pg",
+      "任务"
+    ],
+    [
+      "rag",
+      "pg",
+      "pgvector"
+    ]
+  ],
+  "caption": "公网 → Cloudflare → 隧道 → edge → 服务 → 数据；小马由 edge 直连并自行校验 JWT，其余业务统一经 Gateway",
+  "out": "zebra-architecture.html"
+}
