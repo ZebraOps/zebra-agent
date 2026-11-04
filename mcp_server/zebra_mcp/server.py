@@ -20,12 +20,14 @@ from pathlib import Path
 # 允许「作为脚本直接跑」和「作为包导入」两种方式
 try:
     from .control_tools import register_control_tools
+    from .knowledge_tools import register_knowledge_tools
     from .gateway_client import GatewayClient
     from .registry import ALLOW_WRITE, load_catalog, load_hints, load_verify_rules, make_tool_impl
     from .store import Store
 except ImportError:                                   # 直接 python server.py 时
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from control_tools import register_control_tools  # type: ignore[no-redef]
+    from knowledge_tools import register_knowledge_tools  # type: ignore[no-redef]
     from gateway_client import GatewayClient          # type: ignore[no-redef]
     from registry import (                            # type: ignore[no-redef]
         ALLOW_WRITE, load_catalog, load_hints, load_verify_rules, make_tool_impl,
@@ -99,6 +101,10 @@ def build_server():
 
     if os.environ.get("ZEBRA_CONTROL_API", "http://127.0.0.1:4125") and             os.environ.get("ZEBRA_ENABLE_CONTROL_TOOLS", "1") == "1":
         registered += register_control_tools(mcp, lambda: client.token)
+
+    # 知识库：走网关 /rag/query，和业务工具同一套鉴权
+    if os.environ.get("ZEBRA_ENABLE_KNOWLEDGE_TOOLS", "1") == "1":
+        registered += register_knowledge_tools(mcp, lambda: client.token, GATEWAY)
 
     print(f"[zebra-mcp] 已注册 {registered} 个工具 · 网关 {GATEWAY} · "
           f"写操作={'开' if ALLOW_WRITE else '关'} · "

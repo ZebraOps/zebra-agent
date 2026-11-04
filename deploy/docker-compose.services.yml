@@ -79,6 +79,9 @@ services:
       # 队列用的 Redis 在本机（Windows 服务），容器通过 Docker 的 host 网关访问；
       # 原来写死 192.168.192.87 这个 LAN 地址，换网段后连不上，asynq 会每秒重试把 CPU 打满。
       ZEBRA_REDIS_ADDR: host.docker.internal:6379
+      # 2026-11-04 加固：Redis 已设 requirepass + 只绑回环。密码在 deploy/.env 的 REDIS_PASSWORD，
+      # 由 docker compose 从 .env 插值，不进仓库、不写进镜像。
+      ZEBRA_REDIS_PASSWORD: ${REDIS_PASSWORD}
       TZ: Asia/Shanghai
     ports:
       - "127.0.0.1:4123:4123"
