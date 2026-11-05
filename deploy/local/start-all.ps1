@@ -1,0 +1,259 @@
+﻿# 一把拉起 ZebraOps 本地栈（Windows / PowerShell）
+#
+# 设计取舍：
+# - 只负责「把缺的拉起来」，已经在跑的服务不动（幂等，可反复执行）
+# - 每一步都写日志，失败不中断后面的服务：一个服务挂不该让整栈起不来
+# - 最后打印一张端口表，谁没起来一眼能看到
+#
+# 用法：
+#   powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/start-all.ps1
+#   powershell ... -File start-all.ps1 -SkipDocker      # 只起 Python + 前端
+#   powershell ... -File start-all.ps1 -SkipFrontend    # 不起 Vite（用 18080 上的构建产物）
+
+param(
+  [switch]$SkipDocker,
+  [switch]$SkipFrontend
+)
+
+$ErrorActionPreference = 'Continue'
+# 控制台按 UTF-8 输出，否则中文日志在 cmd/PS 窗口里是乱码
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+
+# 从 git-bash 继承环境时会同时出现 tmp 和 TMP 这类「只差大小写」的重复键，
+# Start-Process 组装子进程环境时直接抛 ArgumentException（已添加项，关键字 tmp）。
+# 这里把大小写重复的键去重，只留大写那份。从计划任务启动时本来就没有重复，无副作用。
+$seenKey = @{}
+foreach ($k in @([Environment]::GetEnvironmentVariables('Process').Keys)) {
+  $up = $k.ToUpperInvariant()
+  if ($seenKey.ContainsKey($up) -and $k -cne $up) {
+    Remove-Item "Env:$k" -ErrorAction SilentlyContinue
+  } else {
+    $seenKey[$up] = $true
+  }
+}
+$Root  = if ($env:ZEBRAOPS_ROOT)  { $env:ZEBRAOPS_ROOT }  else { 'F:/code/zebraops' }
+$Agent = if ($env:ZEBRAAGENT_ROOT) { $env:ZEBRAAGENT_ROOT } else { 'F:/code/ZebraAgent' }
+$LogDir = Join-Path $Agent 'logs'
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+$LogFile = Join-Path $LogDir ("boot-{0}.log" -f (Get-Date -Format 'yyyyMMdd'))
+
+function Write-Log([string]$msg) {
+  $line = "[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $msg
+  Write-Host $line
+  Add-Content -Path $LogFile -Value $line -Encoding utf8
+}
+
+function Import-EnvFile([string]$path) {
+  if (-not (Test-Path $path)) { return }
+  Get-Content $path -Encoding utf8 | ForEach-Object {
+    $line = $_.Trim()
+    if (-not $line -or $line.StartsWith('#')) { return }
+    $line = $line -replace '^export\s+', ''
+    $i = $line.IndexOf('=')
+    if ($i -le 0) { return }
+    $k = $line.Substring(0, $i).Trim()
+    $v = $line.Substring($i + 1).Trim()
+    if ($v.StartsWith('"') -and $v.EndsWith('"') -and $v.Length -ge 2) { $v = $v.Substring(1, $v.Length - 2) }
+    if ($v.StartsWith("'") -and $v.EndsWith("'") -and $v.Length -ge 2) { $v = $v.Substring(1, $v.Length - 2) }
+    [Environment]::SetEnvironmentVariable($k, $v, 'Process')
+  }
+}
+
+function Test-Port([int]$port) {
+  try {
+    $c = New-Object System.Net.Sockets.TcpClient
+    $ok = $c.ConnectAsync('127.0.0.1', $port).Wait(400)
+    $c.Close()
+    return $ok
+  } catch { return $false }
+}
+
+function Wait-Port([int]$port, [string]$name, [int]$timeoutSec = 40) {
+  $deadline = (Get-Date).AddSeconds($timeoutSec)
+  while ((Get-Date) -lt $deadline) {
+    if (Test-Port $port) { return $true }
+    Start-Sleep -Milliseconds 500
+  }
+  Write-Log "  ! $name 在 ${timeoutSec}s 内没起来（端口 $port 未监听）"
+  return $false
+}
+
+# 用 cmd /c 跑 .cmd 启动器。不走 Start-Process：从 git-bash 继承的环境里有 tmp/TMP
+# 这种只差大小写的重复键，Start-Process 组装子进程环境时会抛「已添加项。字典中的关键字」。
+# 也不用 cmd /c 直接拼命令行：引号 + 重定向混在一起，cmd 的 /c 解析会吃掉引号，
+# 结果就是进程瞬间退出、日志文件是空的（踩过）。落成 .cmd 文件最稳，还能手工排查。
+function Start-CmdFile([string]$cmdPath, [string]$workDir) {
+  # 用 WMI/CIM 创建进程：完全脱离，子进程不继承调用方的 std 句柄；
+  # 也不吃 Start-Process 那个「环境里 tmp/TMP 只差大小写」的亏。
+  # 之前用 ProcessStartInfo 起 cmd，孙子进程（python / vite）会一直握着我们的 stdout 管道，
+  # 表现就是脚本日志都写完了、bash 里的命令还不返回。
+  $cmdLine = 'cmd.exe /c "' + $cmdPath + '"'
+  $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+    CommandLine      = $cmdLine
+    CurrentDirectory = $workDir
+  }
+  if ($r.ReturnValue -ne 0) { throw "创建进程失败，ReturnValue=$($r.ReturnValue)" }
+  return $r.ProcessId
+}
+
+function New-Launcher([string]$key, [string]$workDir, [string[]]$envLines, [string]$exe, [string[]]$argList) {
+  $log = Join-Path $LogDir ("{0}.log" -f $key)
+  $lines = @('@echo off', ('cd /d "{0}"' -f ($workDir -replace '/', '\')))
+  foreach ($e in $envLines) { if ($e) { $lines += ('set ' + $e) } }
+  $inner = ('"{0}" {1} >> "{2}" 2>&1' -f ($exe -replace '/', '\'), ($argList -join ' '), $log)
+  # start /b 让真正干活的进程与调用方彻底脱钩：否则它继承调用方的 stdout 管道，
+  # 手工跑脚本时会出现「日志都写完了、命令还卡着不返回」。
+  # 末尾把 start 自身的输出也丢进 nul：否则 cmd / start 这一层仍然继承调用方的 std 句柄，
+  # 手工执行时 bash/CI 会一直等管道 EOF（表现是脚本跑完了但命令不返回）。
+  $lines += ('start "" /b cmd /c "' + $inner + '" > nul 2>&1')
+  $path = Join-Path $LogDir ("{0}.cmd" -f $key)
+  Set-Content -Path $path -Value $lines -Encoding ascii
+  return $path
+}
+
+Write-Log '========================================'
+Write-Log 'ZebraOps 本地栈启动'
+Write-Log "  ROOT=$Root"
+Write-Log "  AGENT=$Agent"
+
+# 环境变量：两个文件都读，stack.env 管服务端口/PG，.env 管密钥
+Import-EnvFile (Join-Path $Agent 'deploy/local/stack.env')
+# stack.env 里的每一项都要显式传给子进程：RBAC/RAG 的 config.py 默认值是 192.168.192.87，
+# 不传 PG_SERVER 它就去连那个地址，冷启动时表现为「连库超时、服务起不来」。
+$stackEnvLines = @()
+$stackEnvPath = Join-Path $Agent 'deploy/local/stack.env'
+if (Test-Path $stackEnvPath) {
+  $stackEnvLines = Get-Content $stackEnvPath -Encoding utf8 |
+    Where-Object { $_ -match '^\s*export\s+\w+=' } |
+    ForEach-Object { ($_ -replace '^\s*export\s+', '').Trim() } |
+    Where-Object { $_ -match '^\w+=' }
+}
+Import-EnvFile (Join-Path $Agent 'deploy/.env')
+$env:PG_DB_RBAC = if ($env:PG_DB_RBAC) { $env:PG_DB_RBAC } else { 'zebra_rbac' }
+
+$results = New-Object System.Collections.ArrayList
+function Add-Result([string]$name, [int]$port, [bool]$up) {
+  [void]$results.Add([pscustomobject]@{ Name = $name; Port = $port; Up = $up })
+}
+
+# ── 1. Docker：PG / Redis / Jenkins / Registry / Gateway / CICD / Edge ──
+if (-not $SkipDocker) {
+  Write-Log '── Docker 基础设施与应用容器 ──'
+  # 开机自启场景：Docker Desktop 可能还在启动，先等 daemon 就绪（最多 180s）
+  $dockerReady = $false
+  for ($i = 0; $i -lt 60; $i++) {
+    docker info *> $null
+    if ($LASTEXITCODE -eq 0) { $dockerReady = $true; break }
+    if ($i -eq 0) { Write-Log '  Docker daemon 还没就绪，等待中…' }
+    Start-Sleep -Seconds 3
+  }
+  if (-not $dockerReady) {
+    Write-Log '  ! Docker daemon 180s 内没有就绪，跳过容器（PostgreSQL/Gateway/CICD/Edge 会缺）'
+  }
+  $compose = @(
+    (Join-Path $Agent 'deploy/docker-compose.infra.yml'),
+    (Join-Path $Agent 'deploy/docker-compose.services.yml')
+  ) | Where-Object { Test-Path $_ }
+  if ($dockerReady) {
+    foreach ($f in $compose) {
+      docker compose -f $f up -d 2>&1 | ForEach-Object { Write-Log "  $_" }
+    }
+  }
+  $expect = @{ 5432 = 'PostgreSQL'; 4121 = 'Gateway'; 4123 = 'CICD'; 18080 = 'Edge' }
+  foreach ($p in $expect.Keys) {
+    $ok = Wait-Port $p $expect[$p] 60
+    [void]$results.Add([pscustomobject]@{ Name = $expect[$p]; Port = $p; Up = $ok })
+  }
+} else {
+  Write-Log '── 跳过 Docker（-SkipDocker）──'
+}
+
+# ── 2. Python 服务 ──
+Write-Log '── Python 服务 ──'
+
+# 解释器逐个探测：agent 两个服务目前跑在 F:/code/.venv-mcp（装了 fastapi/uvicorn/openai），
+# 不是 ZebraAgent 自己的 venv；写死任何一个，换机器就是 ModuleNotFoundError。
+function Resolve-Python([string[]]$candidates) {
+  foreach ($c in $candidates) {
+    if ($c -and (Test-Path $c)) {
+      & $c -c 'import uvicorn, fastapi' 2>$null | Out-Null
+      if ($LASTEXITCODE -eq 0) { return $c }
+    }
+  }
+  return $null
+}
+
+$PyRbac  = Join-Path $Root 'ZebraRBAC/.venv/Scripts/python.exe'
+$PyRag   = Join-Path $Root 'ZebraRAG/.venv/Scripts/python.exe'
+$PyAgent = Resolve-Python @(
+  (Join-Path $Agent '.venv-agent/Scripts/python.exe'),
+  'F:/code/.venv-mcp/Scripts/python.exe',
+  (Join-Path $Agent '.venv/Scripts/python.exe')
+)
+
+$pyServices = @(
+  @{ Key = 'rbac';      Name = 'RBAC';      Port = 4122; Py = $PyRbac;  WorkDir = (Join-Path $Root 'ZebraRBAC'); Mod = 'app.main:app';      PgDb = 'zebra_rbac' },
+  @{ Key = 'rag';       Name = 'RAG';       Port = 4124; Py = $PyRag;   WorkDir = (Join-Path $Root 'ZebraRAG');  Mod = 'app.main:app';      PgDb = 'zebra_rag'  },
+  @{ Key = 'agent_api'; Name = 'agent_api'; Port = 4125; Py = $PyAgent; WorkDir = $Agent;                        Mod = 'agent_api.app:app'; PgDb = 'zebra_cicd' },
+  @{ Key = 'xiaoma';    Name = 'Xiaoma';    Port = 4126; Py = $PyAgent; WorkDir = $Agent;                        Mod = 'assistant.api:app'; PgDb = 'zebra_cicd' }
+)
+
+foreach ($svc in $pyServices) {
+  if (Test-Port $svc.Port) {
+    Write-Log "· $($svc.Name) 已在 $($svc.Port) 运行，跳过"
+    [void]$results.Add([pscustomobject]@{ Name = $svc.Name; Port = $svc.Port; Up = $true })
+    continue
+  }
+  $py = $svc.Py
+  if (-not $py -or -not (Test-Path $py)) {
+    Write-Log "  ! $($svc.Name)：找不到能跑 fastapi/uvicorn 的 python（跳过）"
+    [void]$results.Add([pscustomobject]@{ Name = $svc.Name; Port = $svc.Port; Up = $false })
+    continue
+  }
+  $workDir = $svc.WorkDir
+  $launcher = New-Launcher $svc.Key $workDir ($stackEnvLines + @("PG_DB=$($svc.PgDb)")) $py @(
+    '-m', 'uvicorn', $svc.Mod, '--host', '127.0.0.1', '--port', "$($svc.Port)"
+  )
+  Write-Log "→ 启动 $($svc.Name)（启动器 $launcher）"
+  $null = Start-CmdFile $launcher $workDir
+  $ok = Wait-Port $svc.Port $svc.Name 45
+  [void]$results.Add([pscustomobject]@{ Name = $svc.Name; Port = $svc.Port; Up = $ok })
+}
+
+# ── 3. 前端 Vite（4120） ──
+if (-not $SkipFrontend) {
+  Write-Log '── 前端 ZebraAdmin ──'
+  if (Test-Port 4120) {
+    Write-Log '· ZebraAdmin 已在 4120 运行，跳过'
+    Add-Result 'ZebraAdmin' 4120 $true
+  } else {
+    $adminDir = Join-Path $Root 'ZebraAdmin'
+    # 本机 node 来自 Hermes 自带环境（...\hermes\node），没有 Program Files 下那份；
+    # 直接调 npm.cmd 会因 shim 路径解析失败报 MODULE_NOT_FOUND。所以用 node 跑 vite 本体。
+    $nodeBin = (Get-Command node -ErrorAction SilentlyContinue).Source
+    $viteBin = Join-Path $adminDir 'node_modules/vite/bin/vite.js'
+    if (-not $nodeBin -or -not (Test-Path $viteBin)) {
+      Write-Log "  ! ZebraAdmin：找不到 node 或 vite（$viteBin）"
+      Add-Result 'ZebraAdmin' 4120 $false
+    } else {
+      $launcher = New-Launcher 'zebra-admin' $adminDir @() $nodeBin @($viteBin, '--port', '4120', '--host', '127.0.0.1')
+      Write-Log "→ 启动 ZebraAdmin（启动器 $launcher）"
+      $null = Start-CmdFile $launcher $adminDir
+      $ok = Wait-Port 4120 'ZebraAdmin' 60
+      Add-Result 'ZebraAdmin' 4120 $ok
+    }
+  }
+}
+
+# ── 4. 汇总 ──
+Write-Log '========================================'
+Write-Log '启动结果：'
+$bad = 0
+foreach ($r in $results) {
+  $flag = if ($r.Up) { 'OK  ' } else { 'FAIL'; if (-not $r.Up) { $bad++ } }
+  Write-Log ("  [{0}] {1,-12} :{2}" -f $flag, $r.Name, $r.Port)
+}
+Write-Log ("入口：http://127.0.0.1:4120 （边缘 nginx：http://127.0.0.1:18080）")
+Write-Log ("有 {0} 个服务没起来；日志在 {1}" -f $bad, $LogDir)
+Write-Log '========================================'
+exit $(if ($bad -eq 0) { 0 } else { 1 })

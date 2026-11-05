@@ -29,3 +29,6 @@ deploy/local/stack.env
 assets/brand/profile/
 assets/brand/render/
 *.stackdump
+
+# 启动器由 start-all.ps1 生成（含本机绝对路径）
+logs/*.cmd
