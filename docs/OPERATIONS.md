@@ -175,19 +175,23 @@ docker compose -f deploy/docker-compose.services.yml --env-file deploy/.env buil
 docker compose -f deploy/docker-compose.services.yml --env-file deploy/.env up -d --no-build gateway cicd
 ```
 
-**已知坑（Windows + Docker Desktop）**：`docker compose build` 有时会直接失败，
+**已知坑（Windows + Docker Desktop）**：`docker compose build` 会**间歇性**直接失败，
 报
 
 ```
-GetFileAttributesEx F:\f\code\ZebraAgent\docs\.hermes-tmp.XXXX: The system cannot find the path specified.
+GetFileAttributesEx F:\f\code\ZebraAgent\docs\.hermes-tmp.XXXX: 
+或者 GetFileAttributesEx F:\c\Users\<user>\AppData\Local\Temp\.hermes-tmp.XXXX: 
+The system cannot find the path specified.
 ```
 
-路径里 `F:\f\code\...` 是把 git-bash 的 `/f/code/...` 又拼了一次盘符，属 compose
-的 bake 阶段把 MSYS 路径当 Windows 路径。试过 `COMPOSE_BAKE=false`、切 PowerShell、
-`env -u PWD`、`docker builder prune` 都无效。
+路径里 `F:\f\code\...` / `F:\c\Users\...` 是把 git-bash 的 MSYS 路径（`/f/code/...`、
+`/c/Users/...`）又拼了一次盘符。同一条命令有时成功（exit 0）、有时报这个错，
+试过 `COMPOSE_BAKE=false`、切 PowerShell、`env -u PWD`、`docker builder prune`，
+都不能稳定复现或消除，所以**不要在这上面耗时间**——它属 Docker Desktop 侧的
+路径/文件监听问题，不是仓库配置的问题。
 
-绕过办法：把 `dockerfile_inline` 的内容落到一个临时 Dockerfile，直接用
-`docker build` 构建（不经过 compose 的 bake），再 `up -d --no-build` 换容器：
+绕过办法（稳定可用）：把 `dockerfile_inline` 的内容落到一个临时 Dockerfile，直接用
+`docker build` 构建（不经过 compose 的 bake 阶段），再 `up -d --no-build` 换容器：
 
 ```bash
 docker build -f "$LOCALAPPDATA/Temp/Dockerfile.gateway" -t zebra-gateway:local F:/code/zebraops/ZebraGateway
@@ -195,3 +199,10 @@ docker build -f "$LOCALAPPDATA/Temp/Dockerfile.cicd"    -t zebra-cicd:local    F
 ```
 
 Dockerfile 内容与 compose 里的 `dockerfile_inline` 保持一致即可。
+
+**判断是否真的生效**：别信 `docker ps` 的启动时间，看镜像和容器分别用的是哪个：
+
+```bash
+docker images --format '{{.CreatedSince}} {{.Repository}}:{{.Tag}}' | grep zebra
+docker inspect zebra-gateway --format '{{.Image}}'   # 与上面的 IMAGE ID 对比
+```
