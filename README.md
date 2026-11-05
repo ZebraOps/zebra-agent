@@ -21,11 +21,11 @@ ZebraAdmin ──▶│ 小马 (assistant :4126)        │
   (Xiaoma      │  loop / context / tools       │
    Drawer)     └───────────┬──────────────────┘
                            │ MCP (stdio)
-              ┌────────────▼──────────────────┐
-              │ MCP server (28 tools)         │
-              │ 读工具直连 / 写工具走审批       │
-              └────────────┬──────────────────┘
-                           │ on-behalf-of JWT
+              ┌────────────▼──────────────────┐        ┌────────────────────┐
+              │ MCP server (29 tools)         │◀──────▶│ 外部 MCP 服务器      │
+              │ 读工具直连 / 写工具走审批       │ 常驻会话 │ stdio / http        │
+              └────────────┬──────────────────┘        │ 工具名 mcp_<srv>__x │
+                           │ on-behalf-of JWT          └────────────────────┘
               ┌────────────▼──────────────────┐
               │ ZebraGateway :4121            │──▶ RBAC / CICD / RAG
               └───────────────────────────────┘
@@ -42,12 +42,15 @@ ZebraAdmin ──▶│ 小马 (assistant :4126)        │
 ZebraAgent/
 ├── assistant/            # 小马 runtime：loop / context / tools / 会话 / 记忆 / 计费 / 能力
 ├── mcp_server/zebra_mcp/ # MCP 工具面：registry / store / approvals / rollback / catalog
+│   ├── control_tools.py  #   控制面工具（事件 / 审批查询）
+│   └── knowledge_tools.py#   知识库工具（rag_query）
 ├── agent_api/            # 控制面 HTTP：incident、approval、writes 对账、resume
 ├── contracts/            # 路由与权限契约（自动抽取 + 校验）
 ├── db/                   # 审计、能力、记忆、审批、事件等建表脚本
 ├── tools/                # catalog.yaml / verify_rules.yaml / rollback_rules.yaml + 生成器
+│                         # + stub_model_server.py（本地 OpenAI 兼容桩，含向量接口）
 ├── eval/                 # 小马评测集
-├── tests/                # pytest（90+ 用例）
+├── tests/                # pytest（97 用例）
 ├── skills/               # 技能示例（技能正文以 DB 为准）
 └── deploy/               # compose、Dockerfile、本地 env 模板
 ```
@@ -83,6 +86,66 @@ curl -s http://127.0.0.1:4125/health
 curl -s http://127.0.0.1:4126/health
 ```
 
+## 工具面（29 个）
+
+| 来源 | 数量 | 说明 |
+|---|---|---|
+| 业务工具 | 24 | 由 `contracts/` 抽出的路由生成，走网关，受 RBAC 约束 |
+| 控制面工具 | 4 | `incident_list` / `incident_open` / `incident_advance` / `approval_list`，走 :4125，权限点前缀 `agent:` |
+| 知识库工具 | 1 | `rag_query`，走网关 `/rag/query`（2026-11 新增） |
+| 外部 MCP 工具 | 动态 | 登记后按 `mcp_<server>__<tool>` 前缀挂进来 |
+
+**边界**：`approval_decide` 不存在（审批是人）；destructive 动作不暴露；控制面写工具不允许从外部 MCP 再挂一份绕过 `allow_write`。
+
+## 知识库问答（RAG）
+
+小马能查平台自己的 SOP / 故障复盘，而不是靠模型记忆编：
+
+```ts
+rag_query(question: "重启服务的步骤是什么", collection_ids?: number[], top_k?: number)
+// → { ok, answer, sources: [{doc_id, title, collection_id, chunk_index}], query_id }
+```
+
+链路（全部实测）：
+
+```
+文档 POST /api/documents
+  → 分块（TextChunker，重叠生效）
+  → 嵌入（1536 维）
+  → chunks 表
+  → 检索（pgvector 余弦 + collection/doc_type 过滤）
+  → 网关 /rag/query（service_routes: /rag → :4124, rewrite=/api）
+  → rag_query 工具
+```
+
+接线时发现并修掉三个断点（原 KNOWN-ISSUES 未收录）：
+
+| 问题 | 后果 |
+|---|---|
+| `process_document` 从未被任何 API 调用 | 文档「创建成功」但 chunks 永远 0 行，检索永远空 |
+| `sources` 只有 `doc_id` | 出处无法点回去，现在带 `title` 和 `collection_id` |
+| `LLM_API_ENDPOINT` 默认值拼错 | 默认 `…/coding/anthropic` + `/v1/chat/completions` → 必然 404 |
+
+> 本地模型桩 `tools/stub_model_server.py` 提供 `/v1/embeddings`（1536 维词袋哈希、确定性）。
+> 它只表达**字面重合**，够验证链路，**不能用来评估检索质量**。
+
+## 外部 MCP 服务器
+
+`/agent/mcp` 页面登记 → 探测工具 → 启用，之后它的工具会进入小马的可用工具集：
+
+- **常驻会话**：一个后台事件循环 + 每个服务器一个长连（stdio / http），不做「每次调用 spawn 一个进程」；
+- **工具清单缓存 60 秒**，避免每轮对话都 `list_tools`；
+- **名字前缀** `mcp_<server>__<tool>`，与平台原生工具同名时跳过、不覆盖；
+- **失败即标死**，下次调用重建会话。
+
+实测接入第三方 `@modelcontextprotocol/server-filesystem`（stdio）：
+
+```
+探测: ok · 14 个工具
+常驻会话工具数: 14
+调用 mcp_fs-ext__list_directory → [FILE] AI-NATIVE.md … [DIR] superpowers
+```
+
 ## 模型与计费
 
 - 模型配置在 `/agent/models` 页面（DB 存 Fernet 密文，GET 只返回掩码，key 只写不读）。
@@ -114,10 +177,19 @@ curl -s http://127.0.0.1:4126/health
 
 ```bash
 cd F:/code/ZebraAgent
-F:/code/.venv-mcp/Scripts/python.exe -m pytest tests -q      # 90+ passed
+F:/code/.venv-mcp/Scripts/python.exe -m pytest tests -q      # 97 passed
 ```
 
-覆盖：能力裁剪、写入原子性（两阶段记账 + `v_orphan_writes` 对账）、验证规则覆盖、记忆软删/恢复、会话归属、标题生成拒绝「答案当标题」等。
+覆盖：能力裁剪、写入原子性（两阶段记账 + `v_orphan_writes` 对账）、验证规则覆盖、记忆软删/恢复、会话归属、标题生成拒绝「答案当标题」、事件状态机迁移等。
+
+其他四个仓库的测试（2026-11 补）：
+
+| 仓库 | 用例 | 说明 |
+|---|---|---|
+| ZebraRBAC | 93 passed（2 xfail） | 建独立的 `zebra_rbac_test` 库 |
+| ZebraRAG | 75 passed | 建 `zebra_rag_test` 库 + 确定性替身向量 |
+| ZebraGateway | 61 Test / 135 子用例 | 测试内自注册假 sql 驱动 |
+| ZebraCICD | 60 Test / 238 子用例 | DryRun + 必失败连接，不碰真集群 |
 
 ## 常用命令
 
@@ -126,16 +198,36 @@ python tools/extract_routes.py     # 重新抽取路由契约（源码改了就�
 python tools/check_contracts.py    # 校验契约：漂移、缺权限点、风险冲突
 python tools/gen_verify_all.py     # 按路径形状生成验证规则
 python tools/introspect_lists.py   # 对真实接口探字段（不猜字段名）
+python mcp_server/smoke_test.py    # MCP 协议 + 真实工具调用自测
+python mcp_server/rag_tool_check.py# 只验 rag_query 一个工具
 ```
+
+## 最近更新（2026-11）
+
+**9 条高危缺陷全部修复**（原先用 strict xfail 记录，修完即转绿）：
+
+| 缺陷 | 现象 | 修法 |
+|---|---|---|
+| R1 `refresh-token` 恒 500 | 令牌过期后完全没有续期手段 | 用了不存在的 `settings.JWT_ALGORITHM`，改用模块常量 |
+| R2 `/users/{id}/job` 恒 500 | 访问不存在的 `user.job` | 改为读 `user_jobs`，返回列表（**响应体由对象变数组**） |
+| G5 跨知识库泄漏 | `doc_types` 没命中时过滤条件被丢弃 | 没命中直接返回空 |
+| G1 分块重叠失效 | `overlap` 配置存在但从未生效 | 重叠生效 + 保证推进 + 收尾特判 |
+| W1 路由前缀无边界 | `/rbacx/users` 被 `/rbac` 吃掉，转发到错误上游并返回 200 | 前缀必须落在路径分段边界 |
+| C1/C2 镜像 tag 改写 | `registry:5000/zebra/api:1.0` → `registry:20241104` | 先剥 digest，只有最后一个 `/` 后的冒号才算 tag |
+| C3 Jenkins 参数错位 | 描述拿到分支、`TARGET_BRANCH` 拿到仓库 URL | Sprintf 参数对位 + XML 文本转义 |
+| C5 `envFrom` panic | 遇到 `secretRef` 直接 nil pointer | 按 configMapRef / secretRef 分支处理 |
+
+新增能力：**RAG 接入工具面**（`rag_query`）、**外部 MCP 接入 runtime**（常驻会话 + 前缀消歧）。
+运维侧：边缘入口收敛、Redis 加固（只绑回环 + 强制密码 + 禁 `CONFIG`，详见 ZebraOps 运维笔记）。
 
 ## 已知限制
 
-- **外部 MCP 服务器未接入 runtime**：`/agent/mcp` 只支持登记 / 探测 / 启停，小马实际只有平台自带的 28 个工具。
 - **destructive 动作不暴露给模型**：写模式只放开 read / write。
 - **写-记账不是数据库事务**：已做两阶段 + 对账视图，中断窗口内仍可能「值改了、结果没补」。
 - **41 条 weak 验证**：接口通了不等于结果对了。
 - **真实模型行为分布缺评测**：多 tool_call、编造工具名、不按结果继续等仍缺统计。
-- **无 CI**：测试靠本地跑。
+- **本仓库无 CI**：另外五个仓库已有 `.gitlab-ci.yml`，ZebraAgent 还没加。
+- **本地模型桩不是真模型**：向量是词袋哈希，答案是把检索内容摘出来，只用来验证链路。
 
 ## 凭据
 
