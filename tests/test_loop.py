@@ -136,3 +136,18 @@ def test_empty_reasoning_content_is_not_sent():
     run_turn(GW(), TS(), [{"role": "user", "content": "x"}])
     assistant = next(m for m in seen[1] if m.get("role") == "assistant")
     assert "reasoning_content" not in assistant
+
+
+def test_pending_approval_carries_approval_id_to_event():
+    """写操作返回 pending_approval 时，tool_end 事件要带上 approval_id / action，
+    前端才能在对话框里直接渲染确认卡（否则人得跑去审批中心找单子）。"""
+    gw = gw_scripted([
+        {"tool_calls": [{"id": "1", "name": "t", "args": {"action": "create"}}]},
+        {"content": "等你批准"},
+    ])
+    ts = TS(result={"status": "pending_approval", "approval_id": 42})
+    _, events = run_turn(gw, ts, [{"role": "user", "content": "x"}])
+    end = [e for e in events if e.kind == "tool_end"][0]
+    assert end.payload["pending_approval"] is True
+    assert end.payload["approval_id"] == 42
+    assert end.payload["action"] == "create"

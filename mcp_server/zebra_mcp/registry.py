@@ -335,8 +335,8 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                 return {
                     "status": "pending_approval",
                     "approval_id": aid,
-                    "how_to_approve": f"python -m zebra_mcp.approval_cli approve {aid} --by <你的名字>",
-                    "next": f"批准后带 approval_id={aid} 重新调用本工具",
+                    "how_to_approve": f"用户在「小马」对话框的确认卡里点「批准并执行」（也可到审批中心，或 python -m zebra_mcp.approval_cli approve {aid} --by <名字>）",
+                    "next": f"批准会自动带着 approval_id={aid} 重新调用，你不用再问一遍；驳回就作废这一单",
                 }
 
             row = store.get_approval(int(approval_id))

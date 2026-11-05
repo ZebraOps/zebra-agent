@@ -96,8 +96,16 @@ def run_turn(gw, toolset, messages: list[dict], max_steps: int = 8,
             fire("tool_start", tool=name, args=args, step=step)
             out = toolset.dispatch(name, args)
             status = out.get("http_status") if isinstance(out, dict) else None
-            fire("tool_end", tool=name, http_status=status, step=step,
-                 error=out.get("error") if isinstance(out, dict) else None)
+            payload = dict(tool=name, http_status=status, step=step,
+                           error=out.get("error") if isinstance(out, dict) else None)
+            # 写操作没带 approval_id 时会先建审批单并返回 pending_approval：
+            # 把 approval_id 带到事件里，前端才能在对话框里直接给出一张确认卡，
+            # 不用人再跑去审批中心找这张单子。
+            if isinstance(out, dict) and out.get("status") == "pending_approval":
+                payload["pending_approval"] = True
+                payload["approval_id"] = out.get("approval_id")
+                payload["action"] = args.get("action") if isinstance(args, dict) else None
+            fire("tool_end", **payload)
             convo.append({"role": "tool", "tool_call_id": call_id, "content": _short(out)})
 
     # 到顶：给模型最后一次不带工具的机会，把已查到的东西说清楚
