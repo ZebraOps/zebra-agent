@@ -59,8 +59,9 @@ def run_turn(gw, toolset, messages: list[dict], max_steps: int = 8,
             fire("answer", content=answer)
             return answer, events
 
-        # 把助手的这次表态（含 tool_calls）写回上下文，模型才知道自己刚要求了什么
-        convo.append({
+        # 把助手的这次表态（含 tool_calls）写回上下文，模型才知道自己刚要求了什么。
+        # DeepSeek 思考模式要求把 reasoning_content 一起带回去，否则下一轮 400。
+        assistant_turn: dict = {
             "role": "assistant",
             "content": result.content or "",
             "tool_calls": [
@@ -68,7 +69,10 @@ def run_turn(gw, toolset, messages: list[dict], max_steps: int = 8,
                  "function": {"name": c["name"], "arguments": json.dumps(c["args"], ensure_ascii=False)}}
                 for i, c in enumerate(calls)
             ],
-        })
+        }
+        if getattr(result, "reasoning_content", ""):
+            assistant_turn["reasoning_content"] = result.reasoning_content
+        convo.append(assistant_turn)
 
         for i, call in enumerate(calls):
             name, args = call.get('name', ''), call.get('args') or {}

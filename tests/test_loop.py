@@ -87,3 +87,52 @@ def test_tool_error_is_fed_back_not_raised():
     assert answer == "查到权限不足"
     tool_end = [e for e in events if e.kind == "tool_end"]
     assert tool_end and tool_end[0].payload["http_status"] == 403
+
+
+def test_reasoning_content_is_echoed_back():
+    """DeepSeek 思考模式：带 tool_calls 的 assistant 消息必须把 reasoning_content 回传。
+
+    不回传时第二轮直接 400（The `reasoning_content` in the thinking mode must be
+    passed back），线上 2026-11-05 14:24 那次「模型调用失败」就是这么挂的：
+    模型一次发了两个 tool_call，下一轮没带 reasoning_content。
+    """
+    seen: list[list[dict]] = []
+
+    class GW:
+        n = 0
+
+        def chat(self, messages, tools=None, temperature=0.2):
+            seen.append([dict(m) for m in messages])
+            self.n += 1
+            if self.n == 1:
+                return types.SimpleNamespace(content="", tool_calls=[{"id": "1", "name": "t", "args": {}}],
+                                             prompt_tokens=1, completion_tokens=1, cost=0.0, latency_ms=1,
+                                             reasoning_content="先看看现有职务")
+            return types.SimpleNamespace(content="done", tool_calls=[], prompt_tokens=1, completion_tokens=1,
+                                         cost=0.0, latency_ms=1, reasoning_content="")
+
+    run_turn(GW(), TS(), [{"role": "user", "content": "x"}])
+    assistant = next(m for m in seen[1] if m.get("role") == "assistant")
+    assert assistant.get("reasoning_content") == "先看看现有职务"
+    assert assistant["tool_calls"][0]["function"]["name"] == "t"
+
+
+def test_empty_reasoning_content_is_not_sent():
+    """没有思考内容时不要塞一个空字符串（部分兼容实现会对未知字段挑剔）。"""
+    seen: list[list[dict]] = []
+
+    class GW:
+        n = 0
+
+        def chat(self, messages, tools=None, temperature=0.2):
+            seen.append([dict(m) for m in messages])
+            self.n += 1
+            if self.n == 1:
+                return types.SimpleNamespace(content="", tool_calls=[{"id": "1", "name": "t", "args": {}}],
+                                             prompt_tokens=1, completion_tokens=1, cost=0.0, latency_ms=1)
+            return types.SimpleNamespace(content="done", tool_calls=[], prompt_tokens=1, completion_tokens=1,
+                                         cost=0.0, latency_ms=1)
+
+    run_turn(GW(), TS(), [{"role": "user", "content": "x"}])
+    assistant = next(m for m in seen[1] if m.get("role") == "assistant")
+    assert "reasoning_content" not in assistant

@@ -47,6 +47,9 @@ class ChatResult:
     cache_miss_tokens: int = 0
     cost: float = 0.0
     latency_ms: int = 0
+    # DeepSeek 思考模式下，带 tool_calls 的 assistant 消息必须把它原样回传，
+    # 否则下一轮直接 400：The `reasoning_content` in the thinking mode must be passed back.
+    reasoning_content: str = ""
 
 
 def _normalize_tool_calls(raw_calls: Any) -> list[dict]:
@@ -115,6 +118,7 @@ class ModelGateway:
             cache_miss_tokens=miss,
             cost=self.cfg.cost_of(hit, miss, completion_tokens),
             latency_ms=latency_ms,
+            reasoning_content=getattr(msg, "reasoning_content", "") or "",
         )
         self._record(status="ok", result=result)
         return result
