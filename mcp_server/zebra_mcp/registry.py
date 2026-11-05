@@ -260,8 +260,13 @@ def _origin_of(actor: str | None) -> str:
 
 def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                    registry: dict | None = None, rules: dict | None = None,
-                   hints: dict | None = None, allow_write: bool | None = None):
-    """为单个工具生成实现：一个资源一个工具，动作用 action 参数选择。"""
+                   hints: dict | None = None, allow_write: bool | None = None,
+                   can_invoke: Callable[[str, str, str], bool] | None = None):
+    """为单个工具生成实现：一个资源一个工具，动作用 action 参数选择。
+
+    can_invoke(perm, method, path)：调用方权限预检。给了就在**建审批单之前**先拦一道，
+    免得为一个永远执行不了的写操作生成审批单、还让人白点一次「批准」。
+    """
     # allow_write 显式给定时以它为准（小马按调用方决定），否则退回环境变量（MCP server）
     can_write = ALLOW_WRITE if allow_write is None else allow_write
     exposed = [
@@ -302,6 +307,16 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
 
         # ---------- 写操作：dry-run → 建审批单 → 校验审批 ----------
         if spec["risk"] != "read":
+            # 先问一句「这个账号能不能做这件事」，不能就到此为止：
+            # 不建审批单、不给前端弹卡，直接把权限不足回给模型，它会如实告诉用户。
+            if not dry_run and can_invoke is not None and not can_invoke(spec["perm"], spec["method"], spec["path"]):
+                return {
+                    "error": "forbidden",
+                    "perm": spec["perm"],
+                    "tool": tool["name"],
+                    "action": action,
+                    "detail": f"当前账号缺少 {spec['perm']}，这是写操作，需要管理员在角色里授权",
+                }
             if dry_run:
                 return {
                     "status": "dry_run",

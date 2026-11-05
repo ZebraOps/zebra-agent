@@ -114,7 +114,8 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
                   session_id: int | None = None,
                   external_servers: list[dict] | None = None,
                   memory_user: str | None = None,
-                  on_memory: Callable[[str, str], None] | None = None) -> Toolset:
+                  on_memory: Callable[[str, str], None] | None = None,
+                  can_invoke: Callable[[str, str, str], bool] | None = None) -> Toolset:
     """构建工具集。
 
     subjects 形如 ["user:<sub>", "role:<角色名>"]：用于能力绑定裁剪。
@@ -149,7 +150,7 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
         if not exposed:
             continue
         impl = make_tool_impl(tool, client, store=store, registry=registry, rules=rules,
-                              hints=hints, allow_write=allow_write)
+                              hints=hints, allow_write=allow_write, can_invoke=can_invoke)
         if impl is None:
             continue
         impl._exposed_actions = [a["id"] for a in exposed]     # dispatch 用它做二次校验

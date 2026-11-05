@@ -13,15 +13,17 @@ import logging
 import os
 import queue
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Iterator
 
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from agent_api.auth import Principal
+from agent_api.auth import RBAC_BASE, Principal
 from assistant.deps import current
 from assistant import sessions
 from assistant.context import build_messages
@@ -53,7 +55,7 @@ class ChatIn(BaseModel):
     message: str
     session_id: int | None = None
     page_ctx: dict | None = None
-    allow_write: bool = False        # 写模式：默认关，开了模型才能提议写操作（仍要人工审批）
+    allow_write: bool = True         # 默认暴露写动作；能不能真执行仍由 RBAC + 人工审批决定
 
 
 def build_model() -> ModelGateway:
@@ -61,17 +63,52 @@ def build_model() -> ModelGateway:
     return ModelGateway(default_config(), recorder=lambda rec: None)
 
 
+def make_perm_checker(token: str):
+    """写操作预检：拿调用者自己的 token 问 RBAC「你能不能调这个 method+uri」。
+
+    复核口径与网关一致（RBAC 返回的是 [{method, uri}] 而不是权限名），
+    60 秒缓存，一轮对话里只问一次，避免每次写都多打一个请求。
+    """
+    cache: dict = {"at": 0.0, "fns": [], "all": False}
+
+    def check(perm: str, method: str, path: str) -> bool:
+        now = time.time()
+        if now - cache["at"] > 60:
+            try:
+                r = httpx.get(f"{RBAC_BASE}/api/authorization",
+                              headers={"Authorization": f"Bearer {token}"}, timeout=5)
+                if r.status_code != 200:
+                    log.warning("写操作预检拿不到权限（HTTP %s），放行交给网关兜底", r.status_code)
+                    return True
+                perms = (r.json() or {}).get("data", {}).get("permissions") or {}
+                cache.update(at=now, fns=perms.get("functions") or [], all=bool(perms.get("all")))
+            except Exception as exc:                        # noqa: BLE001
+                log.warning("写操作预检异常（%s），放行交给网关兜底", exc)
+                return True
+        if cache["all"]:
+            return True
+        for f in cache["fns"]:
+            uri = f.get("uri") if isinstance(f, dict) else str(f)
+            m = (f.get("method") or "*") if isinstance(f, dict) else "*"
+            if uri == path and m in ("*", method):
+                return True
+        return False
+
+    return check
+
+
 def build_toolset_for(principal: Principal, token: str, trace_id: str | None = None,
                       skills: list[dict] | None = None,
                       on_skill=None, session_id: int | None = None,
                       external_servers: list[dict] | None = None,
-                      allow_write: bool = False, memory_user: str | None = None):
+                      allow_write: bool = True, memory_user: str | None = None):
     return build_toolset(GATEWAY, token, allow_write=allow_write, trace_id=trace_id,
                          actor=f"xiaoma:{principal.name or principal.sub}",
                          subjects=[f"user:{principal.sub}"],
                          skills=skills, on_skill=on_skill, session_id=session_id,
                          external_servers=external_servers,
-                         memory_user=memory_user)
+                         memory_user=memory_user,
+                         can_invoke=make_perm_checker(token))
 
 
 def _sse(event: str, data: dict) -> str:
