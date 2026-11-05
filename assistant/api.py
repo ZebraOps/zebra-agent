@@ -263,6 +263,10 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
             def worker() -> None:
                 try:
                     answer, _events = run_turn(gw, toolset, messages, emit=emit)
+                    # 落库放在 worker 里，不要放在生成器里：浏览器中途断流时生成器会被
+                    # 关掉（GeneratorExit），放外面就会丢答案，用户只能看到「没有回音」。
+                    calls = [ev.payload for ev in _events if ev.kind == "tool_start"]
+                    sessions.append(session_id, "assistant", answer, tool_calls=calls or None)
                     holder["result"] = (answer, _events)
                     if not sessions.title_of(session_id):       # 只给新会话起一次
                         titles.summarize_async(build_model, session_id, body.message, answer,
@@ -286,10 +290,6 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                 raise holder["error"]
 
             answer, events = holder["result"]
-            calls = [ev.payload for ev in events if ev.kind == "tool_start"]
-            sessions.append(session_id, "assistant", answer, tool_calls=calls or None)
-            # 标题交给后台摘要（titles.summarize_async），这里不再用首条消息顶替，
-            # 否则摘要永远写不进去（touch_title 只更新 title 为空的行）
             yield _sse("answer", {"content": answer})
             yield _sse("done", {"session_id": session_id, "trace_id": trace_id})
         except Exception:                              # noqa: BLE001
