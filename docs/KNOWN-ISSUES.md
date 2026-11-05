@@ -19,37 +19,37 @@
 |---|---|---|---|---|
 | R1 | ✅ 已修 | 高 | `POST /api/login/refresh-token` **永远 500**，有效令牌也一样 | `app/core/security.py:44` 用了不存在的 `settings.JWT_ALGORITHM` | `AttributeError: 'Settings' object has no attribute 'JWT_ALGORITHM'` |
 | R2 | ✅ 已修 | 高 | `GET /api/users/{id}/job` **必 500** | `app/api/v1/endpoints/users.py:300` 访问 `user.job`，模型只有 `user_jobs` | `AttributeError: 'User' object has no attribute 'job'` |
-| R3 | 中 | 跨分组创建同名角色 → 500 | API 只校验「分组内唯一」(`roles.py:54`)，但 `roles.role_name` 是全局 unique | `UniqueViolation: duplicate key ... "ix_roles_role_name"` |
-| R4 | 中 | 库里存在非数字工号时，创建用户必 500 | `app/crud/user.py:94` 用 `cast(Integer)` 取最大工号 | `InvalidTextRepresentation: invalid input syntax for type integer: "EMP001"` |
-| R5 | 低 | 401 丢 `WWW-Authenticate`；422 返回 `{"detail":[...]}`，与全局 `{code,message,data}` 信封不一致 | `main.py:167-180` 自定义异常handler 丢 `exc.headers` | 前端需兼容两种结构 |
+| R3 | ✅ 已修 | 中 | 跨分组创建同名角色 → 500 | API 只校验「分组内唯一」(`roles.py:54`)，但 `roles.role_name` 是全局 unique | `UniqueViolation: duplicate key ... "ix_roles_role_name"` |
+| R4 | ✅ 已修 | 中 | 库里存在非数字工号时，创建用户必 500 | `app/crud/user.py:94` 用 `cast(Integer)` 取最大工号 | `InvalidTextRepresentation: invalid input syntax for type integer: "EMP001"` |
+| R5 | ✅ 已修 | 低 | 401 丢 `WWW-Authenticate`；422 返回 `{"detail":[...]}`，与全局 `{code,message,data}` 信封不一致 | `main.py:167-180` 自定义异常handler 丢 `exc.headers` | 前端需兼容两种结构 |
 
 ## ZebraRAG（12 条）
 
 | # | 级别 | 现象 | 位置 | 证据 |
 |---|---|---|---|---|
 | G1 | ✅ 已修 | 高 | **分块重叠完全无效**：`start = end - overlap` 紧接着被 `if start < end: start = end` 覆盖 | `app/core/rag/chunking.py:78-81` | `TextChunker(20,5).chunk_text(<60字>)` → `[0:20][20:40][40:60]`，不共享字符 |
-| G2 | 中 | `chunk_overlap=0` 被静默替换成 50 | `chunking.py:20` `chunk_overlap or settings.CHUNK_OVERLAP` | `TextChunker(chunk_overlap=0).chunk_overlap == 50` |
-| G3 | 中 | 单块可能超过 `chunk_size` | `_find_sentence_boundary` 从 `start+chunk_size` **向后**找边界 | `chunk_size=10` + `"A"*10+"B"*12+"。"` → 单块 23 字符 |
-| G4 | 低 | 空内容产出空块并入库 | `chunk_text("   ")` → `[{"content": ""}]` | 无校验 |
+| G2 | ✅ 已修 | 中 | `chunk_overlap=0` 被静默替换成 50 | `chunking.py:20` `chunk_overlap or settings.CHUNK_OVERLAP` | `TextChunker(chunk_overlap=0).chunk_overlap == 50` |
+| G3 | ✅ 已修 | 中 | 单块可能超过 `chunk_size` | `_find_sentence_boundary` 从 `start+chunk_size` **向后**找边界 | `chunk_size=10` + `"A"*10+"B"*12+"。"` → 单块 23 字符 |
+| G4 | ✅ 已修 | 低 | 空内容产出空块并入库 | `chunk_text("   ")` → `[{"content": ""}]` | 无校验 |
 | G5 | ✅ 已修 | 高 | `doc_types` 无匹配时**过滤条件被静默丢弃** → 返回全库块（跨知识库泄漏） | `retrieval.py:52` 的 `if doc_ids:` | 传不存在的类型 → 返回所有块 |
-| G6 | 中 | `top_k` 在 API 层校验后被忽略，永远用 `settings.TOP_K=10` | `query.py` 未把 `top_k` 传进 `RAGPipeline.query` | `top_k=1` 仍返回 3 条来源 |
-| G7 | 中 | 不存在的 `collection_id` → 500（应 404/400） | `POST /api/documents` 未处理 FK 错误 | `ForeignKeyViolationError` |
-| G8 | 中 | 删知识库后文档变孤儿，`chunks.collection_id` 仍指向已删 ID | `DELETE /api/collections/{id}` | 返回 200，但归属丢失 |
-| G9 | 中 | 同一文档重复入库 → 块翻倍，检索返回重复文本 | `process_document` 只追加 | 两次调用 → 两倍行 |
-| G10 | 中 | 空查询向量 → 500 | `search_similar_chunks([])` | `vector must have at least 1 dimension` |
-| G11 | 低 | 未找到返回 HTTP **200** + body `code:404` | documents / collections 均如此 | 与 REST 语义不符 |
-| G12 | 低 | 无重复抑制；`select(func.count()).select_from(query)` 触发 SQLAlchemy 弃用告警 | `documents.py:83` | 2.1 将移除 |
+| G6 | ✅ 已修 | 中 | `top_k` 在 API 层校验后被忽略，永远用 `settings.TOP_K=10` | `query.py` 未把 `top_k` 传进 `RAGPipeline.query` | `top_k=1` 仍返回 3 条来源 |
+| G7 | ✅ 已修 | 中 | 不存在的 `collection_id` → 500（应 404/400） | `POST /api/documents` 未处理 FK 错误 | `ForeignKeyViolationError` |
+| G8 | ✅ 已修 | 中 | 删知识库后文档变孤儿，`chunks.collection_id` 仍指向已删 ID | `DELETE /api/collections/{id}` | 返回 200，但归属丢失 |
+| G9 | ✅ 已修 | 中 | 同一文档重复入库 → 块翻倍，检索返回重复文本 | `process_document` 只追加 | 两次调用 → 两倍行 |
+| G10 | ✅ 已修 | 中 | 空查询向量 → 500 | `search_similar_chunks([])` | `vector must have at least 1 dimension` |
+| G11 | ✅ 已修 | 低 | 未找到返回 HTTP **200** + body `code:404` | documents / collections 均如此 | 与 REST 语义不符 |
+| G12 | ✅ 已修 | 低 | 无重复抑制；`select(func.count()).select_from(query)` 触发 SQLAlchemy 弃用告警 | `documents.py:83` | 2.1 将移除 |
 
 ## ZebraGateway（7 条）
 
 | # | 级别 | 现象 | 位置 | 证据 |
 |---|---|---|---|---|
 | W1 | ✅ 已修 | 高 | **路由前缀无边界判断**：`/rbac` 会吃掉 `/rbacx/users`，上游收到 `/apix/users` | `internal/router/manager.go:118,166` | `TestServeProxy/前缀无边界匹配` |
-| W2 | 中 | `X-Forwarded-Host` 被写成**上游**地址，不是真实 Host | `internal/middleware/proxy.go:63-68`（Director 先改了 `req.Host`） | `TestProxyHandlerForwardsMethodBodyAndHeaders` |
-| W3 | 中 | `UpdateRoute` 把任何 DB 错误映射成 404，故障被掩盖 | `internal/handler/route.go:114-117` | 断连时返回「路由不存在」 |
-| W4 | 中 | `UpdateRoute` 响应返回**更新前**的旧数据；`Reload()` 错误被吞 | `handler/route.go:136-141` | `Updates(map)` 不回填结构体 |
-| W5 | 低 | 删除不存在的记录仍返回 200 success | `handler/route.go:161,307` 不检查 `RowsAffected` | `TestDeleteMissingRowReturnsOK` |
-| W6 | 低 | `DiscoverRBACService` 在 client 为 nil 时 panic | `pkg/nacos/config.go:137` | nil pointer dereference |
+| W2 | ✅ 已修 | 中 | `X-Forwarded-Host` 被写成**上游**地址，不是真实 Host | `internal/middleware/proxy.go:63-68`（Director 先改了 `req.Host`） | `TestProxyHandlerForwardsMethodBodyAndHeaders` |
+| W3 | ✅ 已修 | 中 | `UpdateRoute` 把任何 DB 错误映射成 404，故障被掩盖 | `internal/handler/route.go:114-117` | 断连时返回「路由不存在」 |
+| W4 | ✅ 已修 | 中 | `UpdateRoute` 响应返回**更新前**的旧数据；`Reload()` 错误被吞 | `handler/route.go:136-141` | `Updates(map)` 不回填结构体 |
+| W5 | ✅ 已修 | 低 | 删除不存在的记录仍返回 200 success | `handler/route.go:161,307` 不检查 `RowsAffected` | `TestDeleteMissingRowReturnsOK` |
+| W6 | ✅ 已修 | 低 | `DiscoverRBACService` 在 client 为 nil 时 panic | `pkg/nacos/config.go:137` | nil pointer dereference |
 | W7 | 卫生 | `.gitignore` 的 `cache/` 连带忽略 `pkg/cache/` | `.gitignore:55` | **已修**：改成 `/cache/` |
 
 ## ZebraCICD（9 条）
@@ -59,12 +59,12 @@
 | C1 | ✅ 已修 | 高 | **镜像 tag 改写破坏带端口的 registry**：`registry:5000/zebra/api:1.0` → `registry:20241104` | `internal/service/deployService.go:582-587` `strings.Split(image,":")[0]` | 实测下发错误镜像 |
 | C2 | ✅ 已修 | 高 | digest 引用被改写：`api@sha256:deadbeef` → `api@sha256:20241104` | 同上 | 非法镜像引用 |
 | C3 | ✅ 已修 | 高 | Jenkins Job 参数默认值错位：`TARGET_BRANCH` 默认值=仓库 URL，`Repo_URL`=镜像 tag | `deployService.go:742` Sprintf 参数顺序 | 渲染出的 XML 可见 |
-| C4 | 中 | 模板缺 `spec.selector` → panic | `deployService.go:598` 无条件解引用 | nil pointer |
+| C4 | ✅ 已修 | 中 | 模板缺 `spec.selector` → panic | `deployService.go:598` 无条件解引用 | nil pointer |
 | C5 | ✅ 已修 | 中 | `envFrom` 用 `secretRef` → panic | `deployService.go:616-624` 无条件解引用 `e.ConfigMapRef` | nil pointer |
-| C6 | 低 | `GetDeploymentHandler` 缺 deployment 名前置校验（另两个 handler 都有） | `k8sApi.go:388` | 空名 → 500 而非 400 |
-| C7 | 中 | Harbor/GitLab 客户端不校验 HTTP 状态码：401/500 时返回 `err=nil, tags=[]`，把鉴权失败误报成「镜像未推送」 | `harbor.go:33`、`gitlab.go:96` | 错误语义被反转 |
-| C8 | 低 | `LoadRedisPassword` 忽略默认值，与其他 `Load*` 语义不一致 | `cicd_config.go:177` | 空串 |
-| C9 | 设计 | **没有独立状态机**：状态靠 `updateTaskStatus` 直接赋值，除 `SUCCESS` 幂等短路外无非法跳转校验 | `deployService.go` | 「非法跳转被拒」无实现可测 |
+| C6 | ✅ 已修 | 低 | `GetDeploymentHandler` 缺 deployment 名前置校验（另两个 handler 都有） | `k8sApi.go:388` | 空名 → 500 而非 400 |
+| C7 | ✅ 已修 | 中 | Harbor/GitLab 客户端不校验 HTTP 状态码：401/500 时返回 `err=nil, tags=[]`，把鉴权失败误报成「镜像未推送」 | `harbor.go:33`、`gitlab.go:96` | 错误语义被反转 |
+| C8 | ✅ 已修 | 低 | `LoadRedisPassword` 忽略默认值，与其他 `Load*` 语义不一致 | `cicd_config.go:177` | 空串 |
+| C9 | ✅ 已修 | 设计 | **没有独立状态机**：状态靠 `updateTaskStatus` 直接赋值，除 `SUCCESS` 幂等短路外无非法跳转校验 | `deployService.go` | 「非法跳转被拒」无实现可测 |
 
 ---
 
@@ -74,3 +74,65 @@
 2. **再修「错误被掩盖」类**（W2、W3、W4、C7）：这类不报错但让排障方向跑偏，比 500 更贵。
 3. **G1 与 G9 要一起修**：分块重叠本来就是为了让重复入库的块能被识别，重叠失效时重复入库只会更难发现。
 4. C9 的状态机如果要补，先在 ZebraCICD 里定义状态迁移表，再让 `updateTaskStatus` 唯一入口校验——现在改会牵动 worker 全链路。
+
+## 2026-11-06 修复批次（23 条，中低风险全清）
+
+一次把剩余 23 条全部修完，四条线并行做，各自跑全套测试。原始症状栏先保留，
+方便对照；修法与验证结果见下表「实测」列，细节在各自仓库的提交信息里。
+
+| 线 | 修完 | 测试 before → after | 关键提交 |
+|---|---|---|---|
+| ZebraRBAC | R3 R4 R5 | 93 passed + 2 xfailed → **100 passed** | `e7966bf` `797db59` `1a1164a` |
+| ZebraRAG | G2 G3 G4 G6 G7 G8 G9 G10 G11 G12 | 75 passed → **88 passed** | `b72381f` `d632abe` `7db672d` `7ddfc7d` `92baf91` `7c83d8f` `6cd3f10` |
+| ZebraGateway | W2 W3 W4 W5 W6 | 194 用例 → **200 用例** | `46bd3c6` `da6e137` `9db35bf` `3f32e0a` |
+| ZebraCICD | C4 C6 C7 C8 C9 | 245 用例 → **296 用例** | `19c5a77` `e6f8575` `04a3625` `0193366` `75272b2` |
+
+### 修完之后行为变了的地方（用户可见）
+
+1. **删知识库现在是真删**（G8）：连带物理删除其下的文档与块，返回
+   `{deleted_documents, deleted_chunks}`。原来只是把文档外键置空、留下悬空 chunk。
+2. **文档重复入库是幂等替换**（G9）：重新入库同一文档会先删旧块再写新块，
+   不再翻倍；embedding 失败时事务回滚，不会把旧块删空。
+3. **问答返回的来源条数跟随 `top_k`**（G6）：原来写死最多 3 条，现在按请求的
+   `top_k`（默认 10）。前端若按「固定 3 条」排版需要复核。
+4. **未找到统一返回真实 404**（G11）：RAG 的 documents / collections 不再
+   「HTTP 200 + body code=404」。
+5. **网关写操作的 Reload 失败不再静默**（W4b）：改库成功但热重载失败时返回
+   500 并说明「已写入但热重载失败」，Create/Delete/Enable/Disable 一并改。
+6. **CICD 状态迁移被校验**（C9）：非法跳转只记日志、不落库（宽松策略，不打断
+   worker）；`SUCCESS` 是终态。
+
+### 这一批里"没有真正复现"的一条
+
+**W4a（UpdateRoute 返回更新前旧数据）在 gorm v1.25.12 上复现不了** ——
+`Updates(map)` 内部会对 map 键回填结构体，旧代码本就能返回新值。仍改成显式回填
+（不依赖 gorm 内部行为），并加了契约测试；但这条属于「锁行为」而不是「修 bug」，
+测试改前改后都通过。若台账当初基于别的 gorm 版本，请复核。
+
+## 新发现、未修的缺口（本轮诚实清单）
+
+修的时候撞见但没顺手改，都记在这里，不藏在提交信息里。
+
+| ID | 严重度 | 问题 | 位置 |
+|---|---|---|---|
+| G13 | 中 | 集合级 `chunk_size`/`chunk_overlap` 存了但没用，`process_document` 只读全局配置 | `ZebraRAG app/core/rag/pipeline.py` |
+| G14 | 中 | `PUT /api/documents/{id}` 改 `content` 不重新分块，块还是旧的 | `ZebraRAG endpoints/documents.py` |
+| G15 | 低 | 同一 title+content 连续 POST 仍会建两条文档（只做到入库幂等 + 检索去重），文档级去重涉及契约（409 还是返回已有） | `ZebraRAG endpoints/documents.py` |
+| G16 | 低 | 检索向量只挡了空数组，维度不对仍会 500（正常 API 路径产生不了） | `ZebraRAG retrieval.py` |
+| R6 | 低 | 并发创建同名角色仍有窗口（未捕获 IntegrityError 重试） | `ZebraRBAC roles.py` |
+| R7 | 低 | 404 路由不存在、405 等 Starlette 默认异常还没套 `{code,message,data}` 信封 | `ZebraRBAC main.py` |
+| W8 | 低 | `setEnabled`（启用/停用路由）对不存在的 id 仍返回 200 | `ZebraGateway handler/route.go` |
+| C10 | 中 | 模板保存接口没有 YAML/selector 结构校验，脏模板能入库，到部署才炸 | `ZebraCICD deploymentTemplateApi` |
+| C11 | 低 | Harbor 校验失败仍折叠成「镜像未推送」，`status=401` 没进任务 message；Harbor 客户端无认证支持 | `ZebraCICD service/deployService.go` |
+| C12 | 低 | C9 的读状态 + 写状态是两条 SQL，非原子；并发/重试窗口可能读到中间状态 | `ZebraCICD service/deployService.go` |
+
+### 环境噪音（不是缺陷，但会让人误判）
+
+`ZebraGateway` 的 `config` 包有 2 个用例会被 shell 里的
+`ZEBRA_GW_APP_PORT / _DATABASEURL / _JWTSECRET / _RBACURL` 覆盖而失败。
+跑测试要么用干净 shell，要么：
+
+```bash
+env -u ZEBRA_GW_APP_PORT -u ZEBRA_GW_APP_DATABASEURL \
+    -u ZEBRA_GW_APP_JWTSECRET -u ZEBRA_GW_APP_RBACURL go test ./... -count=1
+```
