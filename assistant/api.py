@@ -122,7 +122,10 @@ def health() -> dict:
 
 class ResumeIn(BaseModel):
     session_id: int
-    approval_id: int
+    approval_id: int | None = None
+    # 一轮里模型可能提了好几张写单（比如建门禁 + 绑角色）。
+    # 人在对话框里只点一次「全部批准」，这里一次性把已批准的号都交给它，别再让他逐张点。
+    approval_ids: list[int] | None = None
 
 
 @app.post("/assistant/resume")
@@ -131,8 +134,19 @@ def resume(body: ResumeIn, auth: tuple[Principal, str] = Depends(current)) -> St
 
     产品上的教训：批准了但没人告诉小马，写入就永远停在 approved —— 这不是用户的问题。
     """
+    ids = list(body.approval_ids or [])
+    if body.approval_id is not None and body.approval_id not in ids:
+        ids.insert(0, body.approval_id)
+    if not ids:
+        raise HTTPException(400, "没有要执行的审批单")
+    if len(ids) == 1:
+        ask = f"审批单 {ids[0]} 已由人工批准，请核对后带 approval_id={ids[0]} 执行，执行完汇报验证结果。"
+    else:
+        joined = "、".join(str(i) for i in ids)
+        ask = (f"审批单 {joined} 都已由人工一次性批准。请按顺序逐个带对应 approval_id 执行，"
+               f"每执行一个就回查结果；全部做完再统一汇报，不要跳过任何一张。")
     return chat(ChatIn(
-        message=f"审批单 {body.approval_id} 已由人工批准，请核对后带 approval_id={body.approval_id} 执行，执行完汇报验证结果。",
+        message=ask,
         session_id=body.session_id,
         allow_write=True,
         page_ctx={"path": "/agent/approvals"},
