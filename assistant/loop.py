@@ -29,7 +29,7 @@ def _short(obj) -> str:
     return text if len(text) <= MAX_RESULT_CHARS else text[:MAX_RESULT_CHARS] + "…[截断]"
 
 
-def run_turn(gw, toolset, messages: list[dict], max_steps: int = 8,
+def run_turn(gw, toolset, messages: list[dict], max_steps: int = 10,
              emit: Callable[[Event], None] | None = None) -> tuple[str, list[Event]]:
     events: list[Event] = []
 
@@ -107,6 +107,12 @@ def run_turn(gw, toolset, messages: list[dict], max_steps: int = 8,
                 payload["action"] = args.get("action") if isinstance(args, dict) else None
             fire("tool_end", **payload)
             convo.append({"role": "tool", "tool_call_id": call_id, "content": _short(out)})
+
+            # 真的写成功了 → 清掉去重记录。写之后必须能重新读同一条数据来核对，
+            # 否则「执行完回查」会撞上「同样的调用刚刚已经做过」，验证做不下去。
+            if isinstance(args, dict) and args.get("approval_id") and isinstance(status, int) \
+                    and 200 <= status < 300:
+                seen.clear()
 
     # 到顶：给模型最后一次不带工具的机会，把已查到的东西说清楚
     fire("limit", steps=max_steps)

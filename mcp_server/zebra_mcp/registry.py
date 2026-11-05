@@ -350,6 +350,13 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                 return {
                     "status": "pending_approval",
                     "approval_id": aid,
+                    # 把「批准后到底会发什么请求」和「改之前是什么样」原样给模型，
+                    # 它才能在确认卡里引用真实依据。少了这两项，模型会自己编"已预览过"。
+                    "would_call": {"method": spec["method"], "path": gw_path,
+                                   "params": params or {}, "query": query or {},
+                                   "body": body},
+                    "pre_state": pre_state,
+                    "note": "尚未执行。以下字段是批准后会发出的请求原文。",
                     "how_to_approve": f"用户在「小马」对话框的确认卡里点「批准并执行」（也可到审批中心，或 python -m zebra_mcp.approval_cli approve {aid} --by <名字>）",
                     "next": f"批准会自动带着 approval_id={aid} 重新调用，你不用再问一遍；驳回就作废这一单",
                 }
