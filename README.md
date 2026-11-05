@@ -162,13 +162,14 @@ rag_query(question: "重启服务的步骤是什么", collection_ids?: number[],
 
 ## 写操作验证
 
-`tools/catalog.yaml` 登记 95 个写操作，`tools/verify_rules.yaml` 生成 92 条规则：
+`tools/catalog.yaml` 登记 **97 个非只读动作**（65 write + 32 destructive），`tools/verify_rules.yaml` 里 **94 条规则**（2026-11-04 实测核过）：
 
 | 强度 | 数量 | 含义 |
 |---|---|---|
-| strong | 38 | 断言具体字段值 |
+| strong | 34 | 断言具体字段值 |
 | medium | 13 | 用返回 id 回查 |
-| weak | 41 | 只证明接口通 |
+| weak | 38 | 只证明接口通 |
+| 未标强度 | 9 | 待补 |
 | 不可验证 | 3 | `cicd_servers.exec`、`cicd_k8s.connect`、`cicd_linux_machines.connect`（已写明原因） |
 
 `tests/test_verify_coverage.py` 守护：每条写操作必须有规则或明确标注不可验证，且 strong/medium 必须含具体断言。
@@ -188,8 +189,8 @@ F:/code/.venv-mcp/Scripts/python.exe -m pytest tests -q      # 97 passed
 |---|---|---|
 | ZebraRBAC | 93 passed（2 xfail） | 建独立的 `zebra_rbac_test` 库 |
 | ZebraRAG | 75 passed | 建 `zebra_rag_test` 库 + 确定性替身向量 |
-| ZebraGateway | 61 Test / 135 子用例 | 测试内自注册假 sql 驱动 |
-| ZebraCICD | 60 Test / 238 子用例 | DryRun + 必失败连接，不碰真集群 |
+| ZebraGateway | 57 Test / 194 个用例（含子用例） | 测试内自注册假 sql 驱动 |
+| ZebraCICD | 59 Test / 245 个用例（含子用例） | DryRun + 必失败连接，不碰真集群 |
 
 ## 常用命令
 
@@ -224,7 +225,7 @@ python mcp_server/rag_tool_check.py# 只验 rag_query 一个工具
 
 - **destructive 动作不暴露给模型**：写模式只放开 read / write。
 - **写-记账不是数据库事务**：已做两阶段 + 对账视图，中断窗口内仍可能「值改了、结果没补」。
-- **41 条 weak 验证**：接口通了不等于结果对了。
+- **38 条 weak + 9 条未标强度**：接口通了不等于结果对了。
 - **真实模型行为分布缺评测**：多 tool_call、编造工具名、不按结果继续等仍缺统计。
 - **本仓库无 CI**：另外五个仓库已有 `.gitlab-ci.yml`，ZebraAgent 还没加。
 - **本地模型桩不是真模型**：向量是词袋哈希，答案是把检索内容摘出来，只用来验证链路。
