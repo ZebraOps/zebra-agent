@@ -32,6 +32,28 @@ def _auto_advance(control_api: str, token: str, approval_id: int) -> dict | None
         return None
 
 
+DOMAIN_PREFIXES = {"rbac", "cicd", "gateway"}
+# 常驻工具：不属于任何业务域，收窄时必须保留（技能/记忆/控制面读工具）
+ALWAYS_ON = {"load_skill", "remember", "recall_history", "load_tools",
+             "incident_list", "approval_list"}
+
+# 页面路径 → 业务域。认不出来就给全部工具（不猜）。
+_PATH_DOMAINS = (
+    ("rbac", ("/org", "/user", "/role", "/position", "/job", "/menu", "/rbac")),
+    ("cicd", ("/app", "/deploy", "/pipeline", "/env", "/repo", "/server",
+              "/template", "/registry", "/k8s", "/machine", "/cicd")),
+    ("gateway", ("/gateway", "/route", "/api-", "/gateway")),
+)
+
+
+def domain_for_path(path: str | None) -> str | None:
+    p = (path or "").lower()
+    for domain, needles in _PATH_DOMAINS:
+        if any(n in p for n in needles):
+            return domain
+    return None
+
+
 @dataclass
 class Toolset:
     control_api: str = ""
@@ -40,6 +62,40 @@ class Toolset:
     impls: dict[str, Callable[..., dict]] = field(default_factory=dict)
     direct: dict[str, Callable[..., dict]] = field(default_factory=dict)   # 不可按 action 收敛的工具
     names: list[str] = field(default_factory=list)
+    # 收窄工具面用：_all_schemas 是全集，schemas 按页面域过滤后的视图
+    _all_schemas: list[dict] = field(default_factory=list, repr=False)
+    _all_names: list[str] = field(default_factory=list, repr=False)
+    _domains: set[str] = field(default_factory=set, repr=False)
+
+    def set_focus(self, domain: str | None, *, expand: bool = False) -> list[str]:
+        """按页面域收窄工具面，减少每次请求都要带的 schema 体积。
+
+        域只有 rbac / cicd / gateway 三个；认识了域之外的工具（外部 MCP、demo、
+        控制面、技能、记忆）一律常驻，不参与收窄，避免把能力裁掉。
+        domain=None 或未知 → 全部工具（退化成原来的行为）。
+        """
+        if not self._all_schemas:
+            self._all_schemas = list(self.schemas)
+            self._all_names = list(self.names)
+        if domain is None:
+            self._domains = set()
+        elif domain in DOMAIN_PREFIXES:
+            self._domains = (self._domains | {domain}) if expand else {domain}
+        else:
+            self._domains = set()
+        doms = self._domains
+        keep: list[dict] = []
+        for sc in self._all_schemas:
+            name = sc["function"]["name"]
+            if not doms or name in ALWAYS_ON:
+                keep.append(sc)
+                continue
+            prefix = name.split("_", 1)[0]
+            if prefix in doms or prefix not in DOMAIN_PREFIXES:
+                keep.append(sc)
+        self.schemas = keep
+        self.names = [sc["function"]["name"] for sc in keep]
+        return self.names
 
     def dispatch(self, name: str, args: dict | None = None) -> dict:
         fn = self.direct.get(name)
@@ -48,6 +104,13 @@ class Toolset:
                 return fn(**(args or {}))
             except TypeError as exc:
                 return {"error": "bad_arguments", "detail": str(exc)}
+        # 工具面按页收窄后，impls 里仍然留着全部实现；这里必须按「当前暴露的」再拦一道，
+        # 否则模型凭记忆猜个名字就能调到本页没给它的工具，收窄就只剩省 token 的作用了。
+        if self._all_names and name not in self.names:
+            domain = next((d for d in DOMAIN_PREFIXES if name.startswith(d + "_")), None)
+            return {"error": "tool_not_loaded", "tool": name,
+                    "hint": f"当前页面只加载了部分工具；先调 load_tools(domain=\"{domain or 'rbac'}\")",
+                    "loaded": sorted(self.names)}
         impl = self.impls.get(name)
         if impl is None:
             return {"error": "unknown_tool", "tool": name, "available": sorted(self.names)}
@@ -292,6 +355,28 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
                     "required": ["name"]},
             },
         })
+    # 工具面收窄后，模型可能发现手头没有某个域的工具（比如在组织页问部署）。
+    # 给它一个显式的扩容动作，而不是让它猜或者直接答「我没有这个能力」。
+    def load_tools(domain: str | None = None) -> dict:
+        if domain not in DOMAIN_PREFIXES:
+            return {"error": "unknown_domain", "available": sorted(DOMAIN_PREFIXES)}
+        names_now = ts.set_focus(domain, expand=True)
+        return {"ok": True, "domain": domain, "tools": names_now}
+
+    ts.direct["load_tools"] = load_tools
+    ts.names.append("load_tools")
+    ts.schemas.append({
+        "type": "function",
+        "function": {
+            "name": "load_tools",
+            "description": "按业务域加挂工具。当前只带了本页面的工具；需要别的域（rbac/cicd/gateway）时先调它，再继续。",
+            "parameters": {"type": "object", "properties": {
+                "domain": {"type": "string", "enum": sorted(DOMAIN_PREFIXES),
+                           "description": "要加挂的业务域"}},
+                "required": ["domain"]},
+        },
+    })
+
     return ts
 
 

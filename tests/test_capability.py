@@ -41,9 +41,13 @@ def test_binding_narrows_toolset(admin_token):
     capability.upsert_binding(subject, "tool", "rbac_users", True)
     try:
         ts = build_toolset(GATEWAY, admin_token, subjects=[subject])
-        assert set(ts.names) - {"incident_list", "approval_list"} == {"rbac_users"}
+        # load_tools 是工具面扩容用的常驻元工具，不属于任何业务域，不参与能力裁剪
+        assert set(ts.names) - {"incident_list", "approval_list", "load_tools"} == {"rbac_users"}
         # 控制面工具不受 tool 绑定影响（另有自己的门控）
         assert "incident_list" in ts.names
+        # 扩容也只从「已授权集合」里取，不能借 load_tools 绕过能力绑定
+        ts.set_focus("rbac", expand=True)
+        assert "rbac_users" in ts.names
     finally:
         for b in capability.list_bindings(subject):
             capability.delete_binding(b["id"])

@@ -231,6 +231,13 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                                         external_servers=external,
                                         allow_write=bool(body.allow_write),
                                         memory_user=principal.sub)
+            # 按页面收窄工具面：只带本页业务域的工具，跨域时模型自己调 load_tools 扩容。
+            # 每次请求都要带全部工具定义，29 个 schema 约 19k 字符，这是固定开销的大头。
+            try:
+                from assistant.tools import domain_for_path
+                toolset.set_focus(domain_for_path((body.page_ctx or {}).get("path")))
+            except Exception:                          # noqa: BLE001 - 收窄失败就退回全集
+                log.exception("工具面收窄失败，本轮退回全部工具")
             if preloaded:
                 yield _sse("skill", {"preloaded": [sk["name"] for sk in preloaded],
                                      "available": [sk["name"] for sk in skills]})
