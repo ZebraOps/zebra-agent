@@ -126,6 +126,8 @@ class ResumeIn(BaseModel):
     # 一轮里模型可能提了好几张写单（比如建门禁 + 绑角色）。
     # 人在对话框里只点一次「全部批准」，这里一次性把已批准的号都交给它，别再让他逐张点。
     approval_ids: list[int] | None = None
+    # 续跑也要带页面路径：工具面按页面收窄，不带就等于这轮退回全集（多花 ~2.6k tokens）
+    page_ctx: dict | None = None
 
 
 @app.post("/assistant/resume")
@@ -149,7 +151,8 @@ def resume(body: ResumeIn, auth: tuple[Principal, str] = Depends(current)) -> St
         message=ask,
         session_id=body.session_id,
         allow_write=True,
-        page_ctx={"path": "/agent/approvals"},
+        # 续跑沿用发起时那一页的上下文；没带就退回全集（多花 ~2.6k tokens，不影响正确性）
+        page_ctx=body.page_ctx or {"path": "/agent/approvals"},
     ), auth)
 
 

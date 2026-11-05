@@ -38,11 +38,12 @@ ALWAYS_ON = {"load_skill", "remember", "recall_history", "load_tools",
              "incident_list", "approval_list"}
 
 # 页面路径 → 业务域。认不出来就给全部工具（不猜）。
+# 必须跟前端 src/router/routes.tsx 的真实路由对齐：/org/* 和 /permission/* 属于 rbac，
+# /publish/* 属于 cicd，/gateway/* 属于 gateway。改路由时这里要一起改。
 _PATH_DOMAINS = (
-    ("rbac", ("/org", "/user", "/role", "/position", "/job", "/menu", "/rbac")),
-    ("cicd", ("/app", "/deploy", "/pipeline", "/env", "/repo", "/server",
-              "/template", "/registry", "/k8s", "/machine", "/cicd")),
-    ("gateway", ("/gateway", "/route", "/api-", "/gateway")),
+    ("rbac", ("/org", "/permission", "/rbac")),
+    ("cicd", ("/publish", "/cicd")),
+    ("gateway", ("/gateway",)),
 )
 
 
