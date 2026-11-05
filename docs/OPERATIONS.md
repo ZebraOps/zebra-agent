@@ -161,3 +161,37 @@ cd F:/code/zebraops/ZebraRBAC
 `create_admin.py` 在账号已存在时**不会覆盖**，避免误改线上账号；
 `reset_password.py` 会顺带把 `status` 置为 `0`、清空 `disable_at`，
 所以「口令对了仍登不上」时先怀疑账号被禁用，用这个脚本一次性拉回正常态。
+
+## 重建 Gateway / CICD 镜像
+
+源码改了之后，容器里跑的还是旧镜像（`docker ps` 里的启动时间骗人，
+要看 `docker images` 的 `CreatedSince`）。
+
+正常做法：
+
+```bash
+cd F:/code/ZebraAgent
+docker compose -f deploy/docker-compose.services.yml --env-file deploy/.env build gateway cicd
+docker compose -f deploy/docker-compose.services.yml --env-file deploy/.env up -d --no-build gateway cicd
+```
+
+**已知坑（Windows + Docker Desktop）**：`docker compose build` 有时会直接失败，
+报
+
+```
+GetFileAttributesEx F:\f\code\ZebraAgent\docs\.hermes-tmp.XXXX: The system cannot find the path specified.
+```
+
+路径里 `F:\f\code\...` 是把 git-bash 的 `/f/code/...` 又拼了一次盘符，属 compose
+的 bake 阶段把 MSYS 路径当 Windows 路径。试过 `COMPOSE_BAKE=false`、切 PowerShell、
+`env -u PWD`、`docker builder prune` 都无效。
+
+绕过办法：把 `dockerfile_inline` 的内容落到一个临时 Dockerfile，直接用
+`docker build` 构建（不经过 compose 的 bake），再 `up -d --no-build` 换容器：
+
+```bash
+docker build -f "$LOCALAPPDATA/Temp/Dockerfile.gateway" -t zebra-gateway:local F:/code/zebraops/ZebraGateway
+docker build -f "$LOCALAPPDATA/Temp/Dockerfile.cicd"    -t zebra-cicd:local    F:/code/zebraops/ZebraCICD
+```
+
+Dockerfile 内容与 compose 里的 `dockerfile_inline` 保持一致即可。
