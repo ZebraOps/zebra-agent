@@ -115,16 +115,16 @@
 
 | ID | 严重度 | 问题 | 位置 |
 |---|---|---|---|
-| G13 | 中 | 集合级 `chunk_size`/`chunk_overlap` 存了但没用，`process_document` 只读全局配置 | `ZebraRAG app/core/rag/pipeline.py` |
-| G14 | 中 | `PUT /api/documents/{id}` 改 `content` 不重新分块，块还是旧的 | `ZebraRAG endpoints/documents.py` |
+| G13 | ✅ 已修 | 中 | 集合级 `chunk_size`/`chunk_overlap` 存了但没用，`process_document` 只读全局配置 | `ZebraRAG app/core/rag/pipeline.py` |
+| G14 | ✅ 已修 | 中 | `PUT /api/documents/{id}` 改 `content` 不重新分块，块还是旧的 | `ZebraRAG endpoints/documents.py` |
 | G15 | 低 | 同一 title+content 连续 POST 仍会建两条文档（只做到入库幂等 + 检索去重），文档级去重涉及契约（409 还是返回已有） | `ZebraRAG endpoints/documents.py` |
-| G16 | 低 | 检索向量只挡了空数组，维度不对仍会 500（正常 API 路径产生不了） | `ZebraRAG retrieval.py` |
-| R6 | 低 | 并发创建同名角色仍有窗口（未捕获 IntegrityError 重试） | `ZebraRBAC roles.py` |
-| R7 | 低 | 404 路由不存在、405 等 Starlette 默认异常还没套 `{code,message,data}` 信封 | `ZebraRBAC main.py` |
-| W8 | 低 | `setEnabled`（启用/停用路由）对不存在的 id 仍返回 200 | `ZebraGateway handler/route.go` |
-| C10 | 中 | 模板保存接口没有 YAML/selector 结构校验，脏模板能入库，到部署才炸 | `ZebraCICD deploymentTemplateApi` |
-| C11 | 低 | Harbor 校验失败仍折叠成「镜像未推送」，`status=401` 没进任务 message；Harbor 客户端无认证支持 | `ZebraCICD service/deployService.go` |
-| C12 | 低 | C9 的读状态 + 写状态是两条 SQL，非原子；并发/重试窗口可能读到中间状态 | `ZebraCICD service/deployService.go` |
+| G16 | ✅ 已修 | 低 | 检索向量只挡了空数组，维度不对仍会 500（正常 API 路径产生不了） | `ZebraRAG retrieval.py` |
+| R6 | ✅ 已修 | 低 | 并发创建同名角色仍有窗口（未捕获 IntegrityError 重试） | `ZebraRBAC roles.py` |
+| R7 | ✅ 已修 | 低 | 404 路由不存在、405 等 Starlette 默认异常还没套 `{code,message,data}` 信封 | `ZebraRBAC main.py` |
+| W8 | ✅ 已修 | 低 | `setEnabled`（启用/停用路由）对不存在的 id 仍返回 200 | `ZebraGateway handler/route.go` |
+| C10 | ✅ 已修 | 中 | 模板保存接口没有 YAML/selector 结构校验，脏模板能入库，到部署才炸 | `ZebraCICD deploymentTemplateApi` |
+| C11 | ✅ 已修 | 低 | Harbor 校验失败仍折叠成「镜像未推送」，`status=401` 没进任务 message；Harbor 客户端无认证支持 | `ZebraCICD service/deployService.go` |
+| C12 | ✅ 已修 | 低 | C9 的读状态 + 写状态是两条 SQL，非原子；并发/重试窗口可能读到中间状态 | `ZebraCICD service/deployService.go` |
 
 ### 环境噪音（不是缺陷，但会让人误判）
 
@@ -136,3 +136,45 @@
 env -u ZEBRA_GW_APP_PORT -u ZEBRA_GW_APP_DATABASEURL \
     -u ZEBRA_GW_APP_JWTSECRET -u ZEBRA_GW_APP_RBACURL go test ./... -count=1
 ```
+
+## 2026-11-06 第二批（9 条后续缺口）
+
+上一批修复时诚实登记的缺口，这一批全部清掉，四条线并行，各自跑全套测试。
+
+| 线 | 修完 | 测试 before → after | 关键提交 |
+|---|---|---|---|
+| ZebraCICD | C10 C11 C12 | 296 → **333 用例** | `e659b23` `d64a918` `a5888e5` |
+| ZebraRAG | G13 G14 G16 | 88 → **101 passed** | `cf2dec7` `0f1ea8e` `26fc74b` |
+| ZebraGateway | W8（+ CLI 三处同源） | 200 → **206 用例** | `fbb495c` |
+| ZebraRBAC | R6 R7 | 100 → **107 passed** | `010d5c9` |
+
+### 这一批改变了的行为
+
+1. **部署模板保存时就会校验**（C10）：能解析、`kind: Deployment`、`spec.selector` 与
+   `spec.template.metadata.labels` 存在且匹配，否则业务 400 不进库。**副作用**：
+   历史脏模板改任何字段都会被拒，得先把 content 修好。
+2. **改文档正文会重新分块**（G14）：PUT 里 content 变了就重跑分块+嵌入；嵌入失败
+   时旧块原样保留，响应仍 200 但 `message` 标明 `re-indexing failed`。
+3. **集合级分块参数生效**（G13）：入库时读集合自己的 `chunk_size`/`chunk_overlap`，
+   为空或非法才回退全局。
+4. **向量维度不对返回 400**（G16）：不再让 pgvector 的报错冒成 500。
+5. **Harbor 失败原因能区分**（C11）：404 = 镜像未推送；其它 = 鉴权或服务异常，
+   状态码进日志与 Asynq 错误。
+6. **停用不存在的路由返回「路由不存在」**（W8），CLI 的 delete/enable/disable
+   也不再打印「已删除」并退出 0。
+7. **404/405 走统一信封**（R7）：`{"code":404,"message":"接口不存在","data":null}`，
+   业务的 404（如「角色不存在」）语义不变。
+
+## 第三批 · 仍然挂着的缺口
+
+| ID | 严重度 | 问题 | 位置 |
+|---|---|---|---|
+| G17 | 中 | PUT 只改 `collection_id` 时不会重跑分块，`chunks.collection_id` 仍是旧集合，按集合过滤会漏 | `ZebraRAG endpoints/documents.py` |
+| G18 | 低 | 改集合的 `chunk_size` 不会重切已有文档，必须重新入库才生效 | `ZebraRAG collections.py` |
+| G15 | 低 | 同一 title+content 连续 POST 仍会建两条文档（去重涉及 409/返回已有的契约选择，未定） | `ZebraRAG endpoints/documents.py` |
+| C13 | 中 | 部署任务表没有 message 列，Harbor/构建失败原因只进日志与 Asynq LastErr，**页面看不到** | `ZebraCICD model.DeployTask` |
+| C14 | 低 | C10 的校验只在 handler 层，`service.CreateDeploymentTemplate` 被直接调用时不过校验（当前无其它调用方） | `ZebraCICD api/deploymentTemplateApi.go` |
+| C15 | 低 | Harbor 客户端仍无认证支持，配了 token 的 Harbor 只会稳定 401 | `ZebraCICD core/harbor.go` |
+| W10 | 低 | `seedFromConfig` 里 `Count`/`db.Create` 的 error 被忽略 | `ZebraGateway cmd/cli/main.go:331` |
+| W9 | 低 | CLI 三处修复无单测（`cmd/cli` 无测试基建）；`docs/swagger.json` 自 W5 起未重新生成 | `ZebraGateway cmd/cli` |
+| R8 | 低 | R6 的并发用「打桩预检查 + 真实唯一约束」模拟，未起真实并发压测 | `ZebraRBAC tests/test_regressions_r6_r7.py` |
