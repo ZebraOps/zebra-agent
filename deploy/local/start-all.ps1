@@ -83,10 +83,27 @@ function Wait-Port([int]$port, [string]$name, [int]$timeoutSec = 40) {
 # 也不用 cmd /c 直接拼命令行：引号 + 重定向混在一起，cmd 的 /c 解析会吃掉引号，
 # 结果就是进程瞬间退出、日志文件是空的（踩过）。落成 .cmd 文件最稳，还能手工排查。
 function Start-CmdFile([string]$cmdPath, [string]$workDir) {
-  # 用 WMI/CIM 创建进程：完全脱离，子进程不继承调用方的 std 句柄；
-  # 也不吃 Start-Process 那个「环境里 tmp/TMP 只差大小写」的亏。
-  # 之前用 ProcessStartInfo 起 cmd，孙子进程（python / vite）会一直握着我们的 stdout 管道，
-  # 表现就是脚本日志都写完了、bash 里的命令还不返回。
+  # 优先用 Python 的 DETACHED_PROCESS 拉起启动器：控制台程序不再分配窗口，
+  # 桌面上不会出现 5 个黑框（那些窗口关掉就等于杀服务，用户只能供着）。
+  # 顺带也解决了「子进程握着调用方 stdout 导致命令不返回」的老问题。
+  $spawner = Join-Path $PSScriptRoot 'spawn_detached.py'
+  $runtime = $null
+  if (Get-Command py -ErrorAction SilentlyContinue)          { $runtime = @('py', '-3') }
+  elseif (Get-Command python -ErrorAction SilentlyContinue)  { $runtime = @('python') }
+
+  if ($runtime -and (Test-Path $spawner)) {
+    try {
+      $out = & $runtime[0] @($runtime[1..($runtime.Count - 1)] + @($spawner, $cmdPath, $workDir)) 2>$null
+      # 注意：$pid 是 PowerShell 的只读自动变量，不能拿来接值
+      $childPid = 0
+      $first = ("$out" -split "`n")[0]
+      if ($first -and [int]::TryParse($first.Trim(), [ref]$childPid) -and $childPid -gt 0) {
+        return $childPid
+      }
+    } catch { }
+  }
+
+  # 回退：WMI/CIM 创建（会产生控制台窗口，但至少能起）
   $cmdLine = 'cmd.exe /c "' + $cmdPath + '"'
   $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
     CommandLine      = $cmdLine
