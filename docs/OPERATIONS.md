@@ -335,3 +335,19 @@ Hermes_Gateway）可能同样静默失效，需要时各自核对。
 2. 有 000 就去 `logs/boot-YYYYMMDD.log` 看最后一次启动段落是否在你操作之前
 3. `tail -3 logs/zebra-admin.log`：出现 `^C` 就是被人打断，不是崩溃
 4. 用 `start-hidden.ps1` 重起（幂等，已在跑的会跳过）
+
+### 别用 MainWindowHandle 判断「有没有黑框」
+
+控制台程序的窗口属于 `conhost.exe`，不是它自己，所以
+`Get-Process cmd | ? MainWindowHandle -ne 0` **永远是 0**，看着像"没有窗口"，其实桌面上有。
+我因为这个错误判断，先说"已经没有黑框了"，结果用户关掉那 5 个窗口后服务全挂。
+
+正确判断（枚举窗口类）：
+
+```python
+# 见 deploy/local/list-console-windows.py
+class == "ConsoleWindowClass" and IsWindowVisible(hwnd)
+```
+
+当前实现：服务由 `spawn_detached.py`（DETACHED_PROCESS）拉起，实测可见控制台窗口 0 个、
+5 个端口正常。自检脚本：`deploy\local\status.cmd`。
