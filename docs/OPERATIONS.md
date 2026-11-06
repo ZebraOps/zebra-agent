@@ -232,3 +232,28 @@ PY
 
 这不是理论问题：2026-11-06 切换成 start-all 启动时就踩到了——`stack.env` 里带着一个旧的
 `SECRET_KEY`，与 `JWT_SECRET` 不同，整站登录后全 401。
+
+## 所有 /rbac、/cicd 请求 502（但直连 4121 正常）
+
+现象：浏览器/curl 访问 `https://zebra.zops.org.cn/rbac/login/access-token` 返回 **502 Bad Gateway**
+（nginx 页面），但本机 `curl http://127.0.0.1:4121/rbac/login/access-token` 是 **200**。
+
+根因：**nginx 缓存了网关容器的旧 IP**。`upstream gateway { server gateway:4121; }` 这种写法只在
+nginx 启动时解析一次域名；`docker compose up --force-recreate`（换镜像、改配置都会触发）会给
+网关分配新 IP，而 nginx 还指着旧 IP → 连不上 → 502。
+
+修法（已落地在 `deploy/nginx/default.conf`）：把 upstream 换成变量 + Docker 内置 DNS，
+让 nginx 按 10s TTL 重新解析：
+
+```nginx
+resolver 127.0.0.11 valid=10s ipv6=off;
+server {
+    set $zb_gateway gateway:4121;
+    location /rbac/ { proxy_pass http://$zb_gateway; ... }
+}
+```
+
+临时救急（不用改配置时）：`docker exec zebra-edge nginx -s reload`。
+
+**怎么区分是谁的锅**：`docker exec zebra-edge wget -qO- http://gateway:4121/` 能拿到 401 =
+容器网络通，问题在 nginx 的解析；连不上 = 网关真的挂了。
