@@ -395,3 +395,52 @@ organizations / positions 共 **9 个列表接口**都有同样写法，表现�
 修法：新增 `app/core/pagination.py: page_to_skip(current, size) = (current-1)*size`，
 9 处统一改用；`tests/test_users.py::test_list_users_pagination` 原来把 bug 当预期
 （第 1 页断言返回第 2 条），已改为正确语义并补第 2 页与默认页断言。RBAC `107 passed`。
+
+---
+
+## 2026-11-07 第五批：发布可见性（版本 / 改动资源 / 回滚）+ 模板创建人
+
+### 做了什么
+
+| 能力 | 实现 |
+| --- | --- |
+| 看到发布版本 | 列表新增「版本」列（镜像 tag，发布产物就是它）；详情里叫「发布版本」 |
+| 看到改了哪些资源 | `applyYAMLResources` 逐个资源记录 `created/updated` 与镜像前后值，落 `deploy_tasks.changes`（JSON） |
+| 一键回滚上一版本 | `POST /api/deploys/:id/rollback?target=previous`：取同应用同环境的上一个 SUCCESS 任务，沿用它的镜像 tag、跳过 Jenkins、新建一条任务（`skip_build=1`、`rollback_from=<id>`） |
+| 回滚目标可见 | `GET /api/deploys/:id/previous-success`，没有则返回 null，页面禁用按钮 |
+| 模板创建人 | 构建模板创建人只读、默认当前登录用户；部署模板新增创建人/修改人列（此前 Creator 一列从来没写过） |
+
+创建人/修改人由**网关注入的 X-User-Name** 落库：CICD 自己不解 token，前端传什么都不认。
+
+### 实测（真跑）
+
+```text
+任务 24（正常发布）SUCCESS
+  changes: [{"kind":"Deployment","namespace":"default","name":"zebra-demo","action":"updated",
+             "before":"...todo-service:20261106220553","after":"...todo-service:20261107001803"}]
+
+任务 24 详情 → 回滚到上一版本（20261106220553）
+  → 新建任务 26：skip_build=true, rollback_from=21, tag 20261106220553 → SUCCESS
+  changes: 20261107001803 → 20261106220553（镜像确实退回去了）
+```
+
+模板：创建部署模板后 `creator=admin / updater=admin`（网关身份），删除测试数据。
+
+### 顺带修：YAML 整数导致 worker 反复重启同一任务
+
+`yaml.v2` 把 `containerPort: 8000` 解析成 `int`，而 k8s 的 `DeepCopyJSONValue` 只认
+`int64/float64`，碰上 `int` 直接 panic → asynq 判失败重试 → 同一条任务在
+BUILDING/DEPLOYING 之间来回跳，日志里只有一段 goroutine 栈。
+
+修法：解析后过一次 JSON 往返（`toJSONCompatibleMap`）把类型收敛成 JSON 原生类型；
+`deploymentImageFrom` 也改成不用 `unstructured.NestedSlice`（它内部会深拷贝）。
+补了回归用例 `TestApplyYamlTypes_NoPanicOnIntPorts`。
+
+### 还没做（下一轮候选，按优先级）
+
+1. **并发互斥**：同一「应用 × 环境」同时只允许一个进行中的任务，否则两次发布会互相覆盖
+2. 发布前 server-side dry-run，预览将改动的资源（现在只能事后看 changes）
+3. 回滚/发布后等 Pod 就绪 + 健康检查，而不是「Deployment 创建成功即成功」
+4. 任务记录「谁发的」（现在只有模板有创建人，任务没有）
+5. changes 覆盖 ConfigMap/Service/HPA 的内容级差异（目前只有镜像前后）
+6. 生产环境发布加审批闸门；发布结果推飞书
