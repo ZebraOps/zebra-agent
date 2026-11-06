@@ -206,3 +206,29 @@ Dockerfile 内容与 compose 里的 `dockerfile_inline` 保持一致即可。
 docker images --format '{{.CreatedSince}} {{.Repository}}:{{.Tag}}' | grep zebra
 docker inspect zebra-gateway --format '{{.Image}}'   # 与上面的 IMAGE ID 对比
 ```
+
+## 登录成功后所有接口 401（登录页打转）
+
+现象：能登录（`POST /rbac/login/access-token` 返回 token），但进入首页后所有接口都是 401，
+前端不断被踢回登录页。
+
+根因：**RBAC 与 Gateway 的 JWT 密钥不一致**。RBAC 用 `SECRET_KEY` 签发，Gateway 用
+`JWT_SECRET` 验签，只要两个值不同，签出来的 token 在网关侧就是「无效的 Token」。
+
+自检（不打印密钥，只比哈希）：
+
+```bash
+cd F:/code/zebraAgent
+docker exec zebra-gateway sh -c 'echo -n "$ZEBRA_GW_APP_JWTSECRET" | sha256sum'
+python - <<'PY'
+import hashlib, re, pathlib
+v = [l for l in pathlib.Path("deploy/local/stack.env").read_text(encoding="utf-8").splitlines() if l.startswith("export SECRET_KEY=")][0].split("=",1)[1]
+print(hashlib.sha256(v.encode()).hexdigest())
+PY
+```
+
+两个哈希必须一致。不一致就把 `stack.env` 的 `SECRET_KEY` 改成 `deploy/.env` 里 `JWT_SECRET` 的值，
+再重启 RBAC（`start-all.ps1 -SkipDocker -SkipFrontend` 会只拉起缺的服务，不会重启动过的）。
+
+这不是理论问题：2026-11-06 切换成 start-all 启动时就踩到了——`stack.env` 里带着一个旧的
+`SECRET_KEY`，与 `JWT_SECRET` 不同，整站登录后全 401。
