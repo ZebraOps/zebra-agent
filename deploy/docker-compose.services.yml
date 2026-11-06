@@ -76,9 +76,11 @@ services:
       ZEBRA_APP_JENKINSUSER: admin
       ZEBRA_APP_JENKINSPASS: ${JENKINS_ADMIN_PASS}
       ZEBRA_APP_HARBORURL: zebra-registry:5000
-      # 队列用的 Redis 在本机（Windows 服务），容器通过 Docker 的 host 网关访问；
-      # 原来写死 192.168.192.87 这个 LAN 地址，换网段后连不上，asynq 会每秒重试把 CPU 打满。
-      ZEBRA_REDIS_ADDR: host.docker.internal:6379
+      # 队列用的 Redis。本机 Windows 上装的是 Redis 3.0.504，asynq 的 Lua 脚本
+      # （zadd/args 拼装）在 3.x 上直接报 "Wrong number of args calling Redis command
+      # From Lua"，任务永远入不了队——所以这里指向 docker 里的 redis:7（容器名
+      # zebra-redis7，同一个 infra 网络，端口 6379）。
+      ZEBRA_REDIS_ADDR: zebra-redis7:6379
       # 2026-11-04 加固：Redis 已设 requirepass + 只绑回环。密码在 deploy/.env 的 REDIS_PASSWORD，
       # 由 docker compose 从 .env 插值，不进仓库、不写进镜像。
       ZEBRA_REDIS_PASSWORD: ${REDIS_PASSWORD}
