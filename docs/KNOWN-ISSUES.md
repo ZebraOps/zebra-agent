@@ -343,3 +343,21 @@ preflight(应用=演示应用, 环境=开发环境)
 下次打开又变回去。
 
 剩余登记项（未做）：复制配置到其它环境、阻断项跳转、应用列表的更多筛选。
+
+### 续二：部署配置「复制到其它环境」+ 阻断项可跳转
+
+```
+POST /api/application/template/:id/copy  {target_environment_ids:[3,4]}
+  → created=2  skipped=null
+再次调用 → created=0  skipped=[3,4]        ← 已存在的环境不覆盖
+目标为空 → 400 请至少选择一个目标环境
+
+复制后描述自动改名：
+  1 env2 开发环境：zebra-demo-build + todo-service-deploy
+  5 env3 预发环境：zebra-demo-build + todo-service-deploy
+```
+
+前端：部署配置每行新增「复制」，弹窗先预览源配置（构建源/模板/集群/命名空间），
+多选目标环境；阻断提示里补了「去应用管理」「去模板配置」两个入口。
+
+仍未做：应用列表除仓库外的筛选。
