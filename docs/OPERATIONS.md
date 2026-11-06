@@ -287,3 +287,51 @@ docker exec zebra-control-plane kubectl delete pod -n default -l app=zebra-demo 
 Jenkins 推镜像时用的是**宿主机** docker daemon（挂载 docker.sock），对它来说
 `localhost:5000` 就是本机 registry，能直接 push；但 kind 节点是另一个容器，
 它眼里的 localhost 是自己，只能走网桥地址。
+
+## 本地栈「突然挂了」但 docker ps 一切正常
+
+### 现象
+
+```
+4120 / 4122 / 4124 / 4125 / 4126 全部 000（连接被拒）
+docker ps：cicd / gateway / pg / redis / jenkins / registry 全部 Up
+zebra-admin.log 里有一行 ^C
+```
+
+### 根因
+
+`start-all.ps1` 用 `start /b` 起服务，这些进程**属于调用它的那个控制台**。
+如果在被托管的终端里直接跑 ps1（Hermes 终端、CI agent、SSH 会话），那边一旦
+超时 / Ctrl+C / 会话回收，信号发给整个控制台进程组 → 5 个 Python/Vite 服务一起消失，
+而 Docker 容器由服务管理器托管，毫发无损。
+
+这不是服务自己崩的，别去翻应用日志。
+
+### 正确启动方式
+
+```powershell
+# 脱离当前终端（新进程组 + 隐藏窗口），已验证：起好后让调用方终端超时被 kill，服务仍在
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/start-hidden.ps1
+powershell ... -File start-hidden.ps1 -Args '-SkipDocker'
+```
+
+它只是 `Start-Process powershell -WindowStyle Hidden -File start-all.ps1`，
+**不要**在托管终端里直接 `-File start-all.ps1`（那正是会被带走的用法）。
+
+### 开机自启
+
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\ZebraOps-LocalStack.cmd`
+→ `deploy/local/startup-autostart.cmd` → `start-hidden.ps1`。
+
+**这台机器上 WScript.Shell.Run 不可靠**：`cscript //nologo xxx.vbs` 返回 0，
+但 powershell 根本没启动、boot 日志没有新段落，排查不到原因。原 `startup-autostart.vbs`
+就是这个毛病，已换成 .cmd。顺带一提：Startup 目录里其它 `.vbs`（cloudflared、
+Hermes_Gateway）可能同样静默失效，需要时各自核对。
+
+### 排查顺序
+
+1. `for p in 4120 4122 4124 4125 4126; do curl -s -o /dev/null -w "$p=%{http_code}
+" http://127.0.0.1:$p/; done`
+2. 有 000 就去 `logs/boot-YYYYMMDD.log` 看最后一次启动段落是否在你操作之前
+3. `tail -3 logs/zebra-admin.log`：出现 `^C` 就是被人打断，不是崩溃
+4. 用 `start-hidden.ps1` 重起（幂等，已在跑的会跳过）
