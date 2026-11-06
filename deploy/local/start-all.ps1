@@ -82,35 +82,61 @@ function Wait-Port([int]$port, [string]$name, [int]$timeoutSec = 40) {
 # 这种只差大小写的重复键，Start-Process 组装子进程环境时会抛「已添加项。字典中的关键字」。
 # 也不用 cmd /c 直接拼命令行：引号 + 重定向混在一起，cmd 的 /c 解析会吃掉引号，
 # 结果就是进程瞬间退出、日志文件是空的（踩过）。落成 .cmd 文件最稳，还能手工排查。
-function Start-CmdFile([string]$cmdPath, [string]$workDir) {
-  # 优先用 Python 的 DETACHED_PROCESS 拉起启动器：控制台程序不再分配窗口，
-  # 桌面上不会出现 5 个黑框（那些窗口关掉就等于杀服务，用户只能供着）。
-  # 顺带也解决了「子进程握着调用方 stdout 导致命令不返回」的老问题。
+function Start-ServiceProcess {
+  param(
+    [string]$Key,
+    [string]$WorkDir,
+    [string[]]$EnvLines,
+    [string]$Exe,
+    [string[]]$ArgList
+  )
+
+  # 直接 spawn 目标进程，不经 cmd、不经 start /b。
+  # 只有这样才能保证它不申请控制台：这台机器的默认终端是 Windows Terminal，
+  # 控制台程序一申请控制台就会多出一个标题为 "cmd" 的终端窗口，关掉等于杀服务。
+  # （DETACHED_PROCESS 见 spawn_detached.py）
+  $envMap = @{}
+  foreach ($line in $EnvLines) {
+    if ($line -match '^\s*([^=]+)=(.*)$') { $envMap[$matches[1].Trim()] = $matches[2] }
+  }
+
+  # python.exe 是控制台程序：即使 DETACHED_PROCESS 也可能被 Windows Terminal 接走，
+  # 桌面上就多出「F:\...\python.exe」窗口。pythonw.exe 是无控制台子系统版本，
+  # 标准句柄已经重定向到日志文件，日志照样有。
+  $spawnExe = $Exe
+  if ($spawnExe.ToLower().EndsWith('python.exe')) {
+    $pw = $spawnExe.Substring(0, $spawnExe.Length - 'python.exe'.Length) + 'pythonw.exe'
+    if (Test-Path $pw) { $spawnExe = $pw }
+  }
+
+  $specPath = Join-Path $LogDir ("{0}.json" -f $Key)
+  $spec = [ordered]@{
+    exe  = ($spawnExe -replace '/', '\')
+    args = @($ArgList)
+    cwd  = ($WorkDir -replace '/', '\')
+    log  = (Join-Path $LogDir ("{0}.log" -f $Key))
+    env  = $envMap
+  }
+  $spec | ConvertTo-Json -Depth 6 | Set-Content -Path $specPath -Encoding utf8
+
   $spawner = Join-Path $PSScriptRoot 'spawn_detached.py'
-  $runtime = $null
-  if (Get-Command py -ErrorAction SilentlyContinue)          { $runtime = @('py', '-3') }
-  elseif (Get-Command python -ErrorAction SilentlyContinue)  { $runtime = @('python') }
-
-  if ($runtime -and (Test-Path $spawner)) {
-    try {
-      $out = & $runtime[0] @($runtime[1..($runtime.Count - 1)] + @($spawner, $cmdPath, $workDir)) 2>$null
-      # 注意：$pid 是 PowerShell 的只读自动变量，不能拿来接值
-      $childPid = 0
-      $first = ("$out" -split "`n")[0]
-      if ($first -and [int]::TryParse($first.Trim(), [ref]$childPid) -and $childPid -gt 0) {
-        return $childPid
-      }
-    } catch { }
+  $rtExe = $null; $rtPre = @()
+  if (Get-Command py -ErrorAction SilentlyContinue) {
+    $rtExe = 'py'; $rtPre = @('-3')
+  } elseif (Get-Command python -ErrorAction SilentlyContinue) {
+    $rtExe = 'python'
+  }
+  if (-not $rtExe -or -not (Test-Path $spawner)) {
+    throw "无窗口启动需要 Python（py/python 未找到）或缺少 spawn_detached.py"
   }
 
-  # 回退：WMI/CIM 创建（会产生控制台窗口，但至少能起）
-  $cmdLine = 'cmd.exe /c "' + $cmdPath + '"'
-  $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-    CommandLine      = $cmdLine
-    CurrentDirectory = $workDir
-  }
-  if ($r.ReturnValue -ne 0) { throw "创建进程失败，ReturnValue=$($r.ReturnValue)" }
-  return $r.ProcessId
+  $out = & $rtExe @($rtPre + @($spawner, '--spec', $specPath)) 2>&1
+  if ($LASTEXITCODE -ne 0) { throw ("spawn 失败：" + (($out | Out-String).Trim())) }
+
+  $childPid = 0
+  $first = ("$out" -split "`n")[0]
+  if ($first -and [int]::TryParse($first.Trim(), [ref]$childPid)) { return $childPid }
+  return 0
 }
 
 function New-Launcher([string]$key, [string]$workDir, [string[]]$envLines, [string]$exe, [string[]]$argList) {
@@ -228,11 +254,14 @@ foreach ($svc in $pyServices) {
     continue
   }
   $workDir = $svc.WorkDir
-  $launcher = New-Launcher $svc.Key $workDir ($stackEnvLines + @("PG_DB=$($svc.PgDb)")) $py @(
-    '-m', 'uvicorn', $svc.Mod, '--host', '127.0.0.1', '--port', "$($svc.Port)"
-  )
-  Write-Log "→ 启动 $($svc.Name)（启动器 $launcher）"
-  $null = Start-CmdFile $launcher $workDir
+  $svcArgs = @('-m', 'uvicorn', $svc.Mod, '--host', '127.0.0.1', '--port', "$($svc.Port)")
+  Write-Log "→ 启动 $($svc.Name)（无窗口：$(Split-Path -Leaf $py) $($svcArgs -join ' ')）"
+  try {
+    $null = Start-ServiceProcess -Key $svc.Key -WorkDir $workDir `
+      -EnvLines ($stackEnvLines + @("PG_DB=$($svc.PgDb)")) -Exe $py -ArgList $svcArgs
+  } catch {
+    Write-Log "  ! $($svc.Name) 启动失败：$($_.Exception.Message)"
+  }
   $ok = Wait-Port $svc.Port $svc.Name 45
   [void]$results.Add([pscustomobject]@{ Name = $svc.Name; Port = $svc.Port; Up = $ok })
 }
@@ -253,9 +282,13 @@ if (-not $SkipFrontend) {
       Write-Log "  ! ZebraAdmin：找不到 node 或 vite（$viteBin）"
       Add-Result 'ZebraAdmin' 4120 $false
     } else {
-      $launcher = New-Launcher 'zebra-admin' $adminDir @() $nodeBin @($viteBin, '--port', '4120', '--host', '127.0.0.1')
-      Write-Log "→ 启动 ZebraAdmin（启动器 $launcher）"
-      $null = Start-CmdFile $launcher $adminDir
+      Write-Log "→ 启动 ZebraAdmin（无窗口：$nodeBin vite --port 4120）"
+      try {
+        $null = Start-ServiceProcess -Key 'zebra-admin' -WorkDir $adminDir `
+          -EnvLines @() -Exe $nodeBin -ArgList @($viteBin, '--port', '4120', '--host', '127.0.0.1')
+      } catch {
+        Write-Log "  ! ZebraAdmin 启动失败：$($_.Exception.Message)"
+      }
       $ok = Wait-Port 4120 'ZebraAdmin' 60
       Add-Result 'ZebraAdmin' 4120 $ok
     }

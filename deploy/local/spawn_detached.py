@@ -1,19 +1,24 @@
-"""以「完全脱离 + 无控制台窗口」的方式启动一个 .cmd 启动器。
+"""以「完全没有控制台」的方式启动一个服务进程。
 
-为什么需要它：
-  start-all.ps1 原来用 WMI（Win32_Process.Create）拉起每个服务的 cmd 启动器。
-  WMI 创建的进程属于当前用户会话，控制台程序会由系统分配一个**新的控制台窗口** ——
-  于是桌面上就出现 5 个黑框窗口（RBAC / RAG / agent_api / Xiaoma / ZebraAdmin）。
-  它们不是"多余的"，关掉就等于杀掉服务；用户看到却不敢关，很别扭。
+为什么必须自己 spawn、不用 cmd 中转：
+  start-all.ps1 原来用 WMI 拉 `cmd.exe /c 启动器.cmd`，启动器里再 `start /b` 拉 python/node。
+  这台机器的默认终端是 Windows Terminal，控制台程序一申请控制台就得到一个
+  CASCADIA_HOSTING_WINDOW_CLASS 窗口 —— 桌面上就是 5 个标题为 “cmd” 的终端窗口，
+  关掉任何一个等于杀掉对应服务。（这种窗口不是 ConsoleWindowClass，
+  用窗口类 ConsoleWindowClass 去查会误判「没有窗口」，别再那样判断。）
 
-  DETACHED_PROCESS 让子进程完全不拥有控制台，CREATE_NEW_PROCESS_GROUP 让它不受
-  调用者 Ctrl+C 影响；标准句柄全部指向 DEVNULL，所以调用方不会被管道卡住。
+  DETACHED_PROCESS + CREATE_NO_WINDOW 让子进程根本不申请控制台，
+  标准句柄直接指向日志文件与 DEVNULL，跟任何终端窗口都没有关系。
 
 用法（由 start-all.ps1 调用）：
-  python spawn_detached.py <启动器.cmd 绝对路径> <工作目录>
+  python spawn_detached.py --spec <spec.json>
+  spec.json = {"exe": "...", "args": [...], "cwd": "...", "log": "...", "env": {"K": "V"}}
 输出：子进程 PID（失败时非 0 退出码）
 """
 
+import argparse
+import json
+import os
 import subprocess
 import sys
 
@@ -22,24 +27,52 @@ CREATE_NEW_PROCESS_GROUP = 0x00000200
 CREATE_NO_WINDOW = 0x08000000
 
 
-def main() -> int:
-    if len(sys.argv) < 3:
-        print("usage: spawn_detached.py <launcher.cmd> <workdir>", file=sys.stderr)
-        return 2
+def spawn_from_spec(spec_path: str) -> int:
+    # PowerShell 5.1 的 Set-Content -Encoding utf8 会带 BOM，用 utf-8-sig 兼容
+    with open(spec_path, encoding="utf-8-sig") as f:
+        spec = json.load(f)
 
-    cmd_path, workdir = sys.argv[1], sys.argv[2]
+    exe = spec["exe"]
+    args = spec.get("args") or []
+    cwd = spec.get("cwd") or None
+    log_path = spec.get("log")
+    extra_env = spec.get("env") or {}
 
-    flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+    env = dict(os.environ)
+    env.update({str(k): str(v) for k, v in extra_env.items()})
+    env.setdefault("PYTHONUNBUFFERED", "1")
+
+    log = None
+    if log_path:
+        os.makedirs(os.path.dirname(log_path) or ".", exist_ok=True)
+        log = open(log_path, "ab", buffering=0)
+        out, err = log, log
+    else:
+        out = err = subprocess.DEVNULL
+
     proc = subprocess.Popen(
-        ["cmd.exe", "/c", cmd_path],
-        cwd=workdir,
+        [exe, *args],
+        cwd=cwd,
+        env=env,
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=flags,
+        stdout=out,
+        stderr=err,
+        creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW,
         close_fds=True,
     )
-    print(proc.pid)
+    return proc.pid
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--spec", required=True)
+    ns = ap.parse_args()
+    try:
+        pid = spawn_from_spec(ns.spec)
+    except Exception as exc:  # 让 PowerShell 端拿到非 0 退出码
+        print(f"spawn failed: {exc}", file=sys.stderr)
+        return 1
+    print(pid)
     return 0
 
 
