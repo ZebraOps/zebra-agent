@@ -172,9 +172,49 @@ env -u ZEBRA_GW_APP_PORT -u ZEBRA_GW_APP_DATABASEURL \
 | G17 | 中 | PUT 只改 `collection_id` 时不会重跑分块，`chunks.collection_id` 仍是旧集合，按集合过滤会漏 | `ZebraRAG endpoints/documents.py` |
 | G18 | 低 | 改集合的 `chunk_size` 不会重切已有文档，必须重新入库才生效 | `ZebraRAG collections.py` |
 | G15 | 低 | 同一 title+content 连续 POST 仍会建两条文档（去重涉及 409/返回已有的契约选择，未定） | `ZebraRAG endpoints/documents.py` |
-| C13 | 中 | 部署任务表没有 message 列，Harbor/构建失败原因只进日志与 Asynq LastErr，**页面看不到** | `ZebraCICD model.DeployTask` |
+| C13 | ✅ 已修（2026-11-06） | 部署任务表没有 message 列，Harbor/构建失败原因只进日志与 Asynq LastErr，**页面看不到** | 已加 `message` 列 + `deploy_task_events` 时间线 + 列表/详情页 |
 | C14 | 低 | C10 的校验只在 handler 层，`service.CreateDeploymentTemplate` 被直接调用时不过校验（当前无其它调用方） | `ZebraCICD api/deploymentTemplateApi.go` |
 | C15 | 低 | Harbor 客户端仍无认证支持，配了 token 的 Harbor 只会稳定 401 | `ZebraCICD core/harbor.go` |
 | W10 | 低 | `seedFromConfig` 里 `Count`/`db.Create` 的 error 被忽略 | `ZebraGateway cmd/cli/main.go:331` |
 | W9 | 低 | CLI 三处修复无单测（`cmd/cli` 无测试基建）；`docs/swagger.json` 自 W5 起未重新生成 | `ZebraGateway cmd/cli` |
 | R8 | 低 | R6 的并发用「打桩预检查 + 真实唯一约束」模拟，未起真实并发压测 | `ZebraRBAC tests/test_regressions_r6_r7.py` |
+
+## 2026-11-06 发布系统专项（第一块）
+
+按「一块一块做、先把发布系统做扎实」的要求，这一轮只动发布链路。
+
+### 做完了什么
+
+| 事项 | 结果 |
+|---|---|
+| **C13 失败原因可见** | `deploy_tasks.message` 落库；列表直接显示「说明 / 失败原因」，失败行为红色 |
+| **状态时间线** | 新表 `deploy_task_events`，每次迁移记 from/to/message/时间；详情抽屉用 Timeline 画出来（含 Asynq 重试形成的 FAILED→BUILDING→FAILED） |
+| **服务端列表** | `GET /api/deploys`（分页 + 状态/应用/环境筛选）；前端不再靠 sessionStorage 里的 id 逐个轮询，换机器/换人也能看到历史 |
+| **入队失败不再装死** | Redis 不可用时任务原来永远停在 PENDING；现在直接落 FAILED 并写明「任务入队失败（队列不可用）」 |
+| **队列真正能用** | 本机 Redis 3.0.504 跑不了 asynq 的 Lua 脚本（`Wrong number of args calling Redis command From Lua`），部署任务根本入不了队。改成 docker 里单独跑 redis:7（`zebra-redis7`，已在 infra compose 里声明），CICD 连它 |
+
+测试：ZebraCICD 333 → **347 用例**全绿。前端 `tsc -b` + `vite build` 通过，antd 间距检查 0 处可疑。
+
+### 实测（真跑过一次）
+
+```
+POST /api/deploys → {"task_id":3}
+GET  /api/deploys → 3  FAILED | Jenkins构建失败: no build template found for repo 1
+GET  /api/deploys/3/events →
+  (空)→PENDING  任务已创建，排队等待执行
+  PENDING→BUILDING  开始Jenkins构建流程
+  BUILDING→FAILED  Jenkins构建失败: no build template found for repo 1
+  FAILED→BUILDING  开始Jenkins构建流程        ← Asynq 重试
+  BUILDING→FAILED  Jenkins构建失败: no build template found for repo 1
+```
+
+### 发布系统下一批（按影响排序）
+
+| ID | 严重度 | 问题 |
+|---|---|---|
+| C18 | 中 | 没有「重新发布」按钮：失败后只能原样重填表单再建一个任务 |
+| C19 | 中 | `log_path` 字段有但页面没入口，Jenkins 构建日志看不到，排障还得去 Jenkins 后台 |
+| C20 | 低 | 列表没有关键字搜索（任务ID / 镜像名 / Deployment 名） |
+| C21 | 低 | 时间线没算每步耗时；只能看到绝对时间，看不出「卡在哪一步」 |
+| C14 | 低 | 模板校验只在 handler 层，service 直调不过校验 |
+| C15 | 低 | Harbor 客户端无认证支持，配了 token 的 Harbor 会稳定 401 |
