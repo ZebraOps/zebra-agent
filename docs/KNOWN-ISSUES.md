@@ -324,3 +324,22 @@ SUCCESS，Pod 1/1。未配镜像的应用（待办服务）被拦在提交前，
 2. 「复制配置到其它环境」没有，多环境要重复填。
 3. 阻断项里「仓库没有构建模板」这类问题只能人工去模板页处理，告警文本没带跳转。
 4. 应用管理列表暂无「按仓库」之外的筛选（语言、负责人、是否有部署配置）。
+
+### 续：部署目标也归到「应用 × 环境」（原登记的第 1 条）
+
+`application_deployments` 新增 `k8s_cluster_id` / `k8s_namespace`，preflight 一并解析，
+发布表单选完应用+环境就把集群和命名空间填好（可覆盖）。
+
+```
+preflight(应用=演示应用, 环境=开发环境)
+  k8s_cluster_id=1  k8s_cluster_name="kind-zebra [local]"  k8s_namespace=default
+任务 21（只填了 Git 引用）→ SUCCESS，finished_at 22:06:27
+```
+
+集群配了但库里不存在 → 直接进阻断项，不再等到 apply 才报 connection refused。
+
+顺带修掉一个被含糊的 bug：`UpdateApplicationDeployment` 只 copy 了模板和描述，
+`build_source`、平台凭据、集群、命名空间改了都不落库——保存弹「成功」，
+下次打开又变回去。
+
+剩余登记项（未做）：复制配置到其它环境、阻断项跳转、应用列表的更多筛选。
