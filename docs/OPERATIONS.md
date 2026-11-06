@@ -257,3 +257,33 @@ server {
 
 **怎么区分是谁的锅**：`docker exec zebra-edge wget -qO- http://gateway:4121/` 能拿到 401 =
 容器网络通，问题在 nginx 的解析；连不上 = 网关真的挂了。
+
+## 让 kind 节点能拉本地 registry（http://172.19.0.1:5000）
+
+本地镜像仓库是 `registry:2`，只开 HTTP；kind 节点的 containerd 默认只认 HTTPS，
+结果 Pod 一直 `ImagePullBackOff`，而 Deployment 本身是「部署成功」的——
+这种分裂最容易被误判成应用问题。
+
+在 **kind 节点容器内**做两件事（节点一旦重建就要重做）：
+
+```bash
+docker exec zebra-control-plane sh -c 'mkdir -p "/etc/containerd/certs.d/172.19.0.1:5000" && cat > "/etc/containerd/certs.d/172.19.0.1:5000/hosts.toml" <<TOML
+server = "http://172.19.0.1:5000"
+
+[host."http://172.19.0.1:5000"]
+  capabilities = ["pull", "resolve"]
+  skip_verify = true
+TOML'
+
+# 让 containerd 读取 certs.d（已有 config_path 就跳过）
+docker exec zebra-control-plane sh -c "grep -q config_path /etc/containerd/config.toml || \
+  printf '\n[plugins.\"io.containerd.grpc.v1.cri\".registry]\n  config_path = \"/etc/containerd/certs.d\"\n' >> /etc/containerd/config.toml"
+
+docker exec zebra-control-plane systemctl restart containerd
+docker exec zebra-control-plane kubectl delete pod -n default -l app=zebra-demo --wait=false
+```
+
+为什么要用 `172.19.0.1`（docker 网桥地址）而不是 `localhost:5000`：
+Jenkins 推镜像时用的是**宿主机** docker daemon（挂载 docker.sock），对它来说
+`localhost:5000` 就是本机 registry，能直接 push；但 kind 节点是另一个容器，
+它眼里的 localhost 是自己，只能走网桥地址。
