@@ -351,3 +351,17 @@ class == "ConsoleWindowClass" and IsWindowVisible(hwnd)
 
 当前实现：服务由 `spawn_detached.py`（DETACHED_PROCESS）拉起，实测可见控制台窗口 0 个、
 5 个端口正常。自检脚本：`deploy\local\status.cmd`。
+
+### 为什么「窗口」这么难消掉（两个叠加的坑）
+
+1. **判断方法错**：只枚举 `ConsoleWindowClass` 会漏。这台机器的默认终端是
+   **Windows Terminal**，窗口类是 `CASCADIA_HOSTING_WINDOW_CLASS`，标题就是
+   `F:\...\python.exe` 或 `cmd`。看到「0 个控制台窗口」不等于桌面上没窗口。
+2. **python.exe 是控制台子系统程序**：即便用 `DETACHED_PROCESS` 起，仍可能被
+   Windows Terminal 接走。真正的解法是用同目录的 **`pythonw.exe`**（无控制台子系统），
+   标准句柄已重定向到 `logs/<key>.log`，日志不受影响。
+
+最终形态：`spawn_detached.py --spec logs/<key>.json` 直接 spawn 目标进程
+（不经 cmd、不经 `start /b`），python 服务用 pythonw.exe。
+验证：`deploy/local/list-console-windows.py` 应显示与本项目相关的窗口 0 个，
+`status.cmd` 8 个端口正常。
