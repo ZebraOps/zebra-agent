@@ -283,3 +283,44 @@ Pod `ImagePullBackOff`，而 Deployment 本身显示成功。配置方法写在
 - 构建模板 1 `zebra-demo-build`（checkout → docker build → push → curl verify）
 - 部署模板 1 `todo-service-deploy`（单副本 Deployment，镜像带 `{{IMAGE_TAG}}`）
 - 环境：开发 / 预发 / 生产（此前 environments 表为空，发布表单根本选不了环境）
+
+---
+
+## 2026-11-06 第三批：应用管理接进发布链路（用户选 A）
+
+### 做了什么
+
+「应用管理」此前是个孤岛：能建应用、能填部署配置，但没有任何代码读它——
+发布任务表单的 Jenkins 任务名、Harbor 项目、镜像名全靠手填，后端 pipeline 一律取
+「仓库的第一个模板」。现在改成以「应用 × 环境」的部署配置为准：
+
+```
+选应用 + 环境  →  GET /api/deploys/preflight  →  Jenkins 任务 / 构建模板 / 部署模板 / 镜像 / Deployment
+                                                  阻断项(blockers) + 回退提示(warnings)
+```
+
+- 应用模型加 `image_name`、`harbor_project`（迁移自动加列）
+- `buildTemplateForTask` / `deploymentTemplateForTask`：优先部署配置指定的模板，没配才回退仓库第一个（并给出警告）
+- 创建任务只强制「应用 + 环境 + 集群」；配置不全直接 400，并把缺什么列出来
+- 前端表单：选完应用+环境就把解析结果摊出来（PreflightCard），阻断时「确定」置灰 + 提供「去应用管理」入口
+
+实测（任务 19 / 20）：只传 `{project_id: 3, env_id: 2, k8s_cluster_id: 1}` →
+`jenkins=zebra-demo-build`、`image=zebraops/todo-service`、`deploy=todo-service-deploy`，
+SUCCESS，Pod 1/1。未配镜像的应用（待办服务）被拦在提交前，`4 项待补`。
+
+### 顺手修掉的 5 个真缺陷
+
+| 问题 | 根因 | 影响 |
+|---|---|---|
+| 应用管理「部署配置」接口一律 500 | 仓储层 `Preload("K8sCluster")`，但模型里这个关联早被注释掉 → gorm `unsupported relations` | 写库其实成功了，前端却报错，用户以为没配上；这条链路从上线起就是坏的 |
+| 应用管理页永远「还没有数据」 | 前端 `if (!effectiveRepo) return []`，而只有在「恰好一个仓库」时才自动选中仓库 | 两个仓库以上，页面永远是空表（后端其实已支持不传 repo_id） |
+| 发布任务列表分页 / 状态筛选静默失效 | `http.get(url, { params })` ——本项目 `http.get` 第二参本身就是 query，等于发了 `params[page]=1` | 后端忽略这些参数，永远返回第 1 页，筛选看起来「没反应」 |
+| 结束时间显示 `0001-01-01 08:05:43` | `time.Time` 零值序列化后前端直接渲染 | 进行中的任务显示一个荒唐的结束时间 |
+| 检查卡（`.zb-check`）用 `position: sticky; bottom: 0` | 弹窗内浮在视口底部，盖住最后一行字段 | 「Git 引用」看得见点不到；改成文档流 |
+
+### 仍未做（登记）
+
+1. 同一应用在不同环境**不能指定不同 K8s 集群/命名空间**——`application_deployments` 里没有这两个字段，目前只能按每次任务手选。
+2. 「复制配置到其它环境」没有，多环境要重复填。
+3. 阻断项里「仓库没有构建模板」这类问题只能人工去模板页处理，告警文本没带跳转。
+4. 应用管理列表暂无「按仓库」之外的筛选（语言、负责人、是否有部署配置）。
