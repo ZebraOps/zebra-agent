@@ -522,3 +522,40 @@ CICD 全量 366 个用例通过。
 
 - 健康检查探针之外的业务校验（HTTP /health 200）没有；目前只看 K8s readiness
 - 就绪等待期间任务停在 DEPLOYING，页面上看不出"还要等多久"，可以把 rollout 进度写进 message
+
+---
+
+## 2026-11-07 第八批：应用健康检查 + 就绪进度
+
+### 1. Pod Ready ≠ 应用可用
+
+readiness 只说明容器活着；应用可能 500、依赖没连上。现在 Pod 就绪后再探一次应用：
+
+```text
+取 Deployment 的 selector → 找 Ready 的 Pod
+经 API Server 的 Pod proxy 发 GET http://<pod>:<containerPort><health_check_url>
+（kind 里 CICD 容器路由不到 Pod IP，只有 proxy 这条通路稳定）
+200~299 通过；默认 30s 内每 3s 重试
+```
+
+健康检查来自「应用管理」的 `health_check_type` / `health_check_url`；
+没配或类型不是 http 就跳过，**不会假装检查过**。
+
+实测任务 29：
+`部署成功完成：default/zebra-demo 已就绪（1/1 Pod），健康检查通过（GET /health 200）`
+
+### 2. 就绪进度写进说明
+
+任务停在 DEPLOYING 时，message 每 10 秒更新一次：
+`default/zebra-demo 等待就绪：期望 1 副本，已更新 1、可用 0、不可用 1（已等 15s）`
+—— 用户能看出还在推进，不是卡死。只更新 message，不动状态，避免时间线被刷屏。
+
+### 测试
+
+fake clientset 覆盖：进度回调至少触发一次、未配置健康检查时跳过、容器秒起（不写进度）。
+CICD 全量 **368 个用例通过**。
+
+### 仍未做
+
+- 健康检查只探第一个 Ready Pod，不做全副本巡检
+- 健康检查失败时的任务不会自动回滚（可以接「失败即回滚上一版本」）
