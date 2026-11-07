@@ -940,3 +940,36 @@ fetched 10 / created 0 / updated 8 / skipped 2      再次（幂等 + 过滤僵�
 
 **巡检**：写脚本量 16 个列表页「最后一个单元格右边界 vs 表格右边界」（1280 视口），
 现在全部 0px 溢出。脚本留在 `%TEMP%/audit_action_cols.py`，以后加页面可以再跑。
+
+---
+
+## 2026-11-07 第十九批：Git 引用自动拉取 + 按项目导入 + 操作列巡检脚本
+
+### 1. 构建任务的 Git 引用不再手敲
+
+`GET /api/deploys/git-refs?application_id=&env_id=`：应用 → 仓库 → 仓库所属站点 → 分支/标签。
+用哪种由部署配置的 `build_source` 决定，前端把字段名直接显示成「Git 引用（分支）」或「（标签）」，
+默认分支自动选中并带短 SHA。拉不到时退回手填，失败原因写在 tooltip 里（不卡死表单）。
+
+实测：应用 3 / 预发 → kind=branch，refs=['main']；字段类型从 Input 变为 Select，
+显示 `main（默认） d6013b42`。
+
+### 2. 项目管理支持「从代码仓库导入」
+
+- `GET /api/git-servers/:id/projects?search=&page=&size=10`：服务端分页 + 搜索，带 `imported` 标记
+- `POST /api/git-servers/:id/import-repos {project_ids}`：按 external_id 导入，已存在则更新元信息
+- 弹窗默认选「已配令牌且测试通过」的站点——否则一进来就是空表（默认选了没令牌的本地 GitLab）
+
+实测：云上站点 8 条（10 条请求里 2 条计划删除被过滤），状态列正确区分已导入/未导入，搜索 `zebra` 命中 7 条。
+
+### 3. 操作列巡检脚本进仓库
+
+`ZebraAdmin/scripts/audit-table-actions.py`：连已有 Chrome（`--remote-debugging-port`），
+按路由表自动发现页面，检查三类问题：格内溢出（按钮比列宽宽）/ 末按钮超格 / 可滚动但操作列未 fixed。
+`--strict` 返回非 0。
+
+它扫出两处新问题并已修：`agent/models` 表格缺 `scroll` → 操作列整体溢出（1280 视口超 429px）；
+`agent/memory` 归档表 90px 操作列装不下「恢复」按钮。
+
+写脚本时踩到自己的坑：`page.evaluate("([t]) => …", token)` 传字符串时会被当成可迭代对象，
+只取到首字母 → localStorage 里存了 `"e"`，页面直接跳登录。改成 `(t) => …` 才对。
