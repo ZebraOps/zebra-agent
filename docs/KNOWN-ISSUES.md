@@ -592,3 +592,43 @@ CICD 全量 **368 个用例通过**。
 | 致命 Pod 判定没排除旧 ReplicaSet | 一次模板写错留下拉不到镜像的旧 Pod，之后**每次发布都误判失败**（新 Pod 明明起来了） | 只认与当前模板一致的 ReplicaSet 的 Pod（`currentPodTemplateHash`），健康检查同样处理；补回归用例 |
 
 CICD 全量用例通过；实测最终状态：任务 35 SUCCESS「已就绪（1/1 Pod），健康检查通过（GET /health 200）」。
+
+---
+
+## 2026-11-07 第十批：取消任务 / 发起人 / 任意版本回滚
+
+按优先级做了 1、2、3。
+
+### 1. 取消进行中的任务（补上互斥的逃生舱）
+
+- 新增 `CANCELLED` 终态：PENDING / BUILDING / PUSHING / DEPLOYING 都能取消
+- 协作式取消：`CancelTask` 只落状态，worker 在每个阶段边界和两个等待循环
+  （`waitForJenkinsBuild` 10s 一轮、`waitForRollout` 5s 一轮）读到 CANCELLED 就退出
+- 取消后不会被 FAILED 覆盖：状态机拒绝 CANCELLED→FAILED 的迁移
+- `POST /api/deploys/:id/cancel`；前端列表与详情都有「取消」，二次确认并说明"已推的镜像不回退"
+
+实测：任务 36 建单 2 秒后取消 → `CANCELLED | admin 取消了任务`，之后 36 秒内状态没被 worker 覆盖；
+紧接着又发任务 37 成功，说明互斥锁已释放。
+
+### 2. 记录发起人
+
+`DeployTask.operator`，创建时取网关注入的 `X-User-Name`；回滚记操作人；
+自动回滚记 `system(auto-rollback)`。列表新增「操作人」列，详情显示「发起人」。
+
+### 3. 历史版本（回滚到任意版本）
+
+`GET /api/deploys/:id/versions` 返回同「应用 × 环境」的成功版本时间线（新→旧，最多 20 条）；
+详情抽屉里是一张表，每行「回滚到此版本」，走的是既有的 skip_build 回滚链路。
+
+实测 UI：任务 36 详情显示 `发起人 admin`、历史版本 6 条、点取消弹出确认，确认后提示「任务 #39 已取消」。
+
+### 状态机变更（供以后参考）
+
+```text
+PENDING   -> BUILDING | FAILED | CANCELLED
+BUILDING  -> PUSHING  | FAILED | CANCELLED
+PUSHING   -> DEPLOYING| FAILED | BUILDING | CANCELLED
+DEPLOYING -> SUCCESS  | FAILED | BUILDING | CANCELLED
+FAILED    -> BUILDING
+SUCCESS / CANCELLED -> （终态）
+```
