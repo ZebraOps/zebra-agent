@@ -673,3 +673,38 @@ CronJob      default/zebra-demo-nightly  applied
 ### 顺带
 
 回滚任务（skip_build）不再显示「查看构建日志」按钮——它本来就没有构建号，点了只会报错。
+
+---
+
+## 2026-11-07 第十二批：部署配置变更审计
+
+### 问题
+
+部署模板有 `deployment_template_histories`，部署配置什么都没有。
+于是「生产环境的部署模板被谁换成了 dev 的」「命名空间是谁改的」这类问题，
+只能翻 git 或者问人——而部署配置本来就不在 git 里。
+
+### 落地
+
+- 新表 `application_deployment_histories`：`action` / `operator` / `summary` / `snapshot`
+- 四个写入点：创建、修改、复制、删除（删除也要留痕）
+- 修改前先 `beforeSnapshot := *existingDeployment`——现有代码是**原地改**这个对象，
+  不先拷一份，diff 出来永远是"无变化"
+- 摘要只列真正变了的字段，避免整份配置糊上去把关键动作埋掉
+- `GET /api/application/template/:id/history`；前端部署配置行加「历史」，时间线展示
+
+实测：
+```
+[update] admin | 命名空间 default→zebra-test；健康检查全部Pod false→true
+[update] admin | 命名空间 zebra-test→default；健康检查全部Pod true→false
+```
+UI：抽屉「变更历史 · 配置 #5」两条，操作人、时间、摘要都对。
+
+### 顺带修的同类 bug（第三次出现）
+
+`CopyApplicationDeployment` 复制配置时又漏了两个新字段
+（`health_check_all_pods` / `auto_rollback_on_failure`）——
+复制过去的配置和源配置行为不一致。已在复制时显式带上。
+
+**规律**：每次往 `application_deployments` 加字段，Create/Update/Copy 三处都要检查。
+三次踩坑都是"新增字段后只改了 Update"。以后加字段先 grep 这三个函数。
