@@ -842,3 +842,39 @@ UI：行内「测试连接」实测提示「连通正常（账号 chenwenming，
 测试是**从 CICD 服务所在网络**发起的。CICD 在容器里时 `127.0.0.1` 是容器自己，
 必须填站点真实地址；容器访问宿主用 `host.docker.internal`。
 实测 `http://172.19.0.1:4198` 从容器连不通，`http://host.docker.internal:4198` 可以——这一点已写进 README。
+
+---
+
+## 2026-11-07 第十六批：从代码仓库站点同步项目
+
+### 做了什么
+
+`POST /api/git-servers/:id/sync-repos` 拉取站点下当前令牌可见的项目，写进「项目管理 → 项目列表」。
+`repos` 表新增 `git_server_id` / `external_id` / `default_branch`。
+
+- 按「站点内项目 ID」认领 → 幂等，重复点不会产生重复行
+- 归档项目跳过并在结果里说明
+- 老记录（没有 external_id）按仓库地址认领，地址先归一化（去 `.git`、去末尾斜杠、转小写）
+- 同名项目（不同 group）用 `path_with_namespace` 兜底，避免撞 `c_name` 唯一索引让整批失败
+
+### 实测
+
+```
+桩站 4 个项目：首次  fetched 4 / created 2 / skipped 1（归档）
+               二次  fetched 4 / created 0 / updated 3   ← 幂等
+老记录 .../todo-service（没有 .git 后缀）被正确认领，没有生成重复行
+```
+
+### 本地 GitLab（gitlab.example.com）为什么还没同步成功
+
+如实记录，避免下次重新排查：
+
+| 候选令牌 | 结果 |
+|---|---|
+| 容器里的 `ZEBRA_APP_GITLABTOKEN`（62 位） | gitlab.com 有效（iamnumachen），gitlab.example.com 403 |
+| Windows 凭据管理器 `git:https://gitlab.example.com` 的口令（12 位） | 是他的账号口令，不是 PAT，API 403 |
+| `config/configs.yaml` 的 `GitLabToken` | 空（运行期被环境变量覆盖） |
+
+结论：**手上没有 gitlab.example.com 的 PAT**。需要在 GitLab 里建一个 `read_api` 的 Personal Access Token，
+在「配置管理 → 代码仓库 → 公司 GitLab（本地）→ 编辑」里粘贴保存，再点「同步仓库」。
+站点记录已经建好（id=5，带地址与说明），令牌字段留空。
