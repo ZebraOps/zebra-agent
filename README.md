@@ -219,6 +219,19 @@ python mcp_server/rag_tool_check.py# 只验 rag_query 一个工具
 | C5 `envFrom` panic | 遇到 `secretRef` 直接 nil pointer | 按 configMapRef / secretRef 分支处理 |
 
 新增能力：**RAG 接入工具面**（`rag_query`）、**外部 MCP 接入 runtime**（常驻会话 + 前缀消歧）。
+
+**发布系统（CICD）单块做透**，能力清单见 [ZebraCICD/README](../ZebraCICD/README.md#-发布能力应用--环境驱动)，摘要：
+
+| 能力 | 一句话 |
+|---|---|
+| 应用 × 环境驱动 | 发布参数由部署配置解析，缺项在提交前就阻断 |
+| 就绪 + 健康检查 | Pod 真正就绪才算成功；状态码/响应体/请求头可配 |
+| 改动记录 | 记下这次实际改了哪些资源（ConfigMap 的 key 差异、Service 端口、各资源 apply 结果） |
+| 版本与回滚 | 可回滚到任意历史版本；可配「失败自动回滚」（默认关） |
+| 取消 | 进行中任务可取消，`CANCELLED` 终态不会被覆盖 |
+| 批量发布 | 同环境多应用串行，失败即停或继续 |
+| 审计 | 发起人、状态迁移、部署配置变更（含快照）全部落库 |
+| 更多资源类型 | StatefulSet / CronJob / Ingress 等走 dynamic client，未登记 kind 明确报错 |
 运维侧：边缘入口收敛、Redis 加固（只绑回环 + 强制密码 + 禁 `CONFIG`，详见 ZebraOps 运维笔记）。
 
 ## 已知限制
