@@ -55,26 +55,38 @@ def tunnel_alive() -> bool:
         return False
 
 
+def http_code(url: str, timeout: int) -> tuple[str, str]:
+    """取 HTTP 状态码。用 urllib 而不是 subprocess+curl：
+    后者每次都会拉起一个控制台程序，pythonw 下也会闪黑框（用户会看到 CMD 弹窗）。"""
+    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "zebra-watchdog/1.0"})
+    # 显式禁用系统代理：环境里配了 http(s)_proxy（Clash 7897），
+    # 走代理时 TLS 握手偶发超时会被误判成「站点挂了」，进而触发无谓的自愈重启。
+    # 不跟随跳转：Cloudflare Access 保护的页面返回 302 就算正常，
+    # 跟过去会落到登录页，那个页面在某些网络下会挂住直到超时（被误判为宕机）。
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401
+            return None
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return str(resp.status), ""
+    except urllib.error.HTTPError as e:
+        return str(e.code), ""
+    except Exception as e:  # noqa: BLE001
+        return "", f"{type(e).__name__}: {e}"[:80]
+
+
 def origin_alive() -> tuple[bool, str]:
     """本地源站是否活着（Docker → nginx 18080）"""
-    try:
-        r = subprocess.run(["curl", "-sS", "-o", os.devnull, "-m", "10", "-w", "%{http_code}", ORIGIN_URL],
-                           capture_output=True, text=True, timeout=20)
-        code = (r.stdout or "").strip()
-        return code == "200", f"origin HTTP {code or r.stderr.strip()[:60]}"
-    except Exception as e:  # noqa: BLE001
-        return False, f"origin {type(e).__name__}"
+    code, err = http_code(ORIGIN_URL, 10)
+    return code == "200", f"origin HTTP {code or err}"
 
 
 def public_alive() -> tuple[bool, str]:
     """公网入口：Cloudflare Access 保护下正常返回 302；5xx/超时算失败"""
-    try:
-        r = subprocess.run(["curl", "-sS", "-o", os.devnull, "-m", "15", "-w", "%{http_code}", PUBLIC_URL],
-                           capture_output=True, text=True, timeout=25)
-        code = (r.stdout or "").strip()
-        return code in ("200", "302"), f"public HTTP {code or 'n/a'}"
-    except Exception as e:  # noqa: BLE001
-        return False, f"public {type(e).__name__}"
+    code, err = http_code(PUBLIC_URL, 15)
+    return code in ("200", "302"), f"public HTTP {code or err}"
 
 
 def probe() -> tuple[bool, str]:
@@ -98,7 +110,8 @@ def probe() -> tuple[bool, str]:
 
 def run(cmd: str, timeout: int = 60) -> None:
     try:
-        subprocess.run(cmd, shell=True, timeout=timeout, capture_output=True)
+        subprocess.run(cmd, shell=True, timeout=timeout, capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except Exception as e:  # noqa: BLE001
         log(f"命令失败 {cmd}: {e}")
 
