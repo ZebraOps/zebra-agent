@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""一条命令跑完所有自检（静态一致性 + 权限矩阵 + 单元测试）。
+
+为什么要有：现在校验散在四五个脚本里，靠人记得跑，等于没有。
+改完代码跑 `python deploy/scripts/check-all.py`，几十秒内给一张结论表。
+
+用法：
+  python deploy/scripts/check-all.py            # 全量（含单元测试，较慢）
+  python deploy/scripts/check-all.py --fast     # 跳过 go test / pytest / 界面 E2E
+  python deploy/scripts/check-all.py --ui       # 额外跑权限界面断言（需栈在跑）
+
+退出码：0 全绿；1 有失败项。
+"""
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+AGENT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CICD = os.path.join(os.path.dirname(AGENT), "zebraops", "ZebraCICD")
+GATEWAY = os.path.join(os.path.dirname(AGENT), "zebraops", "ZebraGateway")
+RBAC = os.path.join(os.path.dirname(AGENT), "zebraops", "ZebraRBAC")
+ADMIN = os.path.join(os.path.dirname(AGENT), "zebraops", "ZebraAdmin")
+PY = sys.executable
+
+
+def run(name, cmd, cwd=None, timeout=600, env=None):
+    t0 = time.time()
+    e = os.environ.copy()
+    if env:
+        e.update(env)
+    try:
+        p = subprocess.run(cmd, cwd=cwd, timeout=timeout, capture_output=True, text=True,
+                           encoding="utf-8", errors="ignore", env=e, shell=isinstance(cmd, str))
+        ok = p.returncode == 0
+        out = ((p.stdout or "") + (p.stderr or "")).strip()
+    except subprocess.TimeoutExpired:
+        ok, out = False, f"超时（{timeout}s）"
+    except Exception as ex:  # noqa: BLE001
+        ok, out = False, str(ex)[:200]
+    tail = "\n".join([ln for ln in out.splitlines() if ln.strip()][-4:])
+    return {"name": name, "ok": ok, "sec": round(time.time() - t0, 1), "tail": tail}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fast", action="store_true", help="跳过单元测试与界面断言")
+    ap.add_argument("--ui", action="store_true", help="额外跑权限界面断言")
+    args = ap.parse_args()
+
+    checks = []
+
+    # 1. 系统地图与代码一致
+    checks.append(run("系统地图一致性", [PY, "deploy/scripts/gen-system-map.py", "--check"], cwd=AGENT, timeout=180))
+
+    # 2. 组件清单：hasComp 用了必须登记
+    checks.append(run("组件清单登记", [PY, "scripts/check-components.py"], cwd=ADMIN, timeout=120))
+
+    # 3. antd 间距
+    checks.append(run("antd 间距", [PY, "scripts/check-antd-spacing.py", "--strict"], cwd=ADMIN, timeout=120))
+
+    # 4. 前端类型检查
+    npx = "npx.cmd" if os.name == "nt" else "npx"
+    checks.append(run("前端 tsc", [npx, "tsc", "-b", "--pretty", "false"], cwd=ADMIN, timeout=600))
+
+    # 5. 权限矩阵（接口层，不打界面）
+    checks.append(run("权限矩阵", [PY, "deploy/scripts/verify-perm-all.py", "--no-ui"], cwd=AGENT, timeout=600))
+
+    if not args.fast:
+        checks.append(run("CICD 单测", ["go", "test", "./internal/...", "-count=1"], cwd=CICD, timeout=900))
+        checks.append(run("Gateway 单测", ["go", "test", "./...", "-count=1"], cwd=GATEWAY, timeout=900))
+
+    if args.ui:
+        checks.append(run("权限界面断言", [PY, "deploy/scripts/verify-perm-all.py"], cwd=AGENT, timeout=900))
+
+    print()
+    width = max(len(c["name"]) for c in checks) + 2
+    for c in checks:
+        mark = "✅" if c["ok"] else "❌"
+        print(f"{mark} {c['name']:<{width}}{c['sec']:>6.1f}s")
+        if not c["ok"] and c["tail"]:
+            for ln in c["tail"].splitlines():
+                print(f"     {ln[:150]}")
+
+    bad = [c for c in checks if not c["ok"]]
+    print()
+    if bad:
+        print(f"❌ {len(bad)}/{len(checks)} 项失败：{', '.join(c['name'] for c in bad)}")
+        return 1
+    print(f"✅ {len(checks)} 项全部通过")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
