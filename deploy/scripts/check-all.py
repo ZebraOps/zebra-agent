@@ -28,6 +28,12 @@ PY = sys.executable
 def run(name, cmd, cwd=None, timeout=600, env=None):
     t0 = time.time()
     e = os.environ.copy()
+    # Gateway 的 config 测试断言「未配置字段应为空」，但本机环境里导出了
+    # ZEBRA_GW_* / ZEBRA_APP_*（本地栈启动脚本留下的），会把默认值覆盖掉。
+    # 跑测试前统一摘掉这些变量，否则每次都是假失败。
+    for k in list(e):
+        if k.startswith("ZEBRA_"):
+            e.pop(k, None)
     if env:
         e.update(env)
     try:
