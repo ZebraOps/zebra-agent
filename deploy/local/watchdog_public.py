@@ -39,11 +39,18 @@ def log(msg: str) -> None:
 
 
 def tunnel_alive() -> bool:
-    """cloudflared 进程是否还在（公网可达性靠它）"""
+    """cloudflared 进程是否还在（公网可达性靠它）。
+
+    注意：tasklist 输出是 GBK，subprocess 用 text=True 会按 UTF-8 解码炸掉，
+    stdout 变成 None，于是永远判定「进程缺失」。这里必须按字节判断。
+    """
     try:
-        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq cloudflared.exe"],
-                           capture_output=True, text=True, timeout=15)
-        return "cloudflared.exe" in (r.stdout or "")
+        r = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq cloudflared.exe", "/NH"],
+            capture_output=True, timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return b"cloudflared" in (r.stdout or b"")
     except Exception:  # noqa: BLE001
         return False
 
