@@ -67,10 +67,82 @@ FUNCTIONS = {
     "高危能力清单": ("GET", "/cicd/api/authz/capabilities"),
 }
 
+# ── 接口级（第二层管控）────────────────────────────────────────────
+# 命名以「接口-」开头，便于按前缀划分角色；GET 类算「查询」，其余按动作归类。
+API_FUNCTIONS = {
+    "接口-集群-查询": ("GET", "/cicd/api/k8s/clusters"),
+    "接口-集群-详情": ("GET", "/cicd/api/k8s/clusters/{id}"),
+    "接口-集群-创建": ("POST", "/cicd/api/k8s/clusters"),
+    "接口-集群-更新": ("PUT", "/cicd/api/k8s/clusters/{id}"),
+    "接口-集群-删除": ("DELETE", "/cicd/api/k8s/clusters/{id}"),
+    "接口-集群-连接测试": ("POST", "/cicd/api/k8s/clusters/{id}/connect"),
+    "接口-集群-命名空间": ("GET", "/cicd/api/k8s/clusters/{id}/namespaces"),
+    "接口-集群-工作负载": ("GET", "/cicd/api/k8s/clusters/{id}/workloads"),
+    "接口-集群-节点": ("GET", "/cicd/api/k8s/clusters/{id}/nodes"),
+    "接口-集群-事件": ("GET", "/cicd/api/k8s/clusters/{id}/events"),
+    "接口-集群-Pod列表": ("GET", "/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/pods"),
+    "接口-集群-Pod日志": ("GET", "/cicd/api/k8s/clusters/{id}/pods/{pod}/logs"),
+    "接口-集群-Pod事件": ("GET", "/cicd/api/k8s/clusters/{id}/pods/{pod}/events"),
+    "接口-集群-删除Pod": ("DELETE", "/cicd/api/k8s/clusters/{id}/pods/{namespace}/{name}"),
+    "接口-节点-查询": ("GET", "/cicd/api/linux-machines"),
+    "接口-节点-详情": ("GET", "/cicd/api/linux-machines/{id}"),
+    "接口-节点-创建": ("POST", "/cicd/api/linux-machines"),
+    "接口-节点-更新": ("PUT", "/cicd/api/linux-machines/{id}"),
+    "接口-节点-删除": ("DELETE", "/cicd/api/linux-machines/{id}"),
+    "接口-节点-连接测试": ("POST", "/cicd/api/linux-machines/{id}/connect"),
+    "接口-节点-容器列表": ("GET", "/cicd/api/linux-machines/{id}/containers"),
+    "接口-节点-容器日志": ("GET", "/cicd/api/linux-machines/{id}/containers/{cid}/logs"),
+    "接口-节点-主机指标": ("GET", "/cicd/api/linux-machines/{id}/metrics"),
+    "接口-镜像仓库-查询": ("GET", "/cicd/api/image-registries"),
+    "接口-镜像仓库-创建": ("POST", "/cicd/api/image-registries"),
+    "接口-镜像仓库-更新": ("PUT", "/cicd/api/image-registries/{id}"),
+    "接口-镜像仓库-删除": ("DELETE", "/cicd/api/image-registries/{id}"),
+    "接口-云服务商-查询": ("GET", "/cicd/api/vendors"),
+    "接口-云服务商-创建": ("POST", "/cicd/api/vendors"),
+    "接口-云服务商-更新": ("PUT", "/cicd/api/vendors/{id}"),
+    "接口-云服务商-删除": ("DELETE", "/cicd/api/vendors/{id}"),
+    "接口-开发语言-查询": ("GET", "/cicd/api/languages"),
+    "接口-开发语言-创建": ("POST", "/cicd/api/languages"),
+    "接口-开发语言-更新": ("PUT", "/cicd/api/languages/{id}"),
+    "接口-开发语言-删除": ("DELETE", "/cicd/api/languages/{id}"),
+    "接口-代码仓库-查询": ("GET", "/cicd/api/git-servers"),
+    "接口-代码仓库-创建": ("POST", "/cicd/api/git-servers"),
+    "接口-代码仓库-更新": ("PUT", "/cicd/api/git-servers/{id}"),
+    "接口-代码仓库-删除": ("DELETE", "/cicd/api/git-servers/{id}"),
+    "接口-审计-查询": ("GET", "/cicd/api/audit-logs"),
+}
+
+FUNCTIONS.update(API_FUNCTIONS)
+
+READ_SUFFIX = ("查询", "详情", "命名空间", "工作负载", "节点", "事件", "Pod列表",
+               "Pod日志", "Pod事件", "容器列表", "容器日志", "主机指标")
+
+
+def is_read(name: str) -> bool:
+    return any(name.endswith(x) for x in READ_SUFFIX)
+
+
+def pick(read=True, write=False, extra=()):
+    out = []
+    for n in FUNCTIONS:
+        if n.startswith("接口-"):
+            if is_read(n) and read:
+                out.append(n)
+            elif not is_read(n) and write:
+                out.append(n)
+        elif n in extra:
+            out.append(n)
+    return out
+
+
 # 角色模板：角色名 -> 功能点名称列表（"*" 表示全部）
 ROLES = {
-    "基础设施只读": ["小马诊断上下文", "高危能力清单"],
-    "基础设施运维": ["小马诊断上下文", "高危能力清单", "重启工作负载", "容器启停重启"],
+    # 只读：能看列表/详情/日志/指标，不能改任何东西
+    "基础设施只读": pick(read=True, write=False, extra=["小马诊断上下文", "高危能力清单"]),
+    # 运维：只读 + 增删改 + 连接测试 + 重启工作负载 + 容器启停
+    "基础设施运维": pick(read=True, write=True,
+                    extra=["小马诊断上下文", "高危能力清单", "重启工作负载", "容器启停重启"]),
+    # 高危：全部（含终端、文件传输、批量命令）
     "基础设施高危": "*",
 }
 
