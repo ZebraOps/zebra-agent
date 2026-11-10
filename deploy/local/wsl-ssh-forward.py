@@ -6,7 +6,10 @@
 import socket
 import threading
 
-LISTEN = ("0.0.0.0", 2222)
+import os
+
+# 端口可用环境变量覆盖：2222 上可能还挂着旧实例（Windows 允许 SO_REUSEADDR 双绑）
+LISTEN = ("0.0.0.0", int(os.environ.get("ZEBRA_SSH_FWD_PORT", "2223")))
 TARGET = ("172.19.145.96", 22)
 
 
@@ -30,6 +33,9 @@ def pipe(a, b):
 def handle(client):
     try:
         upstream = socket.create_connection(TARGET, timeout=5)
+        # 关键：create_connection 的超时会留在 socket 上，5 秒没数据就抛 timeout，
+        # 表现就是 SSH 会话「不到一分钟（其实 5 秒）就自己断了」。连接建立后必须清掉。
+        upstream.settimeout(None)
     except OSError:
         client.close()
         return
