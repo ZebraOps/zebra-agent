@@ -165,6 +165,8 @@ cicd_k8s_cluster:
 cicd_k8s_overview:
   title: 集群概览
   desc: 一次拿到节点/Pod/工作负载/资源水位/最近告警，判断集群健康先看它。
+    含 pods_by_namespace（各命名空间 Pod 总数与运行数，已按总数降序）：
+    问「哪个命名空间 Pod 最多」直接用这个数组，不要逐个命名空间去调 pods.get_pods。
   actions:
     get: 集群概览：节点/Pod/工作负载/资源水位/最近告警一次拿全
 
