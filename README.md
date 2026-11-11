@@ -63,6 +63,27 @@ ZebraAgent/
 4. **每个决策落 trace 与审计**（`trace_id` 贯穿 plan → tool → result → verify）。
 5. **审批必须人工** —— 没有 `approval_decide` 工具，否则等于自己批自己。
 
+## 🔁 改了接口之后：工具目录要跟着更新
+
+小马 / MCP 能调什么，完全由 `tools/catalog.yaml` 决定，而它是从**契约快照**生成的。
+后端加了接口但没走这三步，模型就永远看不到它（表现为「让小马查 ConfigMap，它说没有这个能力」）：
+
+```bash
+python scripts/extract_routes.py F:/code/zebraops contracts/routes_actual.yaml
+python tools/gen_catalog.py                     # 生成 catalog.yaml
+curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Bearer <jwt>"
+```
+
+三条规则：
+
+1. **分组按资源走**：`cicd:k8s` 这种粗前缀会把 35 个动作塞进一个工具，模型无法可靠选择；
+   `gen_catalog.py` 里对 k8s 路径额外按 `/clusters/{id}/<sub>` 拆成 `cicd_k8s_pods` / `cicd_k8s_configmaps` 等。
+2. **模型用不了的接口不要暴露**：`/terminal`（WebSocket）、`/download`（tar 流）、`/upload`（multipart）
+   都在 `EXCLUDE_PATH_SUBSTR` 里排除。
+3. **同步会清理过期工具**：改分组后旧工具行必须删掉，否则模型会同时看到新旧两套、选到不存在的路由。
+
+写动作默认不下发：`ZEBRA_ALLOW_WRITE=1` 才开放，且仍走审批。
+
 ## 快速开始（本地全栈）
 
 ```bash

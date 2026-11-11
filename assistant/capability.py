@@ -54,6 +54,10 @@ def sync_tools() -> int:
                  zh_info.get("title", ""), zh_info.get("desc", "")),
             )
             n += 1
+        # 清掉目录里已经不存在的工具：重构分组（如 cicd_k8s 拆成 cicd_k8s_*）后，
+        # 旧行如果留着，模型会同时看到新旧两套，选错就变成调用了不存在的路由。
+        names = [t["name"] for t in catalog["tools"]]
+        cur.execute("DELETE FROM agent_tool WHERE source='catalog' AND NOT (name = ANY(%s))", (names,))
     return n
 
 

@@ -27,7 +27,12 @@ CATALOG = os.path.join(ROOT, "tools", "catalog.yaml")
 RISK_ORDER = {"read": 0, "write": 1, "destructive": 2}
 
 # 明确不给模型的路径/资源：文档、探活、以及 swagger 登录入口
-EXCLUDE_PATH_SUBSTR = ("swagger",)
+# 除了 swagger，还有三类「模型用不了」的接口：
+#   /terminal —— WebSocket 交互会话，不是请求-响应
+#   /download —— tar 二进制流
+#   /upload   —— multipart 上传，模型没有文件
+# 把它们暴露成工具只会让模型反复选错。
+EXCLUDE_PATH_SUBSTR = ("swagger", "/terminal", "/download", "/upload")
 EXCLUDE_EXACT = {"/docs", "/health", "/api/login/swagger-token", "/docs/swagger.json"}
 EXCLUDE_RESOURCES = {"docs", "root", "swagger"}
 
@@ -128,6 +133,41 @@ def assign_action_ids(actions: list[dict]) -> None:
         a["id"] = aid
 
 
+
+# k8s 的资源都挂在 cicd:k8s 这一个权限前缀下，按 (服务, 资源) 分组会把
+# 集群增删、工作负载、Pod、配置、伸缩全塞进一个 35 动作的工具里 —— 模型无法可靠选择。
+# 这里按路径再切一刀：/api/k8s/clusters/{id}/<sub> 归到 k8s_<sub>。
+K8S_SUB = {
+    "workloads": "k8s_workloads",
+    "pods": "k8s_pods",
+    "configmaps": "k8s_configmaps",
+    "secrets": "k8s_secrets",
+    "pvcs": "k8s_pvcs",
+    "cronjobs": "k8s_cronjobs",
+    "jobs": "k8s_jobs",
+    "hpas": "k8s_hpas",
+    "nodes": "k8s_nodes",
+    "events": "k8s_events",
+    "namespaces": "k8s_namespaces",
+    "overview": "k8s_overview",
+    "diagnose-context": "k8s_diagnostics",
+}
+
+
+def group_key(route: dict, canon: dict) -> tuple[str, str] | None:
+    res = canon.get(resource_of(route))
+    if res is None:
+        return None
+    if res == "k8s":
+        path = route["path"]
+        m = re.search(r"/k8s/clusters/(?:\{[^}]+\}|:[A-Za-z_][A-Za-z0-9_]*)/([a-z0-9-]+)", path)
+        if m and m.group(1) in K8S_SUB:
+            return route["svc"], K8S_SUB[m.group(1)]
+        if re.search(r"/k8s/clusters/(?:\{[^}]+\}|:[A-Za-z_][A-Za-z0-9_]*)", path):
+            return route["svc"], "k8s_cluster"
+        return route["svc"], "k8s_clusters"
+    return route["svc"], res
+
 def build_catalog(routes: list[dict]) -> dict:
     groups: "OrderedDict[tuple[str, str], list[dict]]" = defaultdict(list)
     canon = canonical_resources(routes)
@@ -136,11 +176,11 @@ def build_catalog(routes: list[dict]) -> dict:
         if is_excluded(r):
             excluded.append(r)
             continue
-        res = canon.get(resource_of(r))
-        if res is None:          # login 这类非资源入口
+        key = group_key(r, canon)
+        if key is None:          # login 这类非资源入口
             excluded.append(r)
             continue
-        groups[(r["svc"], res)].append(r)
+        groups[key].append(r)
 
     tools = []
     for (svc, res), rs in sorted(groups.items()):
