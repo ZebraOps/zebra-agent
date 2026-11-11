@@ -174,8 +174,8 @@ cicd_k8s_workloads:
   title: 工作负载
   desc: 列工作负载（支持按名字/镜像搜索、按状态过滤），看某个工作负载下的 Pod，调副本数，改 requests/limits。
   actions:
-    get_workloads: 列工作负载，可按名字/镜像搜索、按状态过滤、分页
-    get_pods: 看某个工作负载下的 Pod
+    get_workloads: 列工作负载；query 支持 namespace / keyword（服务名或镜像）/ status / sort=cpu|mem|restarts（按指标降序，回答「谁最吃 CPU」「谁重启最多」直接用，不要自己拉全量排序）/ page / size
+    get_pods: 看某个工作负载下的 Pod；query 加 abnormal=true 只返回异常 Pod（非 Running、容器 waiting、或重启>0）
     get_resources: 看各容器 requests/limits
     update: 改 requests/limits（写）
     create_restart: 滚动重启（写）
@@ -185,7 +185,7 @@ cicd_k8s_pods:
   title: Pod
   desc: 看 Pod 日志、事件、重启；删除 Pod 等于重启这一个副本（控制器会重建）。
   actions:
-    get_pods: 列 Pod
+    get_pods: 列全集群/某命名空间的 Pod；query 加 abnormal=true 只返回异常 Pod（非 Running、容器 waiting、或重启>0）——问「有没有起不来的」用这个，不要全量拉下来自己筛
     get_events: 看某个 Pod 的事件
     get_logs: 看某个 Pod 的日志
     delete: 删除 Pod（控制器会重建，等于重启一个副本）
@@ -223,7 +223,7 @@ cicd_k8s_jobs:
   title: Job 运行记录
   desc: 列 Job 的执行结果与耗时，可按 CronJob 过滤。
   actions:
-    get: 列 Job 运行记录（结果/耗时），可按 CronJob 过滤
+    get: 列 Job 运行记录；query 支持 cronjob（按定时任务过滤）与 status=Failed|Succeeded|Running（只看失败的直接用）
 
 cicd_k8s_hpas:
   title: 自动伸缩
@@ -258,10 +258,17 @@ cicd_k8s_diagnostics:
 cicd_audit_logs:
   title: 操作审计
   desc: 查高危操作记录：谁在什么时候对哪个目标做了什么，含被拒绝的请求。
+  actions:
+    list_audit-logs: 查审计记录；query 支持 user / action / action_prefix（如 permission. 只看权限类）/ result=failed（被拒绝或失败的操作用它，不要逐类动作去试）/ since / page / size
+    list_actions: 列出审计里出现过的动作名（不确定 action 叫什么时先查它）
 
 cicd_stats:
   title: 发布统计
-  desc: 按天/按人统计发布任务数量与成功率。
+  desc: 按天/按人统计发布任务数量与成功率。问「最近 N 天失败多少次、成功率多少」直接用它，
+    不要反复翻 deploys 任务列表。
+  actions:
+    list_deploys: 发布统计；query 支持 days（默认 7）、environment_id。返回值里 fail_reasons 是失败原因 TOP5，问「失败原因」直接用
+    list_by-operator: 按发起人统计发布次数与成功率；query 支持 days
 
 cicd_git_servers:
   title: 代码仓库站点
