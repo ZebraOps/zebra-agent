@@ -81,7 +81,7 @@ routes:
   - {svc: rbac, method: GET, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:get", risk: "read", action: "get", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: POST, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:create", risk: "write", action: "create", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: PUT, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:update", risk: "write", action: "update", source: "app/api/v1/endpoints/users.py"}
-  # ---- cicd: 149 条 ----
+  # ---- cicd: 150 条 ----
   - {svc: cicd, method: GET, path: "/api/application/template", perm: "cicd:application:template:list", risk: "read", action: "list", source: "internal/api/applicationApi.go"}
   - {svc: cicd, method: POST, path: "/api/application/template", perm: "cicd:application:template:create", risk: "write", action: "create", source: "internal/api/applicationApi.go"}
   - {svc: cicd, method: DELETE, path: "/api/application/template/:id", perm: "cicd:application:template:delete", risk: "destructive", action: "delete", source: "internal/api/applicationApi.go"}
@@ -173,6 +173,7 @@ routes:
   - {svc: cicd, method: PUT, path: "/api/k8s/clusters/:id/workloads/:kind/:name/resources", perm: "cicd:k8s:clusters:update", risk: "write", action: "update", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/workloads/:kind/:name/restart", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/workloads/:kind/:name/scale", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
+  - {svc: cicd, method: GET, path: "/api/k8s/clusters/health", perm: "cicd:k8s:clusters:list", risk: "read", action: "list", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: POST, path: "/api/k8s/clusters/parse-kubeconfig", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/languages", perm: "cicd:languages:list", risk: "read", action: "list", source: "internal/api/languageApi.go"}
   - {svc: cicd, method: POST, path: "/api/languages", perm: "cicd:languages:create", risk: "write", action: "create", source: "internal/api/languageApi.go"}

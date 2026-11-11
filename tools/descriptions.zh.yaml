@@ -147,7 +147,8 @@ cicd_k8s_clusters:
   title: 集群接入信息
   desc: 扫描/新增/修改 K8s 集群的接入凭据。改地址或凭据前先确认网络可达。
   actions:
-    list: 列出所有已接入集群
+    list: 列出所有已接入集群（只有登记信息，没有健康数据）
+    list_health: 多集群健康摘要（一行一个集群：节点 Ready 数、Pod 运行数、异常工作负载、CPU/内存分配率）；问「哪个集群有问题」「几个集群健康」只用这一个动作即可：它已经含名称/厂商/环境/版本/节点/Pod/异常工作负载/CPU 内存分配率，**不要再逐个集群调 overview 或 namespaces 去补充**
     create_clusters: 新增集群（写）
     create_parse-kubeconfig: 解析粘贴的 kubeconfig 得到接入字段（不落库）
 
@@ -211,7 +212,7 @@ cicd_k8s_pvcs:
   title: 存储卷声明
   desc: 列 PVC 状态与容量。Pod 一直 Pending 时先看这里有没有 Bound。
   actions:
-    get: 列 PVC 状态与容量（Pod Pending 先看这里）
+    get: 列 PVC 状态与容量；query 加 status=unbound 只返回没绑上的（Pending/Lost）——Pod 卡 Pending 时先查它
 
 cicd_k8s_cronjobs:
   title: 定时任务

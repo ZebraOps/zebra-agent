@@ -19,12 +19,12 @@ rules:
   - POST /api/login/swagger-token
   risk_max: 取该工具所有动作中的最高风险
 stats:
-  routes_total: 241
+  routes_total: 242
   routes_excluded: 16
-  routes_exposed: 225
+  routes_exposed: 226
   tools: 41
-  actions: 225
-  read: 102
+  actions: 226
+  read: 103
   write: 88
   destructive: 35
 tools:
@@ -600,7 +600,7 @@ tools:
   service: cicd
   resource: k8s_clusters
   risk_max: write
-  description: cicd 的 k8s_clusters：支持 create_clusters, create_parse-kubeconfig, list
+  description: cicd 的 k8s_clusters：支持 create_clusters, create_parse-kubeconfig, list_clusters, list_health
   actions:
   - action: list
     method: GET
@@ -609,7 +609,15 @@ tools:
     perm: cicd:k8s:clusters:list
     risk: read
     params: []
-    id: list
+    id: list_clusters
+  - action: list
+    method: GET
+    path: /api/k8s/clusters/health
+    gw_path: /cicd/api/k8s/clusters/health
+    perm: cicd:k8s:clusters:list
+    risk: read
+    params: []
+    id: list_health
   - action: create
     method: POST
     path: /api/k8s/clusters
