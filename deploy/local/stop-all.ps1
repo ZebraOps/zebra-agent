@@ -34,3 +34,15 @@ if ($StopDocker) {
     if (Test-Path $path) { docker compose -f $path stop }
   }
 }
+
+# 前端自动构建监听（frontend_autobuild.py，不占端口，按命令行匹配）
+$ab = Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -like '*frontend_autobuild.py*' }
+if ($ab) {
+  foreach ($x in $ab) {
+    try { Stop-Process -Id $x.ProcessId -Force -ErrorAction Stop; Write-Host "× 前端自动构建 (PID $($x.ProcessId)) 已停" }
+    catch { Write-Host "! 前端自动构建 (PID $($x.ProcessId)) 停止失败：$($_.Exception.Message)" }
+  }
+} else {
+  Write-Host '· 前端自动构建 没在跑'
+}
