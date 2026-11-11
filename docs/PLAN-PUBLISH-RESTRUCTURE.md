@@ -86,92 +86,139 @@ sh "curl -fsS http://172.19.0.1:5000/v2/zebraops/todo-service/tags/list | ..."  
 
 | # | 你的原话 | 落地含义 |
 |---|---|---|
-| 1 | 移除项目管理只保留项目管理，应用应该转移到项目管理下面 | 菜单去掉"项目列表"这一层；**项目**成为一级实体，应用挂在项目下 |
-| 2 | 应用是基于项目创建的 | 数据模型：项目 1—N 应用；应用不能脱离项目存在 |
-| 3 | 应用又分环境 | 应用 × 环境 = 一套部署配置（已有 `application_deployments`，保留并按新层级挂） |
-| 4 | 构建/部署模板把公用变量拆成占位符，增加构建参数、部署参数模板 | 占位符引擎 + **参数模板**（可复用的键值集合） |
-| 5 | 部署模板基础应包含服务、HPA、健康检查、requests/limits 等通用指标 | 出一套标准骨架模板，占位符驱动 |
+| 1 | 菜单只有构建任务、项目列表 | 发布中心只留两项；应用管理、模板、环境都不再占顶级菜单 |
+| 2 | 项目列表操作列只有编辑、详情、删除 | 列表轻量；重活全部收进详情页 |
+| 3 | 点详情新开页面，上面仓库基础信息，下面多个应用 | `/publish/projects/:id`：上卡片 + 下应用表 |
+| 4 | 对应用 CRUD，操作列有部署配置、编辑、删除 | 应用增删改在项目详情内完成；「部署配置」按环境维护 |
+| 5 | 模板公用变量拆成占位符，增加构建参数/部署参数模板 | 占位符引擎 + **参数模板**（可复用键值集） |
+| 6 | 部署模板基础包含服务、HPA、健康检查、requests/limits | 标准骨架模板，占位符驱动 |
 
 ---
 
-## 3. 目标信息架构
+## 3. 目标信息架构（按你的最新口径定稿）
 
-### 3.1 菜单（改造后）
+### 3.1 菜单
 
 ```
 发布中心
-├─ 构建任务          /publish/tasks
-├─ 项目管理          /publish/projects          ← 一级页面：项目列表（不再是分组节点）
-│  └─ 项目详情        /publish/projects/:id      ← Tab：概览 / 应用 / 环境 / 模板绑定
-│     └─ 应用详情      /publish/projects/:id/apps/:appId  ← Tab：概览 / 环境配置 / 发布记录
-├─ 模板配置
-│  ├─ 构建模板        /publish/templates/build
-│  ├─ 部署模板        /publish/templates/deployment
-│  ├─ 构建参数        /publish/templates/params/build      ← 新增
-│  └─ 部署参数        /publish/templates/params/deployment ← 新增
-└─ 环境配置          /publish/config/env
+├─ 构建任务      /publish/tasks
+└─ 项目列表      /publish/projects
+   └─ 项目详情    /publish/projects/:id     ← 点击「详情」新开页面
 ```
 
-变化点：
-- 删掉「项目列表」独立菜单（内容并入 `项目管理`）
-- 「项目管理」从分组节点变成真页面
-- 应用不再有独立的顶级菜单（从项目详情里进），但保留直达路由 `/publish/projects/:id/apps/:appId`
-- 模板配置下多两个「参数」子项
+**发布中心下只有这两项。** 不再有「项目管理」分组、不再有独立的「应用管理」、不再有「模板配置 / 环境配置」菜单项。
 
-### 3.2 下钻路径（三级）
+### 3.2 项目列表页
+
+| 列 | 内容 |
+|---|---|
+| 项目名称 | 中文名 + 英文标识 |
+| 仓库地址 | 可复制，hover 显示完整 URL |
+| 语言 | python / go / typescript |
+| 应用数 | 基于该项目创建的应用个数，点击可跳详情 |
+| 创建时间 | |
+| 操作 | **编辑 / 详情 / 删除**（只有这三个） |
+
+删除约束：项目下有应用时拒绝删除，提示「先删除项目下的 N 个应用」。
+
+### 3.3 项目详情页（新开页面）
+
+路由 `/publish/projects/:id`，上下两段：
 
 ```
-项目（1 个代码仓库为主，可扩展多仓库）
- └─ 应用（一个可部署的服务，如 todo-service）
-     └─ 环境（开发 / 预发 / 生产）→ 部署配置（集群、命名空间、模板、参数覆盖）
+┌─ 项目基础信息（卡片，来自仓库登记字段）────────────────┐
+│ 名称 / 英文标识 / 仓库编号 / Git 地址 / 语言 / 平台      │
+│ 默认分支 / 构建路径 / 构建模板 / 部署模板 / 负责人 / 描述 │
+│ 右侧：编辑（改仓库信息与默认模板）                        │
+└───────────────────────────────────────┘
+┌─ 基于本仓库创建的应用 ────────────────────────────────┐
+│ [+ 新建应用]                                            │
+│ 应用名称 | 英文标识 | 镜像 | 端口 | 环境数 | 操作        │
+│ 操作：部署配置 / 编辑 / 删除                             │
+└───────────────────────────────────────┘
 ```
 
-创建流程固定为：**先建项目（绑仓库）→ 项目下建应用（填 Harbor 项目 / 镜像名 / 健康检查）→ 应用下配环境（选集群、命名空间、模板、参数）**。
-不能像现在这样"先建应用再随手挂个仓库"。
+- **应用只能从这里建**：`project_id` 由页面带入，用户不选项目（修掉现在"能建出无仓库孤儿应用"的问题）
+- 应用列表的「操作」只有 **部署配置 / 编辑 / 删除** 三个
+- 删除应用：连带删除它的应用×环境配置，历史发布任务保留（任务里存了当时的镜像与清单）
+
+### 3.4 部署配置（应用的第 4 个动作，抽屉或子页）
+
+「部署配置」= 这个应用在各环境怎么发。一个环境一行：
+
+| 列 | 说明 |
+|---|---|
+| 环境 | 开发 / 预发 / 生产 |
+| K8s 集群 | 下拉，来自基础设施里的集群 |
+| 命名空间 | |
+| 构建模板 / 部署模板 | 留空则用项目默认，再留空用仓库第一个（沿用现有回退逻辑） |
+| 参数档 | 选好的参数模板，例如「标准资源档」 |
+| 副本 / 资源 | 只读展示解析后的值，hover 显示来自哪一层（参数档 or 环境覆盖） |
+| 开关 | 全量 Pod 健康检查 / 失败自动回滚（已有，默认关） |
+| 操作 | 编辑 / 删除 |
+
+环境本身不在这里新建——环境是全局的三条（开发/预发/生产），这里是"给某环境配一套部署参数"。
+
+### 3.5 下钻路径
+
+```
+项目（= 一个代码仓库）
+ └─ 应用（可部署的服务，N 个）
+     └─ 环境（全局 3 个）→ 部署配置（集群、命名空间、模板、参数档、开关）
+```
+
+### 3.6 模板配置与环境配置去哪了
+
+菜单上不再出现，但功能不能丢：模板和参数需要维护入口。三选一（**需要你定**）：
+
+| 方案 | 位置 | 优点 | 缺点 |
+|---|---|---|---|
+| A（推荐） | 「系统设置 → 发布配置」下：构建模板 / 部署模板 / 构建参数 / 部署参数 / 环境 | 发布中心干净；配置类归到配置区 | 要多点一层 |
+| B | 项目详情页顶部「编辑」里，内联"新建模板"弹窗 | 上下文最近 | 模板是跨项目共用的，放在项目里容易误解 |
+| C | 暂不做菜单，靠部署配置里的下拉 + "管理模板"链接跳转 | 改动最小 | 入口隐蔽，出事找不到 |
+
 
 ---
 
 ## 4. 数据模型改造
 
-### 4.1 新增 `projects`
+### 4.1 不新建表：`repos` 就是「项目」
 
-把现有 `repos` 的语义拆成"项目"和"代码仓库"两层。P0 阶段**一个项目一个仓库**，字段直接复用，避免大搬迁：
+按你定的口径，"项目列表"展示的就是仓库，项目详情上半段是仓库基础信息——**所以项目 = 现有 `repos` 表，不另建 `projects`**。
+这样 P0 只需加列，不搬数据、不改代码里的 `repo_id`。
 
 ```sql
-CREATE TABLE projects (
-  id BIGSERIAL PRIMARY KEY,
-  name        VARCHAR(255) NOT NULL,          -- 中文名（原 repos.c_name）
-  code        VARCHAR(255) NOT NULL UNIQUE,   -- 英文标识（原 repos.e_name），用于 {{PROJECT_CODE}}
-  description TEXT,
-  language    VARCHAR(100),                   -- python / go / typescript
-  build_path  VARCHAR(255),                   -- 构建上下文目录（原 repos.repo_build_path，现在全空）
-  platform    VARCHAR(100) DEFAULT 'k8s',
-  git_server_id BIGINT,
-  repo_url    TEXT,
-  repo_ssh_url TEXT,
-  owner       VARCHAR(100),
-  department  VARCHAR(100),
-  enabled     BOOLEAN DEFAULT TRUE,
-  created_at  TIMESTAMPTZ, updated_at TIMESTAMPTZ
-);
+ALTER TABLE repos
+  ADD COLUMN default_branch      VARCHAR(100) DEFAULT 'main',
+  ADD COLUMN build_template_id      BIGINT REFERENCES build_templates(id),      -- 项目默认构建模板
+  ADD COLUMN deployment_template_id BIGINT REFERENCES deployment_templates(id), -- 项目默认部署模板
+  ADD COLUMN build_param_template_id      BIGINT REFERENCES param_templates(id),
+  ADD COLUMN deployment_param_template_id BIGINT REFERENCES param_templates(id);
 ```
 
-### 4.2 `applications` 改挂项目
+现有的 `repo_templates` / `repo_deployment_templates` 关联表保留（多模板可选），
+新列表示"默认用哪个"，解析顺序：**应用×环境配置 → 应用 → 项目默认 → 关联表第一个**。
+
+`repos.repo_build_path` 现在 9 条全空，改成真正参与渲染的 `{{BUILD_PATH}}`（空则按 `.`）。
+
+### 4.2 `applications` 归属收紧
 
 ```sql
-ALTER TABLE applications ADD COLUMN project_id BIGINT REFERENCES projects(id);
--- 迁移：project_id = 原 repo_id（现有 2 个应用 1:1 对应得上）
--- 过渡期保留 repo_id 只读，P2 删除
+-- 应用必须属于一个项目（现在 repo_id 可空，能建出孤儿应用）
+UPDATE applications SET repo_id = (SELECT min(id) FROM repos) WHERE repo_id IS NULL;
+ALTER TABLE applications ALTER COLUMN repo_id SET NOT NULL;
 ```
 
 新增字段（现在缺，模板要用）：
 
 ```sql
 ALTER TABLE applications
-  ADD COLUMN service_port     INT,                -- 容器端口（现在写死在模板里）
+  ADD COLUMN service_port      INT,                                  -- 容器端口（现在写死在模板里）
   ADD COLUMN health_check_path VARCHAR(255) DEFAULT '/health',
-  ADD COLUMN health_check_type VARCHAR(20) DEFAULT 'http';
+  ADD COLUMN health_check_type VARCHAR(20)  DEFAULT 'http';
 ```
+
+> 命名约定：**库里还叫 `repo_id`，界面与文档统一叫"项目"**。改字段名要动 30+ 处引用且收益为零，不做。
 
 ### 4.3 新增参数模板两张表（或一张 + type 区分）
 
@@ -213,7 +260,7 @@ ALTER TABLE applications
 
 | 层级 | 存哪 | 用途 |
 |---|---|---|
-| 项目 | `projects.*_param_template_id` | 同项目下所有应用默认用哪套参数 |
+| 项目 | `repos.*_param_template_id` | 同项目下所有应用默认用哪套参数 |
 | 应用 | `applications.*_param_template_id` | 应用的通用档位（覆盖项目） |
 | 应用 × 环境 | `application_deployments.params_override` (JSONB) | 生产改副本数、提资源，只覆盖要动的键 |
 
@@ -396,14 +443,14 @@ sh "curl -fsS {{REGISTRY}}/v2/{{HARBOR_PROJECT}}/{{IMAGE_NAME}}/tags/list | grep
 
 ### 8.1 新增
 
-```
-GET    /api/projects                    列表（含应用数、可发布状态）
-POST   /api/projects                    新建（绑仓库）
-GET    /api/projects/:id                详情（含应用、绑定模板、环境）
-PUT    /api/projects/:id
-DELETE /api/projects/:id                有应用时拒绝
+复用现有 `/api/repos`（语义即"项目"），只补聚合与校验；新增的只有参数模板与预览。
 
-GET    /api/projects/:id/applications   项目下的应用
+```
+GET    /api/repos?with_apps=1            项目列表：追加 app_count、has_build_template、publish_blockers
+GET    /api/repos/:id/detail             项目详情聚合：仓库基础信息 + 应用列表 + 默认模板（详情页一次请求拿全）
+DELETE /api/repos/:id                    有应用时 409：「先删除项目下的 N 个应用」
+
+GET    /api/repos/:id/applications       项目下的应用（等价 /api/applications?repo_id=）
 GET    /api/param-templates?kind=build|deployment
 POST   /api/param-templates
 PUT    /api/param-templates/:id
@@ -423,9 +470,9 @@ GET    /api/deploy-tasks/:id/manifest           本次发布的最终 YAML（排
 
 ### 8.3 权限点（沿用两层体系）
 
-新增能力：`project.create` / `project.update` / `project.delete`、
-`param_template.write`、`template.preview`。
-组件清单要同步加：`publish_projects`、`publish_project_detail`、`publish_param_template`。
+项目增删改沿用仓库已有的权限点（`POST/PUT/DELETE /api/repos`），不新造 `project.*`。
+新增能力：`param_template.write`、`template.preview`。
+组件清单要同步加：`publish_repos`（已存在，改标题为"项目列表"）、`publish_project_detail`（新）、`publish_param_template`（新）。
 
 ---
 
@@ -435,12 +482,12 @@ GET    /api/deploy-tasks/:id/manifest           本次发布的最终 YAML（排
 
 | 步骤 | 动作 | 回滚方式 |
 |---|---|---|
-| M1 | 建 `projects` 表，`repos` 9 条全量搬过去（id 保持一致） | 表还在，回滚只删新表 |
-| M2 | `applications` 加 `project_id`，按 `repo_id` 回填；双写期写入两列 | 保留 `repo_id`，随时可回 |
-| M3 | 现有 2 个部署模板**不改**，先把占位符引擎做出来，老模板走兼容路径（只认 4 个老占位符） | 引擎带开关 `TEMPLATE_ENGINE=v1/v2` |
-| M4 | 建 3 套标准模板 + 3 套参数模板，用「演示应用」做灰度（先预览、再 dev 发布、再预发） | 让应用切回旧模板即可 |
-| M5 | 其余项目逐个接（每个项目先补 `build_path`、Harbor 项目、镜像名，再预览，再发） | 单项目粒度回退 |
-| M6 | 全部切完，删 `applications.repo_id`、`repos` 表降级为「项目仓库」（或直接下线） | 已备份 |
+| M1 | `repos` 加默认模板/分支/参数档列；`applications.repo_id` 回填并改 NOT NULL | 加列可回退（`DROP COLUMN`） |
+| M2 | 菜单改造：发布中心只留「构建任务 / 项目列表」；应用管理入口收进项目详情 | 菜单是配置，切回即恢复 |
+| M3 | 现有 2 个部署模板**不改**，先做占位符引擎，老模板走兼容路径（只认 4 个老占位符） | 引擎开关 `TEMPLATE_ENGINE=v1/v2` |
+| M4 | 建 3 套标准模板 + 3 套参数模板，用「演示应用」灰度（先预览、再 dev 发布、再预发） | 让应用切回旧模板 |
+| M5 | 其余项目逐个接（补 `build_path`、Harbor 项目、镜像名、端口，再预览，再发） | 单项目粒度回退 |
+| M6 | 收尾：清理测试模板（id=3 `multi-kind-e2e`）、旧菜单与旧路由重定向、系统地图重生成 | 已备份 |
 
 **不迁的东西**：历史 `deploy_tasks` 一条不改（`rendered_manifest` 为空就为空，表示"旧引擎产物"）。
 
@@ -449,11 +496,14 @@ GET    /api/deploy-tasks/:id/manifest           本次发布的最终 YAML（排
 ## 10. 分期落地 + 验收
 
 ### P0 信息架构（1 天）
-- `projects` 表 + 迁移 + 项目 CRUD
-- 菜单改造：项目管理变一级、删项目列表、应用移入项目详情
-- 应用创建强制 `project_id`
+- `repos` 加默认模板/参数档列；`applications.repo_id` 收紧为必填
+- 菜单改造：发布中心只剩「构建任务 / 项目列表」
+- 项目列表：操作列只有 **编辑 / 详情 / 删除**；「详情」新开 `/publish/projects/:id`
+- 项目详情：上半段仓库基础信息 + 下半段应用列表（操作：**部署配置 / 编辑 / 删除**）
 
-**验收**：`/publish/projects` 列出 9 个项目；点进「演示应用」所属项目能看到应用；直接访问老路径 `/publish/repos` 跳转到新页并提示"已并入项目管理"。
+**验收**：项目列表 9 行、操作列 3 个；点详情新开页面，上方显示仓库地址/语言/默认模板，下方显示「演示应用」；
+在该页新建应用自动带上项目，`repo_id` 不再需要手选；有应用的项目删除时被拒绝；
+老路径 `/publish/applications` 跳转到对应项目详情或提示"应用已并入项目详情"。
 
 ### P1 占位符引擎 + 参数模板（2 天）
 - 占位符解析（内置 + 参数 + 覆盖）、优先级、未解析阻断
@@ -484,27 +534,31 @@ GET    /api/deploy-tasks/:id/manifest           本次发布的最终 YAML（排
 | 模板改错导致全线发布失败 | 强制先预览；模板有历史版本 + 一键回滚（`deployment_template_histories` 已存在，接上 UI 即可） |
 | 占位符写错（大小写/拼写） | 渲染即校验；编辑器给占位符自动补全 |
 | 参数模板被误改影响所有应用 | 参数模板有版本号；改完提示"影响 N 个应用"，并支持从环境覆盖回滚 |
-| 一个项目多仓库 | P0 不做，`projects` 预留 `git_server_id/repo_url`；真要多仓库再拆 `project_repos` |
+| 一个项目多仓库 | 现在 1 项目 = 1 仓库（`repos` 表 1:1）。真要多仓库再拆 `project_repos` 关联表，本方案不预留字段 |
 | 模板过度灵活变成"人人自己写 YAML" | 只允许编辑容器段与参数，`kind/metadata.name/selector` 由系统拼，避免把 app 名改坏 |
 
 **明确不做**：Ingress（另开）、金丝雀/蓝绿、审批流改造、跨集群多活、模板市场。
 
 ---
 
-## 12. 需要你拍板的 4 件事
+## 12. 需要你拍板的问题
 
-1. **项目和仓库的关系**：P0 按"一个项目一个仓库"（现有数据能直接迁），还是要一开始就支持"一个项目多仓库"？
-2. **应用能不能跨项目搬**：允许改 `project_id`（方便重组），还是建了就固定（数据更干净）？
-3. **环境是全局的还是项目级的**：现在是全局 3 个（开发/预发/生产）。如果某些项目只有 dev，是否要允许项目自定义环境？
-4. **待办服务（repo 1）怎么处理**：绑 `zebra-demo-build` + Harbor `zebraops` + 镜像 `todo-service` 修通，还是当作废弃项目删掉？
+1. **模板 / 参数 / 环境的维护入口放哪**（菜单上已不出现）——见 3.6 的 A/B/C，我倾向 A：系统设置 → 发布配置。
+2. **应用能不能跨项目搬**（改 `repo_id`）——允许方便重组，不允许数据更干净。
+3. **环境是全局三条，还是允许项目自定义**——现在全局开发/预发/生产，某些项目可能只需要 dev。
+4. **待办服务（repo 1）怎么处理**——它现在 4 条阻断（无模板、无 Harbor 项目、无镜像名）：
+   补齐后当第二个灰度项目，还是直接删掉？
 
 ---
 
 ## 附：本方案的证据来源
 
 - 占位符只有 4 个：`ZebraCICD/internal/service/deployService.go:719-742`
-- 模板硬编码镜像地址：`deployment_templates.id=1.content`
+- `{{ENV_NAME}}` 渲染成 `env-<id>`：同上第 741 行
+- 模板硬编码镜像地址：`deployment_templates.id=1.content`（526 字节，无 Service/探针/资源/HPA）
 - 构建模板硬编码仓库地址：`build_templates.id=1.pipeline`
-- 应用挂仓库、无项目层：`applications.repo_id`（`applicationModel.go:28`）
+- 应用挂仓库、无项目层：`applications.repo_id`（`applicationModel.go:28`），可空
 - 模板缺失导致发不出去：`deployPreflight.go:81`（`no build template found for repo N`）
-- 现有数据量：`zebra_cicd` 库实测（9/2/3/1/2/2）
+- 模板编辑页无预览：`ZebraAdmin/src/views/publish/templates/deployment.tsx` 中 `preview` 出现 0 次
+- 现有数据量：`zebra_cicd` 实测（repos 9 / applications 2 / environments 3 / build_templates 1 / deployment_templates 2 / application_deployments 2 / repo_templates 1 / repo_deployment_templates 1）
+- `repos.repo_build_path` 9 条全空
