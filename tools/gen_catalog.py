@@ -168,6 +168,17 @@ def group_key(route: dict, canon: dict) -> tuple[str, str] | None:
         return route["svc"], "k8s_clusters"
     return route["svc"], res
 
+
+def rename_k8s_params(path: str) -> str:
+    """把 /k8s/clusters/{id} 的 id 改名成 cluster_id。
+
+    路径参数在 gin 里是位置参数，改名不影响调用（/clusters/1/configmaps 照样命中），
+    但对模型意义很大：{id} 没有语义，实测模型会在 id / cluster_id 之间反复试错，
+    一个两键 ConfigMap 查了 6 步。改名后 schema 自带含义。
+    """
+    return re.sub(r"(/k8s/clusters/)(?:\{[^}]+\}|:[A-Za-z_][A-Za-z0-9_]*)(?=/|$)",
+                  r"\g<1>{cluster_id}", path)
+
 def build_catalog(routes: list[dict]) -> dict:
     groups: "OrderedDict[tuple[str, str], list[dict]]" = defaultdict(list)
     canon = canonical_resources(routes)
@@ -190,11 +201,11 @@ def build_catalog(routes: list[dict]) -> dict:
                 {
                     "action": action_of(r),
                     "method": r["method"],
-                    "path": normalize_path(r["path"]),
-                    "gw_path": gateway_path(r["svc"], normalize_path(r["path"])),
+                    "path": rename_k8s_params(normalize_path(r["path"])),
+                    "gw_path": gateway_path(r["svc"], rename_k8s_params(normalize_path(r["path"]))),
                     "perm": r["perm"],
                     "risk": r["risk"],
-                    "params": parse_params(r["path"]),
+                    "params": parse_params(rename_k8s_params(normalize_path(r["path"]))),
                 }
             )
         risk_max = max((a["risk"] for a in actions), key=lambda x: RISK_ORDER.get(x, 9))

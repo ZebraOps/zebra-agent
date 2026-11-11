@@ -542,59 +542,59 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}
-    gw_path: /cicd/api/k8s/clusters/{id}
+    path: /api/k8s/clusters/{cluster_id}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get_one
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/deployments/{name}
-    gw_path: /cicd/api/k8s/clusters/{id}/deployments/{name}
+    path: /api/k8s/clusters/{cluster_id}/deployments/{name}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/deployments/{name}
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     - name
     id: get_one_2
   - action: update
     method: PUT
-    path: /api/k8s/clusters/{id}
-    gw_path: /cicd/api/k8s/clusters/{id}
+    path: /api/k8s/clusters/{cluster_id}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}
     perm: cicd:k8s:clusters:update
     risk: write
     params:
-    - id
+    - cluster_id
     id: update
   - action: connect
     method: POST
-    path: /api/k8s/clusters/{id}/connect
-    gw_path: /cicd/api/k8s/clusters/{id}/connect
+    path: /api/k8s/clusters/{cluster_id}/connect
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/connect
     perm: cicd:k8s:clusters:connect
     risk: write
     params:
-    - id
+    - cluster_id
     id: connect
   - action: create
     method: POST
-    path: /api/k8s/clusters/{id}/deployments/{name}/restart
-    gw_path: /cicd/api/k8s/clusters/{id}/deployments/{name}/restart
+    path: /api/k8s/clusters/{cluster_id}/deployments/{name}/restart
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/deployments/{name}/restart
     perm: cicd:k8s:clusters:create
     risk: write
     params:
-    - id
+    - cluster_id
     - name
     id: create
   - action: delete
     method: DELETE
-    path: /api/k8s/clusters/{id}
-    gw_path: /cicd/api/k8s/clusters/{id}
+    path: /api/k8s/clusters/{cluster_id}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}
     perm: cicd:k8s:clusters:delete
     risk: destructive
     params:
-    - id
+    - cluster_id
     id: delete
 - name: cicd_k8s_clusters
   service: cicd
@@ -634,31 +634,31 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/configmaps
-    gw_path: /cicd/api/k8s/clusters/{id}/configmaps
+    path: /api/k8s/clusters/{cluster_id}/configmaps
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/configmaps
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get_configmaps
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/configmaps/{name}
-    gw_path: /cicd/api/k8s/clusters/{id}/configmaps/{name}
+    path: /api/k8s/clusters/{cluster_id}/configmaps/{name}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/configmaps/{name}
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     - name
     id: get_one
   - action: update
     method: PUT
-    path: /api/k8s/clusters/{id}/configmaps/{name}
-    gw_path: /cicd/api/k8s/clusters/{id}/configmaps/{name}
+    path: /api/k8s/clusters/{cluster_id}/configmaps/{name}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/configmaps/{name}
     perm: cicd:k8s:clusters:update
     risk: write
     params:
-    - id
+    - cluster_id
     - name
     id: update
 - name: cicd_k8s_cronjobs
@@ -669,12 +669,12 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/cronjobs
-    gw_path: /cicd/api/k8s/clusters/{id}/cronjobs
+    path: /api/k8s/clusters/{cluster_id}/cronjobs
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/cronjobs
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get
 - name: cicd_k8s_diagnostics
   service: cicd
@@ -684,12 +684,12 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/diagnose-context
-    gw_path: /cicd/api/k8s/clusters/{id}/diagnose-context
+    path: /api/k8s/clusters/{cluster_id}/diagnose-context
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/diagnose-context
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get
 - name: cicd_k8s_events
   service: cicd
@@ -699,12 +699,12 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/events
-    gw_path: /cicd/api/k8s/clusters/{id}/events
+    path: /api/k8s/clusters/{cluster_id}/events
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/events
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get
 - name: cicd_k8s_hpas
   service: cicd
@@ -714,12 +714,12 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/hpas
-    gw_path: /cicd/api/k8s/clusters/{id}/hpas
+    path: /api/k8s/clusters/{cluster_id}/hpas
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/hpas
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get
 - name: cicd_k8s_jobs
   service: cicd
@@ -729,12 +729,12 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/jobs
-    gw_path: /cicd/api/k8s/clusters/{id}/jobs
+    path: /api/k8s/clusters/{cluster_id}/jobs
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/jobs
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get
 - name: cicd_k8s_namespaces
   service: cicd
@@ -744,12 +744,12 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/namespaces
-    gw_path: /cicd/api/k8s/clusters/{id}/namespaces
+    path: /api/k8s/clusters/{cluster_id}/namespaces
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/namespaces
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get
 - name: cicd_k8s_nodes
   service: cicd
@@ -759,12 +759,12 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/nodes
-    gw_path: /cicd/api/k8s/clusters/{id}/nodes
+    path: /api/k8s/clusters/{cluster_id}/nodes
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/nodes
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get
 - name: cicd_k8s_overview
   service: cicd
@@ -774,12 +774,12 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/overview
-    gw_path: /cicd/api/k8s/clusters/{id}/overview
+    path: /api/k8s/clusters/{cluster_id}/overview
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/overview
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get
 - name: cicd_k8s_pods
   service: cicd
@@ -789,52 +789,52 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/pods
-    gw_path: /cicd/api/k8s/clusters/{id}/pods
+    path: /api/k8s/clusters/{cluster_id}/pods
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/pods
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get_pods
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/pods/{pod}/events
-    gw_path: /cicd/api/k8s/clusters/{id}/pods/{pod}/events
+    path: /api/k8s/clusters/{cluster_id}/pods/{pod}/events
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/pods/{pod}/events
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     - pod
     id: get_events
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/pods/{pod}/logs
-    gw_path: /cicd/api/k8s/clusters/{id}/pods/{pod}/logs
+    path: /api/k8s/clusters/{cluster_id}/pods/{pod}/logs
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/pods/{pod}/logs
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     - pod
     id: get_logs
   - action: delete
     method: DELETE
-    path: /api/k8s/clusters/{id}/pods/{namespace}/{name}
-    gw_path: /cicd/api/k8s/clusters/{id}/pods/{namespace}/{name}
+    path: /api/k8s/clusters/{cluster_id}/pods/{namespace}/{name}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/pods/{namespace}/{name}
     perm: cicd:k8s:clusters:delete
     risk: destructive
     params:
-    - id
+    - cluster_id
     - namespace
     - name
     id: delete
   - action: exec
     method: POST
-    path: /api/k8s/clusters/{id}/pods/{pod}/exec
-    gw_path: /cicd/api/k8s/clusters/{id}/pods/{pod}/exec
+    path: /api/k8s/clusters/{cluster_id}/pods/{pod}/exec
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/pods/{pod}/exec
     perm: cicd:k8s:clusters:exec
     risk: destructive
     params:
-    - id
+    - cluster_id
     - pod
     id: exec
 - name: cicd_k8s_pvcs
@@ -845,12 +845,12 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/pvcs
-    gw_path: /cicd/api/k8s/clusters/{id}/pvcs
+    path: /api/k8s/clusters/{cluster_id}/pvcs
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/pvcs
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get
 - name: cicd_k8s_secrets
   service: cicd
@@ -860,31 +860,31 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/secrets
-    gw_path: /cicd/api/k8s/clusters/{id}/secrets
+    path: /api/k8s/clusters/{cluster_id}/secrets
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/secrets
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get_secrets
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/secrets/{name}
-    gw_path: /cicd/api/k8s/clusters/{id}/secrets/{name}
+    path: /api/k8s/clusters/{cluster_id}/secrets/{name}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/secrets/{name}
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     - name
     id: get_one
   - action: update
     method: PUT
-    path: /api/k8s/clusters/{id}/secrets/{name}
-    gw_path: /cicd/api/k8s/clusters/{id}/secrets/{name}
+    path: /api/k8s/clusters/{cluster_id}/secrets/{name}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/secrets/{name}
     perm: cicd:k8s:clusters:update
     risk: write
     params:
-    - id
+    - cluster_id
     - name
     id: update
 - name: cicd_k8s_workloads
@@ -895,65 +895,65 @@ tools:
   actions:
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/workloads
-    gw_path: /cicd/api/k8s/clusters/{id}/workloads
+    path: /api/k8s/clusters/{cluster_id}/workloads
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/workloads
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     id: get_workloads
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/workloads/{kind}/{name}/pods
-    gw_path: /cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/pods
+    path: /api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/pods
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/pods
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     - kind
     - name
     id: get_pods
   - action: get
     method: GET
-    path: /api/k8s/clusters/{id}/workloads/{kind}/{name}/resources
-    gw_path: /cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/resources
+    path: /api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/resources
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/resources
     perm: cicd:k8s:clusters:get
     risk: read
     params:
-    - id
+    - cluster_id
     - kind
     - name
     id: get_resources
   - action: update
     method: PUT
-    path: /api/k8s/clusters/{id}/workloads/{kind}/{name}/resources
-    gw_path: /cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/resources
+    path: /api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/resources
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/resources
     perm: cicd:k8s:clusters:update
     risk: write
     params:
-    - id
+    - cluster_id
     - kind
     - name
     id: update
   - action: create
     method: POST
-    path: /api/k8s/clusters/{id}/workloads/{kind}/{name}/restart
-    gw_path: /cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/restart
+    path: /api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/restart
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/restart
     perm: cicd:k8s:clusters:create
     risk: write
     params:
-    - id
+    - cluster_id
     - kind
     - name
     id: create_restart
   - action: create
     method: POST
-    path: /api/k8s/clusters/{id}/workloads/{kind}/{name}/scale
-    gw_path: /cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/scale
+    path: /api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/scale
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/workloads/{kind}/{name}/scale
     perm: cicd:k8s:clusters:create
     risk: write
     params:
-    - id
+    - cluster_id
     - kind
     - name
     id: create_scale

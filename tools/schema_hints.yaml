@@ -330,3 +330,71 @@ hints:
     - password
   rbac_users.update_roles:
     body_is_array: true
+
+  # k8s 拆成细分组后，路径参数全是 {id}/{kind}/{name}，不带语义模型会反复试错
+  # （实测：模型在 id / cluster_id、params / query 之间试了 4 次才成功）。
+  cicd_k8s_configmaps.get_configmaps:
+    query: [namespace]
+    note: 路径 id = 集群 ID；namespace 用 query；不需要传 ConfigMap 名
+  cicd_k8s_configmaps.get_one:
+    query: [namespace]
+    note: 路径 id = 集群 ID，name = ConfigMap 名；namespace 用 query
+  cicd_k8s_configmaps.update:
+    query: [namespace]
+    note: 路径 id = 集群 ID，name = ConfigMap 名；body.data 是完整内容（覆盖式，没写的键会被删除）
+  cicd_k8s_secrets.get_secrets:
+    query: [namespace]
+    note: 路径 id = 集群 ID；返回值只有键名，永远不含值
+  cicd_k8s_secrets.get_one:
+    query: [namespace]
+    note: 路径 id = 集群 ID，name = Secret 名
+  cicd_k8s_secrets.update:
+    query: [namespace]
+    note: 路径 id = 集群 ID，name = Secret 名；body.set 写入键值，body.remove 删除键名；值只写不回读
+  cicd_k8s_workloads.get_workloads:
+    query: [namespace, keyword, status, page, size]
+    note: 路径 id = 集群 ID；keyword 同时匹配服务名与镜像名
+  cicd_k8s_workloads.get_pods:
+    query: [namespace, keyword, page, size]
+    note: 路径 id = 集群 ID，kind = Deployment/StatefulSet/DaemonSet，name = 工作负载名
+  cicd_k8s_workloads.get_resources:
+    query: [namespace]
+    note: 路径 id = 集群 ID，kind + name 定位工作负载；返回各容器 requests/limits
+  cicd_k8s_workloads.create_scale:
+    query: [namespace]
+    note: 路径 id = 集群 ID，kind + name 定位；body.replicas 是目标副本数（0 = 停止服务）
+  cicd_k8s_workloads.create_restart:
+    query: [namespace]
+    note: 路径 id = 集群 ID，kind + name 定位；滚动重启，不会整体停服
+  cicd_k8s_pods.get_pods:
+    query: [namespace]
+    note: 路径 id = 集群 ID；也可用 workloads.get_pods 按工作负载查
+  cicd_k8s_pods.get_logs:
+    query: [namespace, container, tail, since]
+    note: 路径 id = 集群 ID，pod = Pod 名
+  cicd_k8s_pods.delete:
+    note: 路径 id = 集群 ID，namespace + name 都在路径里；控制器会自动重建（等于重启一个副本）
+  cicd_k8s_pvcs.get:
+    query: [namespace]
+    note: 路径 id = 集群 ID
+  cicd_k8s_cronjobs.get:
+    query: [namespace]
+    note: 路径 id = 集群 ID
+  cicd_k8s_jobs.get:
+    query: [namespace, cronjob, limit]
+    note: 路径 id = 集群 ID；cronjob 过滤某个定时任务的运行记录
+  cicd_k8s_hpas.get:
+    query: [namespace]
+    note: 路径 id = 集群 ID
+  cicd_k8s_nodes.get:
+    note: 路径 id = 集群 ID；节点是集群级的，不用 namespace
+  cicd_k8s_events.get:
+    query: [namespace, workload, type]
+    note: 路径 id = 集群 ID；K8s 事件默认只保留 1 小时
+  cicd_k8s_overview.get:
+    note: 路径 id = 集群 ID；一次拿到节点/Pod/工作负载/资源水位/最近告警
+  cicd_k8s_namespaces.get:
+    note: 路径 id = 集群 ID
+  cicd_k8s_diagnostics.get:
+    query: [namespace, workload, workload_kind]
+    note: 路径 id = 集群 ID；回答工作负载异常前先取它

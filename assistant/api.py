@@ -117,7 +117,9 @@ def _sse(event: str, data: dict) -> str:
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    # allow_write 决定写动作会不会下发给模型（仍要过 dry-run + 审批）
+    from mcp_server.zebra_mcp.registry import ALLOW_WRITE
+    return {"status": "ok", "allow_write": ALLOW_WRITE}
 
 
 class ResumeIn(BaseModel):

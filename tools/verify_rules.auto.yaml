@@ -17,10 +17,28 @@ rules:
   expect:
     http_status: 200
   source: auto
-- tool: cicd_k8s
+- tool: cicd_k8s_cluster
   action: update
   then:
-    tool: cicd_k8s
+    tool: cicd_k8s_cluster
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: cicd_k8s_configmaps
+  action: update
+  then:
+    tool: cicd_k8s_configmaps
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: cicd_k8s_secrets
+  action: update
+  then:
+    tool: cicd_k8s_secrets
     action: get_one
     params_from: path
   expect:
@@ -75,6 +93,15 @@ rules:
   action: update
   then:
     tool: rbac_roles
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: rbac_users
+  action: update_avatar
+  then:
+    tool: rbac_users
     action: get_one
     params_from: path
   expect:
