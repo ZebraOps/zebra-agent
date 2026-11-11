@@ -55,6 +55,7 @@ def main():
     ap.add_argument("--ui", action="store_true", help="额外跑权限界面断言")
     ap.add_argument("--e2e", action="store_true", help="额外跑三条只读关键路径 E2E")
     ap.add_argument("--publish", action="store_true", help="额外跑「发布→回滚」（会真的部署到开发环境，约 1 分钟）")
+    ap.add_argument("--publish-fail", action="store_true", help="额外跑「构建失败 / 健康检查失败」（会临时改应用配置，自动还原）")
     args = ap.parse_args()
 
     checks = []
@@ -88,6 +89,9 @@ def main():
     if args.publish:
         # 有副作用：会真的构建 + 部署到开发环境，并回滚一次
         checks.append(run("发布→回滚 E2E", [PY, "deploy/scripts/e2e-publish.py"], cwd=AGENT, timeout=1200))
+
+    if args.publish_fail:
+        checks.append(run("发布失败路径 E2E", [PY, "deploy/scripts/e2e-publish-fail.py"], cwd=AGENT, timeout=1800))
 
     print()
     width = max(len(c["name"]) for c in checks) + 2
