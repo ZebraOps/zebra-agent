@@ -3,12 +3,12 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-11 23:35
+- 生成时间：2026-11-12 01:00
 - 后端路由：**155** 条（ZebraCICD）
 - 权限点：**223** 个（RBAC functions）
-- 组件：**72** 个（RBAC components，源码登记 80 个）
+- 组件：**72** 个（RBAC components，源码登记 81 个）
 - 菜单：**42** 个（RBAC menus）
-- 前端路由：**51** 条（routes.tsx）
+- 前端路由：**52** 条（routes.tsx）
 
 ## 1. 菜单树
 
@@ -305,9 +305,10 @@
   - `GET /cicd/api/param-templates/{id}`
   - `PUT /cicd/api/param-templates/{id}`
   - `DELETE /cicd/api/param-templates/{id}`
-- **4 条前端路由没有菜单入口**（只能靠 URL 直达）：
+- **5 条前端路由没有菜单入口**（只能靠 URL 直达）：
   - `/publish/projects`
   - `/publish/projects/:id`
   - `/publish/templates/params/:kind`
   - `/infra/k8s/:id`
+  - `/infra/linux/:id`
 
