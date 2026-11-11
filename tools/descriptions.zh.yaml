@@ -146,62 +146,112 @@ rbac_users:
 cicd_k8s_clusters:
   title: 集群接入信息
   desc: 扫描/新增/修改 K8s 集群的接入凭据。改地址或凭据前先确认网络可达。
+  actions:
+    list: 列出所有已接入集群
+    create_clusters: 新增集群（写）
+    create_parse-kubeconfig: 解析粘贴的 kubeconfig 得到接入字段（不落库）
 
 cicd_k8s_cluster:
   title: K8s 集群运维（单集群）
   desc: 看集群里的 Pod 列表、命名空间；删除集群属于高危动作。
+  actions:
+    get_one: 按 ID 看集群详情
+    get_one_2: 按 ID 看集群（兼容路径）
+    update: 修改集群接入信息（写）
+    connect: 测试连接
+    create: 创建集群（写）
+    delete: 删除集群（高危，不下发）
 
 cicd_k8s_overview:
   title: 集群概览
   desc: 一次拿到节点/Pod/工作负载/资源水位/最近告警，判断集群健康先看它。
+  actions:
+    get: 集群概览：节点/Pod/工作负载/资源水位/最近告警一次拿全
 
 cicd_k8s_workloads:
   title: 工作负载
   desc: 列工作负载（支持按名字/镜像搜索、按状态过滤），看某个工作负载下的 Pod，调副本数，改 requests/limits。
+  actions:
+    get_workloads: 列工作负载，可按名字/镜像搜索、按状态过滤、分页
+    get_pods: 看某个工作负载下的 Pod
+    get_resources: 看各容器 requests/limits
+    update: 改 requests/limits（写）
+    create_restart: 滚动重启（写）
+    create_scale: 调副本数（写，0 表示停止服务）
 
 cicd_k8s_pods:
   title: Pod
   desc: 看 Pod 日志、事件、重启；删除 Pod 等于重启这一个副本（控制器会重建）。
+  actions:
+    get_pods: 列 Pod
+    get_events: 看某个 Pod 的事件
+    get_logs: 看某个 Pod 的日志
+    delete: 删除 Pod（控制器会重建，等于重启一个副本）
+    exec: 在容器内执行一条命令（写）
 
 cicd_k8s_configmaps:
   title: 配置字典
   desc: 查看与修改 ConfigMap。修改是覆盖式：没写的键会被删除。
+  actions:
+    get_configmaps: 列 ConfigMap（只给键名与大小）
+    get_one: 看某个 ConfigMap 的全部键值
+    update: 修改 ConfigMap（覆盖式：没写的键会被删除）
 
 cicd_k8s_secrets:
   title: 密钥
   desc: 查看 Secret 的键名（永远看不到值）与修改键值。值只写不读。
+  actions:
+    get_secrets: 列 Secret（只给键名，永不返回值）
+    get_one: 看某个 Secret 的键名与值长度
+    update: 修改 Secret 的键值（值只写不回读）
 
 cicd_k8s_pvcs:
   title: 存储卷声明
   desc: 列 PVC 状态与容量。Pod 一直 Pending 时先看这里有没有 Bound。
+  actions:
+    get: 列 PVC 状态与容量（Pod Pending 先看这里）
 
 cicd_k8s_cronjobs:
   title: 定时任务
   desc: 列 CronJob 的调度表达式、是否暂停、上次调度时间。
+  actions:
+    get: 列 CronJob：调度表达式、是否暂停、上次调度
 
 cicd_k8s_jobs:
   title: Job 运行记录
   desc: 列 Job 的执行结果与耗时，可按 CronJob 过滤。
+  actions:
+    get: 列 Job 运行记录（结果/耗时），可按 CronJob 过滤
 
 cicd_k8s_hpas:
   title: 自动伸缩
   desc: 列 HPA 的最小/最大副本与当前指标；指标显示 ? 说明 metrics-server 没数据或缺 requests。
+  actions:
+    get: 列 HPA：最小/最大副本与当前指标（? 表示无数据或缺 requests）
 
 cicd_k8s_nodes:
   title: 节点
   desc: 列节点状态、CPU/内存使用与已分配、Pod 数、污点。
+  actions:
+    get: 列节点状态、CPU/内存使用与已分配、Pod 数、污点
 
 cicd_k8s_events:
   title: 集群事件
   desc: 列 Warning 事件，定位镜像拉取失败、调度失败、探针失败。
+  actions:
+    get: 列集群 Warning 事件（默认只留 1 小时）
 
 cicd_k8s_namespaces:
   title: 命名空间
   desc: 列集群里的命名空间。
+  actions:
+    get: 列命名空间
 
 cicd_k8s_diagnostics:
   title: 诊断上下文
   desc: 为一个工作负载收集诊断上下文（Pod 状态、事件、日志片段），回答问题前先取它。
+  actions:
+    get: 取工作负载的诊断上下文（Pod 状态/事件/日志片段），回答故障问题前先调
 
 cicd_audit_logs:
   title: 操作审计

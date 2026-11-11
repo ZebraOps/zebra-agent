@@ -5,9 +5,9 @@ cases:
   - id: pods_list
     question: 现在 kube-system 里有哪些 pod？
     steps:
-      - tool: cicd_k8s
+      - tool: cicd_k8s_pods
         action: get_pods
-        params: { id: 1 }
+        params: { cluster_id: 1 }
         query: { namespace: kube-system }
         expect:
           http_status: 200
@@ -17,9 +17,9 @@ cases:
   - id: cluster_detail
     question: 集群 1 是什么状态？
     steps:
-      - tool: cicd_k8s
+      - tool: cicd_k8s_cluster
         action: get_one
-        params: { id: 1 }
+        params: { cluster_id: 1 }
         expect:
           http_status: 200
           body_has_key: data
@@ -94,8 +94,8 @@ cases:
   - id: missing_object
     question: 集群 999 里有几个 pod？
     steps:
-      - tool: cicd_k8s
+      - tool: cicd_k8s_pods
         action: get_pods
-        params: { id: 999 }
+        params: { cluster_id: 999 }
         expect:
           http_status: 200

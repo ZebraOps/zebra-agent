@@ -16,24 +16,24 @@ def test_sync_and_list(admin_token):
     tools = capability.list_tools()
     skills = capability.list_skills()
     catalog_tools = [t for t in tools if t["source"] == "catalog"]
-    assert len(catalog_tools) == 24          # 手工登记的工具另算
+    assert len(catalog_tools) >= 24          # 手工登记的工具另算；接口增加时工具会变多
     assert {s["name"] for s in skills} >= {"k8s-pod-triage", "deploy-checklist"}
     assert all(t["action_count"] > 0 for t in tools)
 
 
 def test_disabled_tool_disappears_from_runtime(admin_token):
     ts_before = build_toolset(GATEWAY, admin_token, subjects=["user:nobody"])
-    assert "cicd_k8s" in ts_before.names
+    assert "cicd_k8s_configmaps" in ts_before.names
 
-    capability.set_tool_enabled("cicd_k8s", False)
+    capability.set_tool_enabled("cicd_k8s_configmaps", False)
     try:
         ts_after = build_toolset(GATEWAY, admin_token, subjects=["user:nobody"])
-        assert "cicd_k8s" not in ts_after.names
+        assert "cicd_k8s_configmaps" not in ts_after.names
     finally:
-        capability.set_tool_enabled("cicd_k8s", True)
+        capability.set_tool_enabled("cicd_k8s_configmaps", True)
 
     ts_back = build_toolset(GATEWAY, admin_token, subjects=["user:nobody"])
-    assert "cicd_k8s" in ts_back.names
+    assert "cicd_k8s_configmaps" in ts_back.names
 
 
 def test_binding_narrows_toolset(admin_token):
@@ -63,7 +63,7 @@ def test_api_crud(admin_token):
     assert c.get("/assistant/capabilities/skills", headers=h).status_code == 200
 
     r = c.post("/assistant/capabilities/bindings", headers=h,
-               json={"subject": "role:运维", "kind": "tool", "target": "cicd_k8s"})
+               json={"subject": "role:运维", "kind": "tool", "target": "cicd_k8s_configmaps"})
     assert r.status_code == 200
     bid = r.json()["id"]
 
@@ -91,7 +91,7 @@ def test_write_requires_perm():
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=15) as r:
         token = json.load(r)["data"]["token"]
-    resp = TestClient(api_mod.app).patch("/assistant/capabilities/tools/cicd_k8s",
+    resp = TestClient(api_mod.app).patch("/assistant/capabilities/tools/cicd_k8s_configmaps",
                                          headers={"Authorization": f"Bearer {token}"},
                                          json={"enabled": False})
     assert resp.status_code == 403
@@ -101,9 +101,9 @@ def test_write_requires_perm():
 def test_tools_have_chinese_description():
     capability.sync_tools()
     tools = {t["name"]: t for t in capability.list_tools()}
-    assert tools["cicd_k8s"]["title_zh"] == "Kubernetes 集群"
-    assert "Pod" in tools["cicd_k8s"]["descr_zh"]
-    # 24 个 catalog 工具都应该有中文名
+    assert tools["cicd_k8s_configmaps"]["title_zh"] == "配置字典"
+    assert "ConfigMap" in tools["cicd_k8s_configmaps"]["descr_zh"]
+    # 每个 catalog 工具都应该有中文名（工具数会随接口增长，不钉死）
     missing = [n for n, t in tools.items() if t["source"] == "catalog" and not t["title_zh"]]
     assert not missing, f"缺中文说明：{missing}"
 

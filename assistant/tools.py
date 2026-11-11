@@ -143,20 +143,47 @@ class Toolset:
             return {"error": "tool_failed", "tool": name, "detail": str(exc)[:300]}
 
 
-def _schema_for(tool: dict, actions: list[dict], allow_write: bool = False) -> dict:
+def _zh_map() -> dict:
+    """工具/动作的中文说明（tools/descriptions.zh.yaml），读不到就当没有。"""
+    try:
+        from assistant.capability import _zh
+        return _zh() or {}
+    except Exception:                                   # noqa: BLE001 - 说明缺失不该影响可用性
+        return {}
+
+
+def _schema_for(tool: dict, actions: list[dict], allow_write: bool = False, zh: dict | None = None) -> dict:
+    """把动作清单写进工具的 description。
+
+    原来只拼 `action(risk)` 列表，模型不知道每个动作要什么参数、干什么用：
+    实测它会拿 `id` 去试 `cluster_id`，一个查 ConfigMap 的动作试了 6 步。
+    现在每个动作带上「一句话说明 + 路径参数名」，模型第一次就能传对。
+    """
+    zh = zh or {}
+    info = zh.get(tool["name"]) or {}
+    title = info.get("title") or tool["resource"]
+    tool_desc = info.get("desc") or tool.get("description") or ""
+    act_zh = info.get("actions") or {}
+
+    lines = []
+    for a in actions:
+        params = "、".join(a.get("params") or []) or "无"
+        meaning = act_zh.get(a["id"]) or f"{a['method']} {a['path']}"
+        lines.append(f"- {a['id']}（{a['risk']}）：{meaning}｜路径参数：{params}")
+
     return {
         "type": "function",
         "function": {
             "name": tool["name"],
-            "description": f"{tool['service']} · {tool['resource']}；可用 action："
-                           + "、".join(f"{a['id']}({a['risk']})" for a in actions),
+            "description": title + "。" + tool_desc + " 可用动作：" + "；".join(lines),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "action": {"type": "string", "enum": [a["id"] for a in actions],
-                               "description": "要执行的动作"},
-                    "params": {"type": "object", "description": "路径参数，如 {\"id\": 1}"},
-                    "query": {"type": "object", "description": "查询参数，如 {\"page\": 1}"},
+                               "description": "要执行的动作（见上面的动作清单）"},
+                    "params": {"type": "object",
+                               "description": "路径参数，键名必须与所选动作的「路径参数」一致，如 {\"cluster_id\": 1}"},
+                    "query": {"type": "object", "description": "查询参数，如 {\"namespace\": \"default\"}"},
                     "body": {"type": "object", "description": "请求体（写操作用）"},
                     **({"dry_run": {"type": "boolean",
                                     "description": "写操作：true 表示只预览不执行，不产生审批单"},
@@ -192,6 +219,7 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
     store = Store(audit_log, actor=actor, trace_id=trace_id)
     store.session_id = session_id          # 审批单要记住属于哪个对话，批准后才能自动续跑
     rules, hints = load_verify_rules(), load_hints()
+    zh = _zh_map()
     registry = {t["name"]: {a["id"]: a for a in t["actions"]} for t in catalog["tools"]}
 
     from assistant import capability
@@ -220,7 +248,7 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
         impl._exposed_actions = [a["id"] for a in exposed]     # dispatch 用它做二次校验
         ts.impls[tool["name"]] = impl
         ts.names.append(tool["name"])
-        ts.schemas.append(_schema_for(tool, exposed, allow_write=allow_write))
+        ts.schemas.append(_schema_for(tool, exposed, allow_write=allow_write, zh=zh))
 
     # 控制面（事件 / 审批）：只读工具永远可用；开事件 / 推状态属于写操作，受 allow_write 门控。
     # 审批（approve/decide）永远不提供 —— 那是人的权力。
