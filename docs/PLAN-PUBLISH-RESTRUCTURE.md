@@ -1,6 +1,6 @@
 # 发布系统改造方案：项目 → 应用 → 环境，模板占位符化
 
-> 状态：**P0、P1、P2 已实施**（演示应用已用标准模板真发布灰度通过）　日期：2026-11-11　范围：ZebraCICD + ZebraAdmin 发布中心
+> 状态：**P0–P3 已实施**（源码构建 + 标准模板 + 条件开关均已实跑通过）　日期：2026-11-11　范围：ZebraCICD + ZebraAdmin 发布中心
 > 依据：本机库 `zebra_cicd` 真实数据 + 现有代码位置，不写"理论上"。
 
 ---
@@ -616,6 +616,35 @@ Pod          requests={cpu:200m, memory:256Mi}  probe=/health
 
 - `{{ENV_NAME}}` 是中文「开发环境」，写进 k8s label 会被 API Server 拒（`Invalid value`）。新增 `ENV_CODE`（dev/test/prod）给 label 用，可读名放注解。
 - `gvrForKind` 原来没登记 deployment（因为它走专用路径），切整份 SSA 后直接报「不支持的资源类型」。
+
+### P3 实施结果（已验证）
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 条件段 `{{#IF KEY}}…{{/IF}}` | ✅ | `ENABLE_HPA=false` → 清单无 HPA、Service 仍在；恢复后 HPA 回来 |
+| Jenkins 配置每次刷新 | ✅ | 模板改双引号后 Job 同步更新，构建从 Bad substitution 变 SUCCESS |
+| 触发时传构建参数 | ✅ | Jenkins 日志：`docker build -f Dockerfile -t localhost:5000/… --build-arg PIP_INDEX_URL=… .` |
+| 镜像仓库三地址 | ✅ | url `zebra-registry:5000` / push `localhost:5000` / pull `172.19.0.1:5000` |
+| 环境覆盖键值对编辑 | ✅ | 项目详情 → 部署配置 → 环境级参数覆盖（key/value 行，不再手写 JSON） |
+| 删除旧 apply 实现 | ✅ | 只剩 `prepareDeploymentObject` + 整份 SSA，单测同步改造 |
+| **源码构建真跑通** | ✅ | 任务 #79 SUCCESS（构建→推送→部署→健康检查），Pod 镜像 `20261111223847` |
+
+**这一轮抓到四个只有真跑才会暴露的问题**：
+
+1. **Jenkins 只在 Job 不存在时生成 config.xml** → 模板改了、已存在的 Job 永远不更新。
+2. **`Content-Type: application/xml` 不带 charset** → Jenkins 按 ISO-8859-1 解码，
+   CDATA 里的中文/箭头被判非法 XML 字符，返回 500「Failed to process config.xml」。
+   同一条请求带 `charset=utf-8` 是 200。
+3. **Groovy 单引号不插值** → `sh '…${params.BUILD_PATH}'` 原样传给 sh，报 Bad substitution，必须用双引号。
+4. **yaml 解析出的 int 让 DeepCopy panic** → `prepareDeploymentObject` 入口先 `toJSONCompatibleMap`。
+
+**未做 / 已知缺口**：
+
+1. 构建凭据 `gitlab-pat` 对 `zebra-cicd` 仓库无权限（ZebraCICD 自己的源码构建会失败），
+   已把该演示应用删除，等补凭据。
+2. 条件段不支持 `ELSE`（有需要再加）。
+3. 老模板 `todo-service-deploy`(id=1)、`multi-kind-e2e`(id=3) 仍保留，未清理。
+4. 没有「模板版本回滚」按钮（`template_histories` 表有数据，UI 未接）。
 
 **未做 / 已知缺口**：
 

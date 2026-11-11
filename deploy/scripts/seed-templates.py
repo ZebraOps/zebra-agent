@@ -70,6 +70,7 @@ spec:
             - secretRef:
                 name: "{{APP_CODE}}-secret"
                 optional: true
+{{#IF ENABLE_HPA}}
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -92,6 +93,7 @@ spec:
         target:
           type: Utilization
           averageUtilization: {{HPA_CPU_TARGET}}
+{{/IF}}
 ---
 apiVersion: v1
 kind: Service
@@ -121,17 +123,18 @@ JENKINS_TMPL = """pipeline {
       steps {
         checkout([$class: 'GitSCM',
           branches: [[name: "*/${params.TARGET_BRANCH}"]],
-          userRemoteConfigs: [[url: '{{PROJECT_REPO_URL}}', credentialsId: 'zebra-git']]])
+          userRemoteConfigs: [[url: '{{PROJECT_REPO_URL}}', credentialsId: 'gitlab-pat']]])
       }
     }
     stage('build image') {
       steps {
-        sh 'docker build -f ${params.DOCKERFILE} -t {{REGISTRY_PUSH}}/{{HARBOR_PROJECT}}/{{IMAGE_NAME}}:${params.Tag} ${params.BUILD_ARGS} ${params.BUILD_PATH}'
+        // 必须用双引号：单引号里 Groovy 不插值，${params.X} 会原样传给 sh → Bad substitution
+        sh "docker build -f ${params.DOCKERFILE} -t {{REGISTRY_PUSH}}/{{HARBOR_PROJECT}}/{{IMAGE_NAME}}:${params.Tag} ${params.BUILD_ARGS} ${params.BUILD_PATH}"
       }
     }
     stage('push image') {
       steps {
-        sh 'docker push {{REGISTRY_PUSH}}/{{HARBOR_PROJECT}}/{{IMAGE_NAME}}:${params.Tag}'
+        sh "docker push {{REGISTRY_PUSH}}/{{HARBOR_PROJECT}}/{{IMAGE_NAME}}:${params.Tag}"
       }
     }
   }
@@ -151,6 +154,7 @@ PARAMS = {
         {"key": "CPU_LIMIT", "label": "CPU limit", "type": "string", "default": "1000m"},
         {"key": "MEM_REQUEST", "label": "内存 request", "type": "string", "default": "256Mi"},
         {"key": "MEM_LIMIT", "label": "内存 limit", "type": "string", "default": "512Mi"},
+        {"key": "ENABLE_HPA", "label": "启用 HPA", "type": "bool", "default": "true"},
         {"key": "HPA_MIN", "label": "HPA 最小", "type": "number", "default": "2"},
         {"key": "HPA_MAX", "label": "HPA 最大", "type": "number", "default": "6"},
         {"key": "HPA_CPU_TARGET", "label": "HPA CPU 阈值", "type": "number", "default": "70"},
@@ -162,6 +166,7 @@ PARAMS = {
         {"key": "CPU_LIMIT", "label": "CPU limit", "type": "string", "default": "300m"},
         {"key": "MEM_REQUEST", "label": "内存 request", "type": "string", "default": "64Mi"},
         {"key": "MEM_LIMIT", "label": "内存 limit", "type": "string", "default": "192Mi"},
+        {"key": "ENABLE_HPA", "label": "启用 HPA", "type": "bool", "default": "true"},
         {"key": "HPA_MIN", "label": "HPA 最小", "type": "number", "default": "1"},
         {"key": "HPA_MAX", "label": "HPA 最大", "type": "number", "default": "3"},
         {"key": "HPA_CPU_TARGET", "label": "HPA CPU 阈值", "type": "number", "default": "80"},
