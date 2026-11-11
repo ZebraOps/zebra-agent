@@ -123,7 +123,27 @@ def build() -> bool:
     return True
 
 
+def acquire_single_instance():
+    """单实例锁：占一个本地端口，抢不到就说明已经有一个在跑。
+
+    为什么不用锁文件：进程被强杀会留下僵尸锁，得靠 PID 是否存活判断，Windows 上不可靠。
+    监听端口由内核回收，进程一死立刻释放。
+    """
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", 47191))
+        s.listen(1)
+        return s
+    except OSError:
+        s.close()
+        return None
+
 def main() -> int:
+    lock = acquire_single_instance()
+    if lock is None:
+        log("已有实例在监听，本次退出（单实例锁 47191）")
+        return 0
     if not os.path.isdir(ADMIN):
         log(f"源码目录不存在：{ADMIN}")
         return 2
