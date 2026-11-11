@@ -1,6 +1,6 @@
 # 发布系统改造方案：项目 → 应用 → 环境，模板占位符化
 
-> 状态：**P0 已实施**（P1 占位符引擎 / P2 标准模板 待做）　日期：2026-11-11　范围：ZebraCICD + ZebraAdmin 发布中心
+> 状态：**P0、P1 已实施**（P2 标准模板 + 真发布 待做）　日期：2026-11-11　范围：ZebraCICD + ZebraAdmin 发布中心
 > 依据：本机库 `zebra_cicd` 真实数据 + 现有代码位置，不写"理论上"。
 
 ---
@@ -572,7 +572,30 @@ GET    /api/deploy-tasks/:id/manifest           本次发布的最终 YAML（排
 新增接口：`GET /api/repos/:id/detail`（仓库信息 + 应用列表，一次请求）；
 项目列表追加 `app_count`、`build_template_name`、`deployment_template_name`。
 
-未做（P1 起）：参数模板、占位符引擎、渲染预览、项目默认模板的绑定 UI（列已在库里，接口已返回）。
+### P1 实施结果（已验证）
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 占位符引擎 v2 | ✅ | 内置 24 个变量（项目/应用/环境/集群/registry/IMAGE_REPO/端口/探针/digest…） |
+| `{{ENV_NAME}}` 修真值 | ✅ | 渲染结果 `env: "开发环境"`（v1 是 `env-2`） |
+| 参数模板 CRUD | ✅ | `GET/POST/PUT/DELETE /api/param-templates`，键名/类型/重名校验 |
+| 三级参数（项目 → 应用 → 环境覆盖） | ✅ | 实测 replicas 2 → 环境覆盖 1 生效；库内 `params_override` 持久化 |
+| 渲染预览返回 manifest + unresolved | ✅ | 故意写 `{{NOT_EXIST_KEY}}` → `unresolved: ["NOT_EXIST_KEY"]` |
+| 参数模板页（构建/部署） | ✅ | 浏览器实测列表显示「标准资源档」「REPLICAS=2」 |
+| 部署模板页「渲染预览」 | ✅ | 弹窗可开，选应用+环境出 YAML |
+| 应用绑参数档 / 环境覆盖编辑 UI | ✅ | 项目详情页应用弹窗、环境配置弹窗 |
+| 模板保存校验支持任意占位符 | ✅ | 按类型给样本值（数字/资源量/字符串），否则含 `{{REPLICAS}}` 的模板存不进去 |
+
+**修掉的隐藏 bug**：应用×环境配置用 GORM `Save` 整行保存时，`deployment_template_id` 与
+`params_override` 写不进库（响应里看着成功）。改成显式 `Updates(map)` 后正常。
+
+**未做（P2 起）**：
+
+- 构建参数接入 Jenkins 渲染（现在只存不用；Jenkinsfile 里仍是硬编码地址）
+- `REGISTRY` 取的是容器内地址 `zebra-registry:5000`，集群里未必能解析 —— 需要在镜像仓库配置里区分「内部地址 / 集群可达地址」
+- 标准模板按语言内置三套（python/go/node）+ 演示应用灰度真发布
+- 环境覆盖的 UI 目前是 JSON 文本框，后续可做键值对编辑
+
 
 ---
 
