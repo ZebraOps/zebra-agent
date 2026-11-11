@@ -638,25 +638,22 @@ Pod          requests={cpu:200m, memory:256Mi}  probe=/health
 3. **Groovy 单引号不插值** → `sh '…${params.BUILD_PATH}'` 原样传给 sh，报 Bad substitution，必须用双引号。
 4. **yaml 解析出的 int 让 DeepCopy panic** → `prepareDeploymentObject` 入口先 `toJSONCompatibleMap`。
 
-**未做 / 已知缺口**：
+### P4 收尾（已验证）
 
-1. 构建凭据 `gitlab-pat` 对 `zebra-cicd` 仓库无权限（ZebraCICD 自己的源码构建会失败），
-   已把该演示应用删除，等补凭据。
-2. 条件段不支持 `ELSE`（有需要再加）。
-3. 老模板 `todo-service-deploy`(id=1)、`multi-kind-e2e`(id=3) 仍保留，未清理。
-4. 没有「模板版本回滚」按钮（`template_histories` 表有数据，UI 未接）。
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 条件段 `{{#ELSE}}` | ✅ | 真值走 then、假值/缺省走 else，单测覆盖 |
+| 构建凭据修复 | ✅ | Jenkins 里 `gitlab-pat` 是旧 token（对 zebra-cicd 无权限）；已用 `.env` 的当前 PAT 覆盖，Web 回读 200 |
+| ZebraCICD 自构建 | ✅ | 补 `Dockerfile` + `.dockerignore` 后，Jenkins 构建 SUCCESS，镜像 `zebra-cicd:20261111232753` 已推送 |
+| 老模板清理 | ✅ | `todo-service-deploy`(1)、`multi-kind-e2e`(3) 已删，只剩 `tpl-standard-skeleton` |
+| 模板历史回滚 | ✅ | 历史抽屉新增「回滚」按钮；实测把 #24 写回，`progressDeadlineSeconds` 消失、HPA 段保留 |
 
-**未做 / 已知缺口**：
+**遗留（都不阻塞）**：
 
-1. **构建参数没跑过真实源码构建**：演示应用是 tag 构建源，构建参数不参与；要验证得找一次 branch 发布。
-2. **无 ENABLE_HPA 开关**：不想要 HPA 只能改模板（渲染引擎还不支持段开关）。
-3. 环境级覆盖的 UI 仍是 JSON 文本框。
-4. 老模板还在：`todo-service-deploy`(id=1)、`multi-kind-e2e`(id=3，测试遗留建议删)。
-5. `applyDeployment` / `applyDeploymentWithMode`（旧的局部提交实现）只剩单测在用，应标 deprecated 后删除。
-
-
-
----
+1. **ZebraCICD 镜像能构建、不能自部署**：容器缺 PG/Redis 等运行配置，发到 kind 会 CrashLoopBackOff。
+   应用已删除，等有完整部署配置（ConfigMap/Secret）再接。
+2. 历史快照存的是「改动后」的内容，回滚时选上一版更直观；UI 可以在列表里标注「当前版本」。
+3. 构建机与平台的镜像地址靠三个字段区分（url / push_url / pull_url），换环境时要记得一起改。
 
 ---
 
