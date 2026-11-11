@@ -19,12 +19,12 @@ rules:
   - POST /api/login/swagger-token
   risk_max: 取该工具所有动作中的最高风险
 stats:
-  routes_total: 242
+  routes_total: 243
   routes_excluded: 16
-  routes_exposed: 226
+  routes_exposed: 227
   tools: 41
-  actions: 226
-  read: 103
+  actions: 227
+  read: 104
   write: 88
   destructive: 35
 tools:
@@ -1124,7 +1124,7 @@ tools:
   service: cicd
   resource: repos
   risk_max: destructive
-  description: cicd 的 repos：支持 create, delete, get_one, get_one_2, get_templates, list, update
+  description: cicd 的 repos：支持 create, delete, get_detail, get_one, get_one_2, get_templates, list, update
   actions:
   - action: list
     method: GET
@@ -1143,6 +1143,15 @@ tools:
     params:
     - id
     id: get_one
+  - action: get
+    method: GET
+    path: /api/repos/{id}/detail
+    gw_path: /cicd/api/repos/{id}/detail
+    perm: cicd:repos:detail:get
+    risk: read
+    params:
+    - id
+    id: get_detail
   - action: get
     method: GET
     path: /api/repos/{id}/templates

@@ -81,7 +81,7 @@ routes:
   - {svc: rbac, method: GET, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:get", risk: "read", action: "get", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: POST, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:create", risk: "write", action: "create", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: PUT, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:update", risk: "write", action: "update", source: "app/api/v1/endpoints/users.py"}
-  # ---- cicd: 150 条 ----
+  # ---- cicd: 151 条 ----
   - {svc: cicd, method: GET, path: "/api/application/template", perm: "cicd:application:template:list", risk: "read", action: "list", source: "internal/api/applicationApi.go"}
   - {svc: cicd, method: POST, path: "/api/application/template", perm: "cicd:application:template:create", risk: "write", action: "create", source: "internal/api/applicationApi.go"}
   - {svc: cicd, method: DELETE, path: "/api/application/template/:id", perm: "cicd:application:template:delete", risk: "destructive", action: "delete", source: "internal/api/applicationApi.go"}
@@ -200,6 +200,7 @@ routes:
   - {svc: cicd, method: DELETE, path: "/api/repos/:id", perm: "cicd:repos:delete", risk: "destructive", action: "delete", source: "internal/api/repoApi.go"}
   - {svc: cicd, method: GET, path: "/api/repos/:id", perm: "cicd:repos:get", risk: "read", action: "get", source: "internal/api/repoApi.go"}
   - {svc: cicd, method: PUT, path: "/api/repos/:id", perm: "cicd:repos:update", risk: "write", action: "update", source: "internal/api/repoApi.go"}
+  - {svc: cicd, method: GET, path: "/api/repos/:id/detail", perm: "cicd:repos:detail:get", risk: "read", action: "get", source: "internal/api/repoApi.go"}
   - {svc: cicd, method: GET, path: "/api/repos/:id/templates", perm: "cicd:repos:templates:get", risk: "read", action: "get", source: "internal/api/repoApi.go"}
   - {svc: cicd, method: GET, path: "/api/repos/gitlab-url/:repoID", perm: "cicd:repos:gitlab_url:get", risk: "read", action: "get", source: "internal/api/repoApi.go"}
   - {svc: cicd, method: GET, path: "/api/servers/:id/containers/:containerID/attach", perm: "cicd:servers:containers:attach", risk: "read", action: "attach", source: "internal/api/containerApi.go"}
