@@ -3,12 +3,12 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-11 20:15
-- 后端路由：**150** 条（ZebraCICD）
+- 生成时间：2026-11-11 20:45
+- 后端路由：**155** 条（ZebraCICD）
 - 权限点：**223** 个（RBAC functions）
 - 组件：**72** 个（RBAC components，源码登记 80 个）
 - 菜单：**42** 个（RBAC menus）
-- 前端路由：**50** 条（routes.tsx）
+- 前端路由：**51** 条（routes.tsx）
 
 ## 1. 菜单树
 
@@ -201,6 +201,11 @@
 | 基础设施 | GET | `/cicd/api/linux-machines/{id}/terminal` | ✅ |
 | 基础设施 | POST | `/cicd/api/linux-machines/{id}/upload` | ✅ |
 | 基础设施 | GET | `/cicd/api/meta/routes` | ✅ |
+| 基础设施 | POST | `/cicd/api/param-templates` | ❌ |
+| 基础设施 | GET | `/cicd/api/param-templates` | ❌ |
+| 基础设施 | GET | `/cicd/api/param-templates/{id}` | ❌ |
+| 基础设施 | PUT | `/cicd/api/param-templates/{id}` | ❌ |
+| 基础设施 | DELETE | `/cicd/api/param-templates/{id}` | ❌ |
 | 基础设施 | GET | `/cicd/api/servers/{id}/containers/{containerID}/attach` | ✅ |
 | 基础设施 | POST | `/cicd/api/servers/{id}/containers/{containerID}/exec` | ✅ |
 | 基础设施 | GET | `/cicd/api/stats/deploys` | ✅ |
@@ -291,12 +296,18 @@
 
 ## 4. 覆盖缺口
 
-- **3 条路由没有对应权限点**（普通用户访问会被拒）：
+- **8 条路由没有对应权限点**（普通用户访问会被拒）：
   - `POST /cicd/api/k8s/clusters/parse-kubeconfig`
+  - `POST /cicd/api/param-templates`
   - `GET /cicd/api/k8s/clusters/health`
   - `GET /cicd/api/repos/{id}/detail`
-- **3 条前端路由没有菜单入口**（只能靠 URL 直达）：
+  - `GET /cicd/api/param-templates`
+  - `GET /cicd/api/param-templates/{id}`
+  - `PUT /cicd/api/param-templates/{id}`
+  - `DELETE /cicd/api/param-templates/{id}`
+- **4 条前端路由没有菜单入口**（只能靠 URL 直达）：
   - `/publish/projects`
   - `/publish/projects/:id`
+  - `/publish/templates/params/:kind`
   - `/infra/k8s/:id`
 

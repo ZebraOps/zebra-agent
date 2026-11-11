@@ -81,7 +81,7 @@ routes:
   - {svc: rbac, method: GET, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:get", risk: "read", action: "get", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: POST, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:create", risk: "write", action: "create", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: PUT, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:update", risk: "write", action: "update", source: "app/api/v1/endpoints/users.py"}
-  # ---- cicd: 151 条 ----
+  # ---- cicd: 156 条 ----
   - {svc: cicd, method: GET, path: "/api/application/template", perm: "cicd:application:template:list", risk: "read", action: "list", source: "internal/api/applicationApi.go"}
   - {svc: cicd, method: POST, path: "/api/application/template", perm: "cicd:application:template:create", risk: "write", action: "create", source: "internal/api/applicationApi.go"}
   - {svc: cicd, method: DELETE, path: "/api/application/template/:id", perm: "cicd:application:template:delete", risk: "destructive", action: "delete", source: "internal/api/applicationApi.go"}
@@ -195,6 +195,11 @@ routes:
   - {svc: cicd, method: GET, path: "/api/linux-machines/:id/terminal", perm: "cicd:linux_machines:terminal:get", risk: "read", action: "get", source: "internal/api/linuxMachinesApi.go"}
   - {svc: cicd, method: POST, path: "/api/linux-machines/:id/upload", perm: "cicd:linux_machines:upload:create", risk: "write", action: "create", source: "internal/api/linuxMachinesApi.go"}
   - {svc: cicd, method: POST, path: "/api/linux-machines/batch-command", perm: "cicd:linux_machines:batch_command:create", risk: "write", action: "create", source: "internal/api/linuxMachinesApi.go"}
+  - {svc: cicd, method: GET, path: "/api/param-templates", perm: "cicd:param_templates:list", risk: "read", action: "list", source: "internal/api/paramTemplateApi.go"}
+  - {svc: cicd, method: POST, path: "/api/param-templates", perm: "cicd:param_templates:create", risk: "write", action: "create", source: "internal/api/paramTemplateApi.go"}
+  - {svc: cicd, method: DELETE, path: "/api/param-templates/:id", perm: "cicd:param_templates:delete", risk: "destructive", action: "delete", source: "internal/api/paramTemplateApi.go"}
+  - {svc: cicd, method: GET, path: "/api/param-templates/:id", perm: "cicd:param_templates:get", risk: "read", action: "get", source: "internal/api/paramTemplateApi.go"}
+  - {svc: cicd, method: PUT, path: "/api/param-templates/:id", perm: "cicd:param_templates:update", risk: "write", action: "update", source: "internal/api/paramTemplateApi.go"}
   - {svc: cicd, method: GET, path: "/api/repos", perm: "cicd:repos:list", risk: "read", action: "list", source: "internal/api/repoApi.go"}
   - {svc: cicd, method: POST, path: "/api/repos", perm: "cicd:repos:create", risk: "write", action: "create", source: "internal/api/repoApi.go"}
   - {svc: cicd, method: DELETE, path: "/api/repos/:id", perm: "cicd:repos:delete", risk: "destructive", action: "delete", source: "internal/api/repoApi.go"}

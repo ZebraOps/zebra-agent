@@ -352,7 +352,7 @@ rules:
   strength: weak
   then:
     tool: cicd_k8s_clusters
-    action: list
+    action: list_clusters
   expect:
     http_status: 200
     json_path: data.id
@@ -363,7 +363,7 @@ rules:
   strength: weak
   then:
     tool: cicd_k8s_clusters
-    action: list
+    action: list_clusters
   expect:
     http_status: 200
     json_path: data.id
@@ -527,6 +527,41 @@ rules:
   then:
     tool: cicd_linux_machines
     action: get_one
+    params_from: path
+  expect:
+    http_status: 404
+  note: 删除后回查，期望 404
+- tool: cicd_param_templates
+  action: create
+  strength: medium
+  then:
+    tool: cicd_param_templates
+    action: get
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 用创建返回的 id 回查该对象，id 必须一致
+- tool: cicd_param_templates
+  action: update
+  strength: weak
+  then:
+    tool: cicd_param_templates
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
+- tool: cicd_param_templates
+  action: delete
+  strength: strong
+  then:
+    tool: cicd_param_templates
+    action: get
     params_from: path
   expect:
     http_status: 404

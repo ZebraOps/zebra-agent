@@ -19,14 +19,14 @@ rules:
   - POST /api/login/swagger-token
   risk_max: 取该工具所有动作中的最高风险
 stats:
-  routes_total: 243
+  routes_total: 248
   routes_excluded: 16
-  routes_exposed: 227
-  tools: 41
-  actions: 227
-  read: 104
-  write: 88
-  destructive: 35
+  routes_exposed: 232
+  tools: 42
+  actions: 232
+  read: 106
+  write: 90
+  destructive: 36
 tools:
 - name: cicd_applications
   service: cicd
@@ -1116,6 +1116,55 @@ tools:
     path: /api/linux-machines/{id}
     gw_path: /cicd/api/linux-machines/{id}
     perm: cicd:linux_machines:delete
+    risk: destructive
+    params:
+    - id
+    id: delete
+- name: cicd_param_templates
+  service: cicd
+  resource: param_templates
+  risk_max: destructive
+  description: cicd 的 param_templates：支持 create, delete, get, list, update
+  actions:
+  - action: list
+    method: GET
+    path: /api/param-templates
+    gw_path: /cicd/api/param-templates
+    perm: cicd:param_templates:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/param-templates/{id}
+    gw_path: /cicd/api/param-templates/{id}
+    perm: cicd:param_templates:get
+    risk: read
+    params:
+    - id
+    id: get
+  - action: create
+    method: POST
+    path: /api/param-templates
+    gw_path: /cicd/api/param-templates
+    perm: cicd:param_templates:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PUT
+    path: /api/param-templates/{id}
+    gw_path: /cicd/api/param-templates/{id}
+    perm: cicd:param_templates:update
+    risk: write
+    params:
+    - id
+    id: update
+  - action: delete
+    method: DELETE
+    path: /api/param-templates/{id}
+    gw_path: /cicd/api/param-templates/{id}
+    perm: cicd:param_templates:delete
     risk: destructive
     params:
     - id
