@@ -1,6 +1,6 @@
 # 发布系统改造方案：项目 → 应用 → 环境，模板占位符化
 
-> 状态：**P0、P1 已实施**（P2 标准模板 + 真发布 待做）　日期：2026-11-11　范围：ZebraCICD + ZebraAdmin 发布中心
+> 状态：**P0、P1、P2 已实施**（演示应用已用标准模板真发布灰度通过）　日期：2026-11-11　范围：ZebraCICD + ZebraAdmin 发布中心
 > 依据：本机库 `zebra_cicd` 真实数据 + 现有代码位置，不写"理论上"。
 
 ---
@@ -589,12 +589,42 @@ GET    /api/deploy-tasks/:id/manifest           本次发布的最终 YAML（排
 **修掉的隐藏 bug**：应用×环境配置用 GORM `Save` 整行保存时，`deployment_template_id` 与
 `params_override` 写不进库（响应里看着成功）。改成显式 `Updates(map)` 后正常。
 
-**未做（P2 起）**：
+### P2 实施结果（已验证）
 
-- 构建参数接入 Jenkins 渲染（现在只存不用；Jenkinsfile 里仍是硬编码地址）
-- `REGISTRY` 取的是容器内地址 `zebra-registry:5000`，集群里未必能解析 —— 需要在镜像仓库配置里区分「内部地址 / 集群可达地址」
-- 标准模板按语言内置三套（python/go/node）+ 演示应用灰度真发布
-- 环境覆盖的 UI 目前是 JSON 文本框，后续可做键值对编辑
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 标准骨架模板 | ✅ | `tpl-standard-skeleton`：Deployment + Service + HPA + readiness/liveness + requests/limits + 部署注解 |
+| 三套语言构建模板 | ✅ | `web-python-build` / `web-go-build` / `web-node-build`（Dockerfile + 占位符 Jenkinsfile） |
+| 参数档 | ✅ | 标准资源档 / 小规格档；Python / Go / Node 构建参数各一套 |
+| **Deployment 整份 SSA** | ✅ | 修掉「模板写 requests=200m、集群里还是 10m」：旧实现只提交部分字段 |
+| 镜像拉取地址 | ✅ | `ImageRepository.pull_url`；实测推送 `zebra-registry:5000`、集群拉取 `172.19.0.1:5000` |
+| 构建参数进 Jenkins | ✅ | config.xml 里出现 `<name>BUILD_PATH</name>`；单测覆盖参数注入 |
+| 灰度真发布 | ✅ | 任务 #68 发布 SUCCESS、#70 回滚 SUCCESS；集群实测见下 |
+
+**集群实测（kind，default）**：
+
+```
+Deployment zebra-demo  replicas=2  requests={cpu:200m, memory:256Mi}  limits={cpu:1, memory:512Mi}
+                       readinessProbe=/health
+Service      zebra-demo  ClusterIP  8000/TCP
+HPA          zebra-demo-hpa  cpu 0%/70%  min2 max6  ← requests 有了，HPA 才能算出利用率
+Pod          requests={cpu:200m, memory:256Mi}  probe=/health
+注解          zebraops.io/image-tag / image-digest / deployed-at / deploy-task
+```
+
+**顺带修的两个坑**：
+
+- `{{ENV_NAME}}` 是中文「开发环境」，写进 k8s label 会被 API Server 拒（`Invalid value`）。新增 `ENV_CODE`（dev/test/prod）给 label 用，可读名放注解。
+- `gvrForKind` 原来没登记 deployment（因为它走专用路径），切整份 SSA 后直接报「不支持的资源类型」。
+
+**未做 / 已知缺口**：
+
+1. **构建参数没跑过真实源码构建**：演示应用是 tag 构建源，构建参数不参与；要验证得找一次 branch 发布。
+2. **无 ENABLE_HPA 开关**：不想要 HPA 只能改模板（渲染引擎还不支持段开关）。
+3. 环境级覆盖的 UI 仍是 JSON 文本框。
+4. 老模板还在：`todo-service-deploy`(id=1)、`multi-kind-e2e`(id=3，测试遗留建议删)。
+5. `applyDeployment` / `applyDeploymentWithMode`（旧的局部提交实现）只剩单测在用，应标 deprecated 后删除。
+
 
 
 ---
