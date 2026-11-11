@@ -3,12 +3,12 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-11 15:24
-- 后端路由：**146** 条（ZebraCICD）
-- 权限点：**222** 个（RBAC functions）
-- 组件：**72** 个（RBAC components，源码登记 79 个）
+- 生成时间：2026-11-11 15:39
+- 后端路由：**147** 条（ZebraCICD）
+- 权限点：**223** 个（RBAC functions）
+- 组件：**72** 个（RBAC components，源码登记 80 个）
 - 菜单：**42** 个（RBAC menus）
-- 前端路由：**47** 条（routes.tsx）
+- 前端路由：**48** 条（routes.tsx）
 
 ## 1. 菜单树
 
@@ -158,6 +158,7 @@
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/jobs` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/namespaces` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/nodes` | ✅ |
+| 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/overview` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/pods` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/k8s/clusters/{id}/pods/{namespace}/{name}` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/pods/{pod}/download` | ✅ |
@@ -287,5 +288,6 @@
 
 ## 4. 覆盖缺口
 
-- 无（四类检查均通过）
+- **1 条前端路由没有菜单入口**（只能靠 URL 直达）：
+  - `/infra/k8s/:id`
 
