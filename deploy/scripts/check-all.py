@@ -53,6 +53,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fast", action="store_true", help="跳过单元测试与界面断言")
     ap.add_argument("--ui", action="store_true", help="额外跑权限界面断言")
+    ap.add_argument("--e2e", action="store_true", help="额外跑三条只读关键路径 E2E")
+    ap.add_argument("--publish", action="store_true", help="额外跑「发布→回滚」（会真的部署到开发环境，约 1 分钟）")
     args = ap.parse_args()
 
     checks = []
@@ -79,6 +81,13 @@ def main():
 
     if args.ui:
         checks.append(run("权限界面断言", [PY, "deploy/scripts/verify-perm-all.py"], cwd=AGENT, timeout=900))
+
+    if args.e2e:
+        checks.append(run("关键路径 E2E", [PY, "deploy/scripts/e2e-smoke.py"], cwd=AGENT, timeout=900))
+
+    if args.publish:
+        # 有副作用：会真的构建 + 部署到开发环境，并回滚一次
+        checks.append(run("发布→回滚 E2E", [PY, "deploy/scripts/e2e-publish.py"], cwd=AGENT, timeout=1200))
 
     print()
     width = max(len(c["name"]) for c in checks) + 2
