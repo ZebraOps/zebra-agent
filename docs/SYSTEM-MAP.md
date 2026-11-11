@@ -3,10 +3,10 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-11 13:46
-- 后端路由：**144** 条（ZebraCICD）
-- 权限点：**220** 个（RBAC functions）
-- 组件：**72** 个（RBAC components，源码登记 77 个）
+- 生成时间：2026-11-11 13:59
+- 后端路由：**146** 条（ZebraCICD）
+- 权限点：**222** 个（RBAC functions）
+- 组件：**72** 个（RBAC components，源码登记 78 个）
 - 菜单：**42** 个（RBAC menus）
 - 前端路由：**47** 条（routes.tsx）
 
@@ -172,6 +172,8 @@
 | 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}/secrets/{name}` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/workloads` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/pods` | ✅ |
+| 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/resources` | ✅ |
+| 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/resources` | ✅ |
 | 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/restart` | ✅ |
 | 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/scale` | ✅ |
 | 基础设施 | POST | `/cicd/api/languages` | ✅ |
