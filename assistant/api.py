@@ -131,6 +131,7 @@ def build_toolset_for(principal: Principal, token: str, trace_id: str | None = N
                          skills=skills, on_skill=on_skill, session_id=session_id,
                          external_servers=external_servers,
                          memory_user=memory_user,
+                         stat_actor=principal.sub,
                          can_invoke=make_perm_checker(token))
 
 
@@ -194,6 +195,14 @@ def session_messages(session_id: int, auth: tuple[Principal, str] = Depends(curr
         raise HTTPException(404, "会话不存在")
     return {"items": sessions.messages(session_id)}
 
+
+@app.get("/assistant/tool-stats")
+def tool_stats_api(limit: int = 10,
+                   auth: tuple[Principal, str] = Depends(current)) -> dict:
+    """当前用户最近调用最多的工具——预装就是按这个榜取前 3 个。"""
+    from assistant import tool_stats
+    return {"items": tool_stats.summary(auth[0].sub, limit=limit),
+            "note": "只统计真正执行到的业务工具；元工具与失败的调用不计"}
 
 @app.post("/assistant/files")
 async def upload_file(file: UploadFile = File(...),
@@ -298,6 +307,10 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                 added = apply_session_loads(toolset)
                 if added:
                     log.info("按会话记忆补挂工具 %s 个: %s", len(added), ",".join(added))
+                # 按历史频次预装 2-3 个常用工具：省掉一次 load_tools 往返
+                hot = toolset.preload_hot(limit=3)
+                if hot:
+                    log.info("预装热工具 %s 个: %s", len(hot), ",".join(hot))
             except Exception:                          # noqa: BLE001 - 加载失败退到最小集
                 log.exception("工具面按需加载失败，本轮退回最小集")
                 toolset.set_minimal()

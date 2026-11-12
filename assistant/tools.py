@@ -110,6 +110,8 @@ class Toolset:
     _all_names: list[str] = field(default_factory=list, repr=False)
     _domains: set[str] = field(default_factory=set, repr=False)
     session_id: int | None = None
+    # 频次统计的 actor（用户 sub）：dispatch 里按它累加，用于下一轮预装
+    stat_actor: str = ""
 
     def set_focus(self, domain: str | None, *, expand: bool = False) -> list[str]:
         """按页面域收窄工具面，减少每次请求都要带的 schema 体积。
@@ -218,6 +220,18 @@ class Toolset:
         scored.sort(key=lambda x: (-x[0], x[1]))
         return [n for _, n in scored[:limit]]
 
+    def preload_hot(self, limit: int = 3, days: int = 30) -> list[str]:
+        """按历史频次预装 2-3 个工具，省掉一次 load_tools 往返。"""
+        if not self.stat_actor:
+            return []
+        try:
+            from assistant import tool_stats
+            hot = tool_stats.top_tools(self.stat_actor, limit=limit, days=days)
+        except Exception:                          # noqa: BLE001
+            log.warning("热工具读取失败", exc_info=True)
+            return []
+        return self.ensure_loaded([n for n in hot if n not in MINIMAL])
+
     def ensure_loaded(self, names: list[str]) -> list[str]:
         """把指定工具的 schema 加挂到本轮的暴露面里（幂等）。"""
         self._ensure_all()
@@ -267,6 +281,14 @@ class Toolset:
                 approval_id=args.get("approval_id"),
                 dry_run=bool(args.get("dry_run")),
             )
+            # 频次统计：只记真正执行到的业务工具；元工具（load_tools 等）不进表，
+            # 否则它自己会被推成「热工具」，预装就成了笑话。
+            if self.stat_actor and name not in MINIMAL and not (isinstance(out, dict) and out.get("error")):
+                try:
+                    from assistant import tool_stats
+                    tool_stats.bump(self.stat_actor, name)
+                except Exception:                  # noqa: BLE001 - 统计是旁路，不能影响对话
+                    log.warning("工具频次计数失败 tool=%s", name, exc_info=True)
             # 真执行过写操作 → 让控制面按 tool_call 的验证结果推进事件
             if args.get("approval_id") and self.control_api and isinstance(out, dict)                     and out.get("http_status"):
                 adv = _auto_advance(self.control_api, self.token, args["approval_id"])
@@ -342,7 +364,8 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
                   external_servers: list[dict] | None = None,
                   memory_user: str | None = None,
                   on_memory: Callable[[str, str], None] | None = None,
-                  can_invoke: Callable[[str, str, str], bool] | None = None) -> Toolset:
+                  can_invoke: Callable[[str, str, str], bool] | None = None,
+                  stat_actor: str = "") -> Toolset:
     """构建工具集。
 
     subjects 形如 ["user:<sub>", "role:<角色名>"]：用于能力绑定裁剪。
@@ -367,7 +390,7 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
     all_tools = list(catalog["tools"]) + capability.manual_tools()
 
     ts = Toolset(control_api=os.environ.get("ZEBRA_CONTROL_API", "http://127.0.0.1:4125"),
-                 session_id=session_id,
+                 session_id=session_id, stat_actor=stat_actor,
                  token=user_token)
     for tool in all_tools:
         if enabled_map.get(tool["name"]) is False:
