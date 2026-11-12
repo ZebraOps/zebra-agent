@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Iterator
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -28,6 +28,7 @@ from assistant.deps import current
 from assistant import sessions
 from assistant.context import build_messages
 from assistant.loop import run_turn
+from assistant import files as _files
 from assistant.modelgw import ModelGateway
 from assistant import capability, memory, titles
 from assistant.tools import build_toolset
@@ -56,11 +57,21 @@ class ChatIn(BaseModel):
     session_id: int | None = None
     page_ctx: dict | None = None
     allow_write: bool = True         # 默认暴露写动作；能不能真执行仍由 RBAC + 人工审批决定
+    # 指定这一轮用哪个模型（/assistant/models 里的 id）；留空走默认模型
+    model_id: int | None = None
+    # 本轮引用的附件 id（先 POST /assistant/files 上传拿到的）
+    attachments: list[str] | None = None
 
 
-def build_model() -> ModelGateway:
-    from assistant.model_cli import default_config
-    return ModelGateway(default_config(), recorder=lambda rec: None)
+def build_model(model_id: int | None = None) -> ModelGateway:
+    """构建模型网关：给了 model_id 就用那一个，否则用库里的默认模型。
+
+    小马面板上能切模型之后，标题摘要这类后台调用仍然走默认模型（不传 id），
+    别让「切了 A 模型」把后台摘要也带偏。
+    """
+    from assistant.model_cli import config_for, default_config
+    cfg = config_for(model_id) if model_id else default_config()
+    return ModelGateway(cfg, recorder=lambda rec: None)
 
 
 def make_perm_checker(token: str):
@@ -172,6 +183,22 @@ def session_messages(session_id: int, auth: tuple[Principal, str] = Depends(curr
     return {"items": sessions.messages(session_id)}
 
 
+@app.post("/assistant/files")
+async def upload_file(file: UploadFile = File(...),
+                      auth: tuple[Principal, str] = Depends(current)) -> dict:
+    """上传一个文本类文件，作为下一轮对话的上下文。
+
+    返回 {id, name, size, chars, truncated}；前端拿着 id 放进 /assistant/chat 的 attachments。
+    只保留 1 小时（进程内），重启即失效——这是刻意的：运维上传的日志是一次性的。
+    """
+    data = await file.read()
+    try:
+        meta = _files.save(file.filename or "upload.txt", data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return meta
+
+
 @app.post("/assistant/chat")
 def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> StreamingResponse:
     principal, token = auth
@@ -205,9 +232,15 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
 
         try:
             history = sessions.history(session_id, limit=16)      # 先取历史
-            sessions.append(session_id, "user", body.message)      # 再落库，避免自己重复进 prompt
+            # 附件正文只喂给模型，不落进会话历史（历史会被反复回灌，几万字日志会把上下文吃干）
+            file_block = _files.render(body.attachments)
+            attached = _files.names(body.attachments)
+            persisted = body.message
+            if attached:
+                persisted += chr(10) + chr(10) + "[附件] " + "、".join(attached)
+            sessions.append(session_id, "user", persisted)         # 再落库，避免自己重复进 prompt
 
-            gw = build_model()
+            gw = build_model(body.model_id)
             gw.recorder = recorder
 
             # 技能：可见集合（启用 + 绑定）→ 按问题选一个预载 → 其余留给 load_skill
@@ -246,7 +279,8 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
             if preloaded:
                 yield _sse("skill", {"preloaded": [sk["name"] for sk in preloaded],
                                      "available": [sk["name"] for sk in skills]})
-            messages = build_messages("", body.page_ctx, history, body.message,
+            user_msg = (file_block + chr(10) + chr(10) + body.message) if file_block else body.message
+            messages = build_messages("", body.page_ctx, history, user_msg,
                                       skills=skills, preloaded=preloaded)
 
             # 跨会话记忆：直接追加到 system（模型看不到表，只能看到这段文字）
