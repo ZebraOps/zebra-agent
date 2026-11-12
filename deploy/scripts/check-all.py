@@ -85,6 +85,8 @@ def main():
 
     if args.e2e:
         checks.append(run("关键路径 E2E", [PY, "deploy/scripts/e2e-smoke.py"], cwd=AGENT, timeout=900))
+        # 页面体检：数值显示坏了（NaN）、表格被裁又没有滚动条，这些只看「元素存在」是发现不了的
+        checks.append(run("页面体检 E2E", [PY, "deploy/scripts/page-audit.py"], cwd=AGENT, timeout=900))
 
     if args.publish:
         # 有副作用：会真的构建 + 部署到开发环境，并回滚一次
