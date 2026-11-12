@@ -19,6 +19,16 @@ class Toggle(BaseModel):
     enabled: bool
 
 
+class ToolEdit(BaseModel):
+    title_zh: str | None = None
+    descr_zh: str | None = None
+    service: str | None = None
+    method: str | None = None
+    path: str | None = None
+    perm: str | None = None
+    risk: str | None = None
+
+
 class NewTool(BaseModel):
     name: str
     service: str
@@ -71,6 +81,20 @@ def create_tool(body: NewTool, _: Principal = Depends(_need_write)) -> dict:
         capability.add_manual_tool(name=body.name, service=body.service, method=body.method,
                                    gw_path=body.path, perm=body.perm, risk=body.risk,
                                    title_zh=body.title_zh, descr_zh=body.descr_zh)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True}
+
+
+@router.put("/tools/{name}")
+def update_tool(name: str, body: ToolEdit, _: Principal = Depends(_need_write)) -> dict:
+    """改工具。中文名/说明对所有工具生效；连接信息只有手工工具能改。"""
+    try:
+        capability.update_tool(name, title_zh=body.title_zh, descr_zh=body.descr_zh,
+                               service=body.service, method=body.method, gw_path=body.path,
+                               perm=body.perm, risk=body.risk)
+    except KeyError:
+        raise HTTPException(404, f"工具不存在：{name}")
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     return {"ok": True}

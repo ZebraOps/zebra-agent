@@ -3,8 +3,8 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-12 14:42
-- 后端路由：**155** 条（ZebraCICD）
+- 生成时间：2026-11-12 20:00
+- 后端路由：**156** 条（ZebraCICD）
 - 权限点：**226** 个（RBAC functions）
 - 组件：**72** 个（RBAC components，源码登记 81 个）
 - 菜单：**42** 个（RBAC menus）
@@ -94,6 +94,7 @@
 | 发布中心 | GET | `/cicd/api/deploys/{id}/versions` | ✅ |
 | 发布中心 | POST | `/cicd/api/repos` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos` | ✅ |
+| 发布中心 | GET | `/cicd/api/repos/departments` | ❌ |
 | 发布中心 | GET | `/cicd/api/repos/gitlab-url/{repoID}` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos/{id}` | ✅ |
 | 发布中心 | PUT | `/cicd/api/repos/{id}` | ✅ |
@@ -296,10 +297,11 @@
 
 ## 4. 覆盖缺口
 
-- **8 条路由没有对应权限点**（普通用户访问会被拒）：
+- **9 条路由没有对应权限点**（普通用户访问会被拒）：
   - `POST /cicd/api/k8s/clusters/parse-kubeconfig`
   - `POST /cicd/api/param-templates`
   - `GET /cicd/api/k8s/clusters/health`
+  - `GET /cicd/api/repos/departments`
   - `GET /cicd/api/repos/{id}/detail`
   - `GET /cicd/api/param-templates`
   - `GET /cicd/api/param-templates/{id}`

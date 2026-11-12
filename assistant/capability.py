@@ -112,6 +112,73 @@ def set_tool_enabled(name: str, enabled: bool) -> None:
             raise KeyError(name)
 
 
+def update_tool(name: str, *, title_zh: str | None = None, descr_zh: str | None = None,
+                service: str | None = None, method: str | None = None, gw_path: str | None = None,
+                perm: str | None = None, risk: str | None = None) -> None:
+    """改一个已登记的工具。
+
+    口径：
+      - 中文名 / 中文说明：所有工具都能改（catalog 工具也是靠这两项让模型看懂的）；
+      - 服务、方法、路径、权限点、风险：只允许改手工工具（source='manual'）。
+        catalog 工具是同步出来的，改了下次同步就被覆盖，改它等于骗自己。
+    """
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT source, actions FROM agent_tool WHERE name = %s", (name,))
+        row = cur.fetchone()
+        if not row:
+            raise KeyError(name)
+        source, actions = row[0], row[1]
+        conn_kwargs = {"service": service, "method": method, "gw_path": gw_path,
+                       "perm": perm, "risk": risk}
+        if any(v is not None for v in conn_kwargs.values()) and source != "manual":
+            raise ValueError("只有手工工具能改服务/方法/路径/风险（catalog 工具由路由同步生成）")
+
+        sets, args = [], []
+        for col, val in (("title_zh", title_zh), ("descr_zh", descr_zh)):
+            if val is not None:
+                sets.append(f"{col} = %s")
+                args.append(val)
+        if source == "manual":
+            if risk is not None:
+                if risk not in ("read", "write"):
+                    raise ValueError("risk 只能是 read 或 write")
+                sets.append("risk_max = %s")
+                args.append(risk)
+            if method is not None:
+                method = method.upper()
+                if method not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+                    raise ValueError("method 不合法")
+                sets.append("method = %s")
+                args.append(method)
+            if gw_path is not None:
+                if not gw_path.startswith("/"):
+                    raise ValueError("path 必须以 / 开头")
+                sets.append("gw_path = %s")
+                args.append(gw_path)
+            if service is not None:
+                sets.append("service = %s")
+                args.append(service)
+            if perm is not None:
+                sets.append("perm = %s")
+                args.append(perm)
+            # actions 是 JSON，路径/风险改了要一起重建，否则 dispatch 读到的还是旧值
+            acts = json.loads(actions) if isinstance(actions, str) else (actions or [])
+            base = acts[0] if acts else {"id": "call"}
+            base.update({"id": "call", "action": "call",
+                         "method": method or base.get("method", "GET"),
+                         "path": gw_path or base.get("path", ""),
+                         "gw_path": gw_path or base.get("gw_path", ""),
+                         "risk": risk or base.get("risk", "read")})
+            sets.append("actions = %s")
+            args.append(json.dumps([base]))
+            sets.append("action_count = 1")
+
+        if not sets:
+            return
+        args.append(name)
+        cur.execute(f"UPDATE agent_tool SET {', '.join(sets)} WHERE name = %s", tuple(args))
+
+
 def enabled_tools() -> dict[str, bool]:
     """{工具名: 是否启用}；表空时视为全部启用（还没同步过）。"""
     with _conn() as conn, conn.cursor() as cur:
