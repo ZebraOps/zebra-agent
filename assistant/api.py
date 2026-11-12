@@ -61,9 +61,12 @@ class ChatIn(BaseModel):
     model_id: int | None = None
     # 本轮引用的附件 id（先 POST /assistant/files 上传拿到的）
     attachments: list[str] | None = None
+    # 回答长度的档位（小马输入框的「低/中/高」）：低 1024 / 中 2048 / 高 4096
+    # 只影响 max_tokens，不影响模型选择；范围外一律夹紧，防止某些模型被设成 0 直接空答
+    max_tokens: int | None = None
 
 
-def build_model(model_id: int | None = None) -> ModelGateway:
+def build_model(model_id: int | None = None, max_tokens: int | None = None) -> ModelGateway:
     """构建模型网关：给了 model_id 就用那一个，否则用库里的默认模型。
 
     小马面板上能切模型之后，标题摘要这类后台调用仍然走默认模型（不传 id），
@@ -71,7 +74,16 @@ def build_model(model_id: int | None = None) -> ModelGateway:
     """
     from assistant.model_cli import config_for, default_config
     cfg = config_for(model_id) if model_id else default_config()
+    apply_max_tokens(cfg, max_tokens)
     return ModelGateway(cfg, recorder=lambda rec: None)
+
+
+def apply_max_tokens(cfg, max_tokens: int | None):
+    """把「低/中/高」档位落到 max_tokens 上（夹在 256~8192）。"""
+    if not max_tokens:
+        return cfg
+    cfg.max_tokens = max(256, min(int(max_tokens), 8192))
+    return cfg
 
 
 def make_perm_checker(token: str):
@@ -240,7 +252,7 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                 persisted += chr(10) + chr(10) + "[附件] " + "、".join(attached)
             sessions.append(session_id, "user", persisted)         # 再落库，避免自己重复进 prompt
 
-            gw = build_model(body.model_id)
+            gw = build_model(body.model_id, body.max_tokens)
             gw.recorder = recorder
 
             # 技能：可见集合（启用 + 绑定）→ 按问题选一个预载 → 其余留给 load_skill
