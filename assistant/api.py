@@ -205,7 +205,7 @@ async def upload_file(file: UploadFile = File(...),
     """
     data = await file.read()
     try:
-        meta = _files.save(file.filename or "upload.txt", data)
+        meta = _files.save(file.filename or "upload.txt", data, owner=auth[0].sub)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return meta
@@ -245,8 +245,8 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
         try:
             history = sessions.history(session_id, limit=16)      # 先取历史
             # 附件正文只喂给模型，不落进会话历史（历史会被反复回灌，几万字日志会把上下文吃干）
-            file_block = _files.render(body.attachments)
-            attached = _files.names(body.attachments)
+            file_block = _files.render(body.attachments, owner=principal.sub)
+            attached = _files.names(body.attachments, owner=principal.sub)
             persisted = body.message
             if attached:
                 persisted += chr(10) + chr(10) + "[附件] " + "、".join(attached)

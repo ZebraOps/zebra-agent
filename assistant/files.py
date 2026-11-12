@@ -53,6 +53,8 @@ class StoredFile:
     size: int
     chars: int
     text: str
+    # 归属用户：附件只在「上传它的人」的对话里生效，别人拿到 id 也用不了
+    owner: str = ""
     ts: float = field(default_factory=time.time)
 
 
@@ -80,8 +82,12 @@ def _decode(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")
 
 
-def save(filename: str, data: bytes) -> dict:
-    """保存一份上传（校验 → 抽取文本 → 存内存）。返回给前端展示用的元信息。"""
+def save(filename: str, data: bytes, owner: str = "") -> dict:
+    """保存一份上传（校验 → 抽取文本 → 存内存）。返回给前端展示用的元信息。
+
+    owner 是上传者的用户标识（JWT sub）。取用时会比对，跨用户引用当作「已过期」处理，
+    不提示「这不是你的」——避免拿 id 探测别人上传了什么。
+    """
     _sweep()
     ext = _ext(filename)
     if ext in REJECT_HINT:
@@ -98,7 +104,7 @@ def save(filename: str, data: bytes) -> dict:
         truncated = True
 
     fid = uuid.uuid4().hex[:12]
-    _STORE[fid] = StoredFile(id=fid, name=filename, size=len(data), chars=len(text), text=text)
+    _STORE[fid] = StoredFile(id=fid, name=filename, size=len(data), chars=len(text), text=text, owner=owner)
     return {
         "id": fid,
         "name": filename,
@@ -108,7 +114,7 @@ def save(filename: str, data: bytes) -> dict:
     }
 
 
-def render(ids: list[str] | None) -> str:
+def render(ids: list[str] | None, owner: str = "") -> str:
     """把附件拼成给模型看的一段上下文。没有有效的就返回空串。"""
     if not ids:
         return ""
@@ -117,7 +123,7 @@ def render(ids: list[str] | None) -> str:
     used = 0
     for fid in ids:
         f = _STORE.get(fid)
-        if not f:
+        if not f or (owner and f.owner and f.owner != owner):
             parts.append(f"（附件 {fid} 已过期或不存在，请让用户重新上传）")
             continue
         left = MAX_CHARS_TOTAL - used
@@ -133,8 +139,9 @@ def render(ids: list[str] | None) -> str:
     return ("用户上传了以下文件，请结合内容回答；引用时指出文件名。\n\n" + "\n\n".join(parts))
 
 
-def names(ids: list[str] | None) -> list[str]:
+def names(ids: list[str] | None, owner: str = "") -> list[str]:
     if not ids:
         return []
     _sweep()
-    return [_STORE[i].name for i in ids if i in _STORE]
+    return [_STORE[i].name for i in ids
+            if i in _STORE and (not owner or not _STORE[i].owner or _STORE[i].owner == owner)]
