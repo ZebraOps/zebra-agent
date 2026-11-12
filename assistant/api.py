@@ -245,11 +245,22 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
         store.session_id = session_id
         store.open_trace(session_id=session_id, agent_identity="xiaoma", goal=body.message[:200])
 
+        # 本轮用量（一次对话可能有多次模型调用：工具往返每次都算），
+        # 在 recorder 里累加，stream 结束时以 usage 事件发给前端。
+        usage = {"prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0,
+                 "calls": 0, "latency_ms": 0}
+
         def recorder(rec: dict) -> None:
             try:
                 sessions.record_llm_call(rec, trace_id, session_id)
             except Exception:                          # noqa: BLE001
                 log.exception("写 agent_llm_call 失败（trace=%s）", trace_id)
+            # token 已经花出去了，写库失败也照算
+            usage["prompt_tokens"] += int(rec.get("prompt_tokens") or 0)
+            usage["completion_tokens"] += int(rec.get("completion_tokens") or 0)
+            usage["cost"] += float(rec.get("cost") or 0)
+            usage["latency_ms"] += int(rec.get("latency_ms") or 0)
+            usage["calls"] += 1
 
         try:
             history = sessions.history(session_id, limit=16)      # 先取历史
@@ -357,7 +368,9 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                     # 落库放在 worker 里，不要放在生成器里：浏览器中途断流时生成器会被
                     # 关掉（GeneratorExit），放外面就会丢答案，用户只能看到「没有回音」。
                     calls = [ev.payload for ev in _events if ev.kind == "tool_start"]
-                    sessions.append(session_id, "assistant", answer, tool_calls=calls or None)
+                    sessions.append(session_id, "assistant", answer, tool_calls=calls or None,
+                                    tokens=usage["prompt_tokens"] + usage["completion_tokens"],
+                                    usage=usage)
                     holder["result"] = (answer, _events)
                     if not sessions.title_of(session_id):       # 只给新会话起一次
                         titles.summarize_async(build_model, session_id, body.message, answer,
@@ -382,6 +395,7 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
 
             answer, events = holder["result"]
             yield _sse("answer", {"content": answer})
+            yield _sse("usage", usage)
             yield _sse("done", {"session_id": session_id, "trace_id": trace_id})
         except Exception:                              # noqa: BLE001
             log.exception("小马对话失败（trace=%s）", trace_id)
