@@ -164,10 +164,18 @@ def main() -> int:
             continue
         if pending and (time.time() - dirty_at) >= DEBOUNCE:
             pending = False
+            # 构建前先记一次快照：构建要几十秒到两分钟，期间改了源码的话，
+            # 构建产物里就没有那次改动。原来只在构建后取快照，等于把「构建期间发生的改动」
+            # 当成已构建——2026-11-12 项目列表的组织过滤就是这样公网没更新（dist 落后一次编辑）。
+            before = snapshot()
             ok = build()
-            # 构建本身不改 src，但构建后 dist 变了；重新取一次快照避免自我触发
-            last = snapshot()
-            if not ok:
+            after = snapshot()
+            last = after
+            if after != before:
+                pending = True
+                dirty_at = time.time()
+                log("构建期间源码又变了，排队再构建一轮")
+            elif not ok:
                 # 失败后不要每 10 秒重试，等文件再变
                 pending = False
         # pending 期间若有新改动会刷新 dirty_at，等于自动延后
