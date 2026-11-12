@@ -73,7 +73,10 @@ def main():
     npx = "npx.cmd" if os.name == "nt" else "npx"
     checks.append(run("前端 tsc", [npx, "tsc", "-b", "--pretty", "false"], cwd=ADMIN, timeout=600))
 
-    # 5. 权限矩阵（接口层，不打界面）
+    # 5. 表格用法：ProTable 必须走 @/components/ZProTable，antd Table 必须显式写 scroll
+    checks.append(run("表格用法", [PY, "scripts/check-table-usage.py"], cwd=ADMIN, timeout=120))
+
+    # 6. 权限矩阵（接口层，不打界面）
     checks.append(run("权限矩阵", [PY, "deploy/scripts/verify-perm-all.py", "--no-ui"], cwd=AGENT, timeout=600))
 
     if not args.fast:
