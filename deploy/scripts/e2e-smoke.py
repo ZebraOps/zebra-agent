@@ -15,6 +15,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -119,19 +120,21 @@ def main():
         def c2_workload_logs(p):
             p.goto(f"{BASE}/infra/k8s", wait_until="networkidle")
             p.wait_for_timeout(2500)
-            # 集群列表里可能有多条记录，其中可能有连不通的（例如手工建错的 localhost）。
-            # 优先挑 kind-zebra；没有就挑第一行。
+            # 列表行现在只有「测试 / 详情 / 编辑 / 删除」——工作负载等入口都收进了详情页，
+            # 所以这条用例改成「进详情 → 默认 Tab 就是工作负载 → 展开 Pod → 看日志」。
+            rows = p.locator(".ant-table-tbody tr.ant-table-row")
+            if rows.count() == 0:
+                raise AssertionError("集群列表为空，无法验证工作负载")
             row = p.locator(".ant-table-tbody tr.ant-table-row", has_text="kind-zebra")
-            target = row.first if row.count() else p.locator(".ant-table-tbody tr.ant-table-row").first
-            target.get_by_role("button", name="工作负载").click()
-            p.wait_for_timeout(3500)
-            drawer = p.locator(".ant-drawer").last
-            if drawer.locator("tr.ant-table-row").count() == 0:
-                raise AssertionError("工作负载列表为空")
-            drawer.locator(".ant-table-row-expand-icon").first.click()
+            target = row.first if row.count() else rows.first
+            target.get_by_role("button", name="详情").click()
+            p.wait_for_url(re.compile(r"/infra/k8s/\d+"), timeout=20000)
+            p.wait_for_timeout(5000)   # 详情页先拉 overview（不可达集群会慢几秒）
+            pane = p.locator(".ant-tabs-tabpane-active")
+            if pane.locator("tr.ant-table-row").count() == 0:
+                raise AssertionError("详情页工作负载列表为空")
+            pane.locator(".ant-table-row-expand-icon").first.click()
             p.wait_for_timeout(2500)
-            # 展开出来的 Pod 表格是嵌套表格，直接在页面级找更稳
-            # 按图标定位日志按钮（FileTextOutlined），比“最后一个单元格里第 N 个按钮”稳
             log_icon = p.locator("tr.ant-table-expanded-row .anticon-file-text")
             if log_icon.count() == 0:
                 raise AssertionError("Pod 行没有日志按钮")
@@ -139,7 +142,7 @@ def main():
             p.wait_for_timeout(3000)
             if p.locator(".pf-v6-c-log-viewer, .ant-modal").count() == 0:
                 raise AssertionError("日志面板没打开")
-            return "工作负载 → 展开 Pod → 日志面板已打开"
+            return "集群详情 → 工作负载 → 展开 Pod → 日志面板已打开"
 
         def c3_audit(p):
             p.goto(f"{BASE}/infra/audit", wait_until="networkidle")
