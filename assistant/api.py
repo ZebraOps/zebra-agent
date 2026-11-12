@@ -281,19 +281,39 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                                         external_servers=external,
                                         allow_write=bool(body.allow_write),
                                         memory_user=principal.sub)
-            # 按页面收窄工具面：只带本页业务域的工具，跨域时模型自己调 load_tools 扩容。
-            # 每次请求都要带全部工具定义，29 个 schema 约 19k 字符，这是固定开销的大头。
+            # 工具面按需加载（三档）：
+            #   ① 页面域认得出 → 直接装该域（多数场景零额外往返）
+            #   ② 认不出（首页 /home 等）→ 最小集 + 目录，靠 load_tools 按需加挂
+            #   ③ 上一轮 load 过的工具 → 按会话记忆补回来（工具集每轮重建）
+            # 全量 48 个 schema ≈ 4.1 万字符 / 1.38 万 tokens，是固定开销的大头。
             try:
-                from assistant.tools import domain_for_path
-                toolset.set_focus(domain_for_path((body.page_ctx or {}).get("path")))
-            except Exception:                          # noqa: BLE001 - 收窄失败就退回全集
-                log.exception("工具面收窄失败，本轮退回全部工具")
+                from assistant.tools import apply_session_loads, domain_for_path
+                dom = domain_for_path((body.page_ctx or {}).get("path"))
+                if dom:
+                    toolset.set_focus(dom)
+                    mode = toolset.respect_budget()      # 整域太大也退最小集，靠目录 + load_tools
+                    log.info("工具面：页面域=%s %s", dom, mode)
+                else:
+                    toolset.set_minimal()
+                added = apply_session_loads(toolset)
+                if added:
+                    log.info("按会话记忆补挂工具 %s 个: %s", len(added), ",".join(added))
+            except Exception:                          # noqa: BLE001 - 加载失败退到最小集
+                log.exception("工具面按需加载失败，本轮退回最小集")
+                toolset.set_minimal()
             if preloaded:
                 yield _sse("skill", {"preloaded": [sk["name"] for sk in preloaded],
                                      "available": [sk["name"] for sk in skills]})
             user_msg = (file_block + chr(10) + chr(10) + body.message) if file_block else body.message
             messages = build_messages("", body.page_ctx, history, user_msg,
                                       skills=skills, preloaded=preloaded)
+            # 未加载工具的目录：让模型知道「有什么」，但不付参数定义的 token
+            try:
+                catalog_text = toolset.catalog_block()
+                if catalog_text:
+                    messages[0]["content"] += chr(10) + chr(10) + catalog_text + chr(10)
+            except Exception:                          # noqa: BLE001 - 目录失败不影响对话
+                log.exception("工具目录拼装失败")
 
             # 跨会话记忆：直接追加到 system（模型看不到表，只能看到这段文字）
             mem_text, mem_ids = memory.prompt_block(principal.sub)

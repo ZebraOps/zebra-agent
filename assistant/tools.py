@@ -37,6 +37,48 @@ DOMAIN_PREFIXES = {"rbac", "cicd", "gateway"}
 ALWAYS_ON = {"load_skill", "remember", "recall_history", "load_tools",
              "incident_list", "approval_list"}
 
+# 最小常驻集：进不去的业务工具只能靠 load_tools 按需加挂。
+# 页面域认不出来时（比如首页 /home）就退到这个集合，而不是把 48 个 schema 全带上。
+MINIMAL = set(ALWAYS_ON)
+
+# 单轮工具定义的字符预算（≈ token × 3）。超了就退到最小集 + 目录，按需加挂。
+# 实测：全量 4.17 万字符（≈1.4 万 tokens）、cicd 域 2.89 万、rbac 域 1.37 万。
+# 定 1.2 万：整域装得下 rbac（1.37 万略超，会退最小集），cicd 必然退。
+TOOL_BUDGET_CHARS = 12000
+
+# 会话级「已加挂的工具」：工具集每轮重建，模型上一轮 load 过的工具必须记住，
+# 否则每轮都要重新 load（多一次往返）。进程内字典 + TTL，重启即失效。
+_SESSION_LOADS: dict[int, tuple[float, set[str]]] = {}
+_LOADS_TTL = 3600.0
+
+
+def _loads_key(session_id: int | None) -> int | None:
+    return session_id if session_id else None
+
+
+def remember_loads(session_id: int | None, names: list[str]) -> None:
+    key = _loads_key(session_id)
+    if key is None or not names:
+        return
+    import time as _t
+    _, cur = _SESSION_LOADS.get(key, (_t.time(), set()))
+    _SESSION_LOADS[key] = (_t.time(), cur | set(names))
+
+
+def loads_for(session_id: int | None) -> set[str]:
+    key = _loads_key(session_id)
+    if key is None:
+        return set()
+    import time as _t
+    hit = _SESSION_LOADS.get(key)
+    if not hit:
+        return set()
+    ts, names = hit
+    if _t.time() - ts > _LOADS_TTL:
+        _SESSION_LOADS.pop(key, None)
+        return set()
+    return set(names)
+
 # 页面路径 → 业务域。认不出来就给全部工具（不猜）。
 # 必须跟前端 src/router/routes.tsx 的真实路由对齐：/org/* 和 /permission/* 属于 rbac，
 # /publish/* 属于 cicd，/gateway/* 属于 gateway。改路由时这里要一起改。
@@ -67,6 +109,7 @@ class Toolset:
     _all_schemas: list[dict] = field(default_factory=list, repr=False)
     _all_names: list[str] = field(default_factory=list, repr=False)
     _domains: set[str] = field(default_factory=set, repr=False)
+    session_id: int | None = None
 
     def set_focus(self, domain: str | None, *, expand: bool = False) -> list[str]:
         """按页面域收窄工具面，减少每次请求都要带的 schema 体积。
@@ -98,6 +141,98 @@ class Toolset:
         self.names = [sc["function"]["name"] for sc in keep]
         return self.names
 
+    def _ensure_all(self) -> None:
+        if not self._all_schemas:
+            self._all_schemas = list(self.schemas)
+            self._all_names = list(self.names)
+
+    def schema_chars(self) -> int:
+        import json as _json
+        return len(_json.dumps(self.schemas, ensure_ascii=False))
+
+    def respect_budget(self, max_chars: int = TOOL_BUDGET_CHARS) -> str:
+        """超预算就退到最小集。返回处置方式，便于日志里看清本轮为什么只有几个工具。"""
+        size = self.schema_chars()
+        if size <= max_chars:
+            return f"keep({size})"
+        self.set_minimal()
+        return f"minimal({size}>{max_chars})"
+
+    def set_minimal(self) -> list[str]:
+        """只留元工具 + 控制面读：业务工具靠 load_tools 按需加挂。
+
+        用于「页面域认不出来」的场景（首页 /home）。原来这种情况直接给全量，
+        48 个 schema 约 4.1 万字符（≈1.4 万 tokens），每轮都付这笔固定开销。
+        """
+        self._ensure_all()
+        self._domains = set()
+        keep = [sc for sc in self._all_schemas if sc["function"]["name"] in MINIMAL]
+        self.schemas = keep
+        self.names = [sc["function"]["name"] for sc in keep]
+        return self.names
+
+    def _short(self, schema: dict) -> str:
+        """schema 的一句话简介：取描述的第一句，压到 26 字以内。"""
+        desc = str(schema["function"].get("description") or "")
+        head = " ".join(desc.split())          # 压掉换行与连续空白
+        head = head.split("。")[0].split("；")[0]
+        return (head[:26] + "…") if len(head) > 26 else head
+
+    def catalog_block(self) -> str:
+        """未加载工具的目录：名字 + 一句话。给模型「知道有什么」但不带参数定义。"""
+        self._ensure_all()
+        loaded = set(self.names)
+        rows = [f"- {sc['function']['name']}：{self._short(sc)}"
+                for sc in self._all_schemas if sc["function"]["name"] not in loaded]
+        if not rows:
+            return ""
+        parts = ["这些工具本轮没有加载（只有目录，没有参数定义）："]
+        parts.extend(rows)
+        parts.append("要用其中某个：先调 load_tools(names=[\"...\"]) 或 load_tools(query=\"关键词\")，"
+                     "拿到参数定义后再调用。")
+        return chr(10).join(parts)
+
+    def search(self, query: str, limit: int = 5) -> list[str]:
+        """按名字/描述/动作名找工具（本地字符串匹配，不花 token）。"""
+        self._ensure_all()
+        q = (query or "").strip().lower()
+        if not q:
+            return []
+        words = [w for w in q.replace("/", " ").split() if w]
+        scored: list[tuple[int, str]] = []
+        for sc in self._all_schemas:
+            name = sc["function"]["name"]
+            if name in MINIMAL:            # 常驻工具本来就在，搜出来只是噪声
+                continue
+            desc = str(sc["function"].get("description") or "").lower()
+            score = 0
+            for w in words:
+                if w in name.lower():
+                    score += 3
+                if w in desc:
+                    score += 2
+            if q and q in desc:
+                score += 2
+            if score:
+                scored.append((score, name))
+        scored.sort(key=lambda x: (-x[0], x[1]))
+        return [n for _, n in scored[:limit]]
+
+    def ensure_loaded(self, names: list[str]) -> list[str]:
+        """把指定工具的 schema 加挂到本轮的暴露面里（幂等）。"""
+        self._ensure_all()
+        want = [n for n in (names or []) if n]
+        have = set(self.names)
+        added: list[str] = []
+        for sc in self._all_schemas:
+            nm = sc["function"]["name"]
+            if nm in want and nm not in have:
+                self.schemas.append(sc)
+                self.names.append(nm)
+                have.add(nm)
+                added.append(nm)
+        return added
+
     def dispatch(self, name: str, args: dict | None = None) -> dict:
         fn = self.direct.get(name)
         if fn is not None:
@@ -110,7 +245,8 @@ class Toolset:
         if self._all_names and name not in self.names:
             domain = next((d for d in DOMAIN_PREFIXES if name.startswith(d + "_")), None)
             return {"error": "tool_not_loaded", "tool": name,
-                    "hint": f"当前页面只加载了部分工具；先调 load_tools(domain=\"{domain or 'rbac'}\")",
+                    "hint": (f"该工具本轮没加载。先 load_tools(names=[\"{name}\"]) "
+                             "或 load_tools(query=\"关键词\") 加挂，再调用"),
                     "loaded": sorted(self.names)}
         impl = self.impls.get(name)
         if impl is None:
@@ -231,6 +367,7 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
     all_tools = list(catalog["tools"]) + capability.manual_tools()
 
     ts = Toolset(control_api=os.environ.get("ZEBRA_CONTROL_API", "http://127.0.0.1:4125"),
+                 session_id=session_id,
                  token=user_token)
     for tool in all_tools:
         if enabled_map.get(tool["name"]) is False:
@@ -386,10 +523,31 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
         })
     # 工具面收窄后，模型可能发现手头没有某个域的工具（比如在组织页问部署）。
     # 给它一个显式的扩容动作，而不是让它猜或者直接答「我没有这个能力」。
-    def load_tools(domain: str | None = None) -> dict:
+    def load_tools(domain: str | None = None, names: list | None = None,
+                   query: str | None = None) -> dict:
+        """按域 / 名字 / 关键词加挂工具。三条路任选其一。"""
+        if query:
+            hits = ts.search(str(query))
+            if not hits:
+                return {"ok": False, "error": "no_match", "query": query,
+                        "hint": "换个说法再搜，或直接用 load_tools(names=[...])"}
+            added = ts.ensure_loaded(hits)
+            remember_loads(ts.session_id, added or hits)
+            return {"ok": True, "query": query, "matched": hits, "added": added}
+        if names:
+            wanted = [str(n) for n in names if n]
+            unknown = [n for n in wanted if n not in set(ts._all_names or ts.names)]
+            added = ts.ensure_loaded(wanted)
+            remember_loads(ts.session_id, added)
+            out = {"ok": True, "added": added, "loaded": sorted(ts.names)}
+            if unknown:
+                out["unknown"] = unknown
+            return out
         if domain not in DOMAIN_PREFIXES:
-            return {"error": "unknown_domain", "available": sorted(DOMAIN_PREFIXES)}
+            return {"error": "unknown_domain", "available": sorted(DOMAIN_PREFIXES),
+                    "hint": "也可以用 names=[\"工具名\"] 或 query=\"关键词\""}
         names_now = ts.set_focus(domain, expand=True)
+        remember_loads(ts.session_id, [n for n in ts.names if n not in MINIMAL])
         return {"ok": True, "domain": domain, "tools": names_now}
 
     ts.direct["load_tools"] = load_tools
@@ -398,11 +556,16 @@ def build_toolset(gateway_base: str, user_token: str, allow_write: bool = False,
         "type": "function",
         "function": {
             "name": "load_tools",
-            "description": "按业务域加挂工具。当前只带了本页面的工具；需要别的域（rbac/cicd/gateway）时先调它，再继续。",
+            "description": ("加挂工具的参数定义。默认只装了少量工具；目录里列出的工具要先 load 才能调。"
+                            "三种用法任选：names=[\"cicd_k8s_pods\"] 精确加载；"
+                            "query=\"pod 日志\" 关键词搜；domain=\"cicd\" 整域加挂。"),
             "parameters": {"type": "object", "properties": {
                 "domain": {"type": "string", "enum": sorted(DOMAIN_PREFIXES),
-                           "description": "要加挂的业务域"}},
-                "required": ["domain"]},
+                           "description": "要加挂的业务域（整域加载）"},
+                "names": {"type": "array", "items": {"type": "string"},
+                          "description": "要加挂的工具名，如 [\"cicd_k8s_pods\"]"},
+                "query": {"type": "string",
+                          "description": "关键词，按名字/描述匹配，最多命中 5 个"}}},
         },
     })
 
@@ -481,3 +644,12 @@ def build_control_tools(user_token: str, control_api: str = "http://127.0.0.1:41
              "tool_call_ids": tool_call_ids, "verify_result": verify_result}),
         "approval_list": lambda status="pending": c.get(f"/api/approvals?status={status}"),
     }
+
+def apply_session_loads(ts: Toolset) -> list[str]:
+    """把该会话之前 load 过的工具补挂回来。
+
+    工具集每轮重建：不补的话，模型上一轮 load 过、这一轮又没加载，
+    表现为「同一会话里第二轮突然调不到工具」，只能反复 load 白烧 token。
+    """
+    stored = loads_for(ts.session_id)
+    return ts.ensure_loaded(sorted(stored)) if stored else []
