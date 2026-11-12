@@ -7,6 +7,12 @@
 --      没有挂到任何业务角色上，结果只有超管能用小马，其他角色一律 403 缺少权限点 agent:read。
 --
 -- 这个脚本可重复执行（幂等）：更新按 user_id 过滤，插入都带 NOT EXISTS。
+--
+-- 现状（2026-11-12 之后）：
+--   ② ③ 两段已经合进 deploy/scripts/init-infra-perms.py + init-infra-role-ui.py，
+--   新环境跑那两个脚本即可，不需要再手工执行本文件。
+--   保留本文件只为两件事：① 会话归属的数据迁移（脚本不管数据），
+--   以及回溯「当时是怎么授权的」。
 
 -- 注意：会话表在 zebra_cicd，权限表在 zebra_rbac，两个库分两段执行
 \connect zebra_cicd

@@ -28,12 +28,28 @@ API = "" if BASE.endswith("/rbac") else "/api"
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "admin")
 
-# 角色 -> 菜单路径（子菜单 id 会自动带上父级）
+# 角色 -> 菜单路径。
+# 只有 ROOT_MENUS 里的路径会「自动带全部子菜单」——不能对 /agent 这么做，
+# 否则会把「能力管理/模型配置」也一起发下去（那两项属于超管）。
+ROOT_MENUS = {"/home", "/infra", "/publish"}
 ROLE_MENUS = {
-    "基础设施只读": ["/home", "/infra", "/publish"],
-    "基础设施运维": ["/home", "/infra", "/publish"],
-    "基础设施高危": ["/home", "/infra", "/publish"],
+    "基础设施只读": ["/home", "/infra", "/publish", "/agent", "/agent/console", "/agent/topology"],
+    "基础设施运维": ["/home", "/infra", "/publish", "/agent", "/agent/console", "/agent/topology",
+                     "/agent/approvals"],
+    "基础设施高危": ["/home", "/infra", "/publish", "/agent", "/agent/console", "/agent/topology",
+                     "/agent/approvals"],
 }
+
+# 小马那一组菜单如果库里没有就建出来（新环境一次起对）。
+# 顺序：父在前，子在后；parent 用路径引用，落库时换成 menu_id。
+AGENT_MENUS = [
+    {"menu_name": "智能运维", "path": "/agent", "parent": None, "icon": "mdi:robot-outline", "order_num": 90},
+    {"menu_name": "事件中心", "path": "/agent/console", "parent": "/agent", "icon": "mdi:timeline-clock-outline", "order_num": 1},
+    {"menu_name": "审批中心", "path": "/agent/approvals", "parent": "/agent", "icon": "mdi:clipboard-check-outline", "order_num": 2},
+    {"menu_name": "系统架构", "path": "/agent/topology", "parent": "/agent", "icon": "mdi:transit-connection-variant", "order_num": 3},
+    {"menu_name": "能力管理", "path": "/agent/capabilities", "parent": "/agent", "icon": "mdi:puzzle-outline", "order_num": 4},
+    {"menu_name": "模型配置", "path": "/agent/models", "parent": "/agent", "icon": "mdi:robot-outline", "order_num": 5},
+]
 
 # 角色 -> 组件（None 表示全部）
 ROLE_COMPONENTS = {
@@ -118,7 +134,26 @@ def main():
     # 2) 菜单
     menus = list_all(f"{API}/menus")
     menu_by_path = {m.get("path"): m.get("menu_id") for m in menus if m.get("path")}
-    print(f"菜单：共 {len(menus)} 个")
+    created_menus = 0
+    for spec in AGENT_MENUS:
+        if spec["path"] in menu_by_path:
+            continue
+        body = {"menu_name": spec["menu_name"], "path": spec["path"], "status": "0",
+                "order_num": spec["order_num"], "icon": spec["icon"]}
+        if spec["parent"]:
+            pid = menu_by_path.get(spec["parent"])
+            if not pid:
+                print(f"  ! 父菜单 {spec['parent']} 不存在，跳过 {spec['path']}")
+                continue
+            body["parent_id"] = pid
+        r = call("POST", f"{API}/menus", body, TOKEN).get("data") or {}
+        mid = r.get("menu_id") or r.get("id")
+        if mid:
+            menu_by_path[spec["path"]] = mid
+            menus.append({"menu_id": mid, "path": spec["path"], "parent_id": body.get("parent_id")})
+            created_menus += 1
+            print(f"  + 菜单 {spec['menu_name']} {spec['path']} id={mid}")
+    print(f"菜单：共 {len(menus)} 个（本次新建 {created_menus} 个）")
 
     # 3) 组件
     comps = list_all(f"{API}/components")
@@ -141,7 +176,8 @@ def main():
             mid = menu_by_path.get(p)
             if mid:
                 ids.add(mid)
-                ids.update(m.get("menu_id") for m in menus if m.get("parent_id") == mid)
+                if p in ROOT_MENUS:   # 只有大块菜单才自动带上所有子菜单
+                    ids.update(m.get("menu_id") for m in menus if m.get("parent_id") == mid)
         cur_ids = {m.get("menu_id") for m in as_list(call("GET", f"{API}/roles/{rid}/menus?current=1&size=500", token=TOKEN).get("data"))}
         todo = sorted(i for i in ids if i not in cur_ids)
         if todo:

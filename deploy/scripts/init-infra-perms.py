@@ -114,6 +114,22 @@ API_FUNCTIONS = {
 
 FUNCTIONS.update(API_FUNCTIONS)
 
+# ── 小马的权限点（第三块：agent 控制面）────────────────────────────
+# agent_api/auth.py 把每个权限点映射成一条**不存在的 URI**（/__agent_read…），
+# 只用来在 functions 表里做授权，网关永远不会真的路由到它。
+# 漏了的表现：非超管点开小马一律 403「缺少权限点 agent:read」。
+AGENT_FUNCTIONS = {
+    "agent:read": ("*", "/__agent_read"),
+    "agent:incident:write": ("*", "/__agent_incident_write"),
+    "agent:approval:decide": ("*", "/__agent_approval_decide"),
+    "agent:model:write": ("*", "/__agent_model_write"),
+    "agent:capability:write": ("*", "/__agent_capability_write"),
+}
+FUNCTIONS.update(AGENT_FUNCTIONS)
+
+# 只给超级管理员的权限点：高危角色也不带（"*" 会全给，必须显式剔除）
+AGENT_ADMIN_ONLY = ("agent:approval:decide", "agent:model:write", "agent:capability:write")
+
 READ_SUFFIX = ("查询", "详情", "命名空间", "工作负载", "节点", "事件", "Pod列表",
                "Pod日志", "Pod事件", "容器列表", "容器日志", "主机指标")
 
@@ -138,10 +154,12 @@ def pick(read=True, write=False, extra=()):
 # 角色模板：角色名 -> 功能点名称列表（"*" 表示全部）
 ROLES = {
     # 只读：能看列表/详情/日志/指标，不能改任何东西
-    "基础设施只读": pick(read=True, write=False, extra=["小马诊断上下文", "高危能力清单"]),
+    "基础设施只读": pick(read=True, write=False,
+                    extra=["小马诊断上下文", "高危能力清单", "agent:read"]),
     # 运维：只读 + 增删改 + 连接测试 + 重启工作负载 + 容器启停
     "基础设施运维": pick(read=True, write=True,
-                    extra=["小马诊断上下文", "高危能力清单", "重启工作负载", "容器启停重启"]),
+                    extra=["小马诊断上下文", "高危能力清单", "重启工作负载", "容器启停重启",
+                           "agent:read", "agent:incident:write"]),
     # 高危：全部（含终端、文件传输、批量命令）
     "基础设施高危": "*",
 }
@@ -223,7 +241,8 @@ def main():
             print(f"  ! 角色 {role_name} 拿不到 ID，跳过授权")
             continue
 
-        names = list(FUNCTIONS.keys()) if funcs == "*" else funcs
+        names = ([n for n in FUNCTIONS if n not in AGENT_ADMIN_ONLY]
+                 if funcs == "*" else funcs)
         ids = []
         for n in names:
             m, u = FUNCTIONS[n]
