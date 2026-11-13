@@ -32,7 +32,7 @@ services:
       - -c
       - max_connections=100
     ports:
-      - "127.0.0.1:5432:5432"   # 只给本机服务用，不再对局域网开放
+      - "127.0.0.1:15432:5432"   # 只给本机服务用；5432 被 Windows 保留端口段占了，换 15432
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d:ro
