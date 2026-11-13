@@ -55,14 +55,19 @@ spec:
             httpGet:
               path: "{{HEALTH_PATH}}"
               port: {{SERVICE_PORT}}
-            initialDelaySeconds: {{INITIAL_DELAY}}
-            periodSeconds: 10
+            initialDelaySeconds: {{READINESS_INITIAL_DELAY}}
+            periodSeconds: {{READINESS_PERIOD}}
+            timeoutSeconds: {{READINESS_TIMEOUT}}
+            failureThreshold: {{READINESS_FAILURE}}
+            successThreshold: {{READINESS_SUCCESS}}
           livenessProbe:
-            httpGet:
-              path: "{{HEALTH_PATH}}"
+            tcpSocket:
               port: {{SERVICE_PORT}}
-            initialDelaySeconds: 30
-            periodSeconds: 20
+            initialDelaySeconds: {{LIVENESS_INITIAL_DELAY}}
+            periodSeconds: {{LIVENESS_PERIOD}}
+            timeoutSeconds: {{LIVENESS_TIMEOUT}}
+            failureThreshold: {{LIVENESS_FAILURE}}
+            successThreshold: {{LIVENESS_SUCCESS}}
           envFrom:
             - configMapRef:
                 name: "{{APP_CODE}}-config"
@@ -159,6 +164,16 @@ PARAMS = {
         {"key": "HPA_MAX", "label": "HPA 最大", "type": "number", "default": "6"},
         {"key": "HPA_CPU_TARGET", "label": "HPA CPU 阈值", "type": "number", "default": "70"},
         {"key": "INITIAL_DELAY", "label": "探针初始延迟(秒)", "type": "number", "default": "5"},
+        {"key": "LIVENESS_INITIAL_DELAY", "label": "liveness 初始延迟(秒)", "type": "number", "default": "300"},
+        {"key": "LIVENESS_PERIOD", "label": "liveness 间隔(秒)", "type": "number", "default": "5"},
+        {"key": "LIVENESS_TIMEOUT", "label": "liveness 超时(秒)", "type": "number", "default": "2"},
+        {"key": "LIVENESS_FAILURE", "label": "liveness 失败阈值", "type": "number", "default": "10"},
+        {"key": "LIVENESS_SUCCESS", "label": "liveness 成功阈值", "type": "number", "default": "1"},
+        {"key": "READINESS_INITIAL_DELAY", "label": "readiness 初始延迟(秒)", "type": "number", "default": "30"},
+        {"key": "READINESS_PERIOD", "label": "readiness 间隔(秒)", "type": "number", "default": "5"},
+        {"key": "READINESS_TIMEOUT", "label": "readiness 超时(秒)", "type": "number", "default": "2"},
+        {"key": "READINESS_FAILURE", "label": "readiness 失败阈值", "type": "number", "default": "10"},
+        {"key": "READINESS_SUCCESS", "label": "readiness 成功阈值", "type": "number", "default": "1"},
     ]),
     "小规格档": ("deployment", [
         {"key": "REPLICAS", "label": "副本数", "type": "number", "default": "1"},
@@ -171,6 +186,16 @@ PARAMS = {
         {"key": "HPA_MAX", "label": "HPA 最大", "type": "number", "default": "3"},
         {"key": "HPA_CPU_TARGET", "label": "HPA CPU 阈值", "type": "number", "default": "80"},
         {"key": "INITIAL_DELAY", "label": "探针初始延迟(秒)", "type": "number", "default": "3"},
+        {"key": "LIVENESS_INITIAL_DELAY", "label": "liveness 初始延迟(秒)", "type": "number", "default": "300"},
+        {"key": "LIVENESS_PERIOD", "label": "liveness 间隔(秒)", "type": "number", "default": "5"},
+        {"key": "LIVENESS_TIMEOUT", "label": "liveness 超时(秒)", "type": "number", "default": "2"},
+        {"key": "LIVENESS_FAILURE", "label": "liveness 失败阈值", "type": "number", "default": "10"},
+        {"key": "LIVENESS_SUCCESS", "label": "liveness 成功阈值", "type": "number", "default": "1"},
+        {"key": "READINESS_INITIAL_DELAY", "label": "readiness 初始延迟(秒)", "type": "number", "default": "30"},
+        {"key": "READINESS_PERIOD", "label": "readiness 间隔(秒)", "type": "number", "default": "5"},
+        {"key": "READINESS_TIMEOUT", "label": "readiness 超时(秒)", "type": "number", "default": "2"},
+        {"key": "READINESS_FAILURE", "label": "readiness 失败阈值", "type": "number", "default": "10"},
+        {"key": "READINESS_SUCCESS", "label": "readiness 成功阈值", "type": "number", "default": "1"},
     ]),
     "Python 构建参数": ("build", [
         {"key": "BUILD_PATH", "label": "构建上下文", "type": "string", "default": "."},

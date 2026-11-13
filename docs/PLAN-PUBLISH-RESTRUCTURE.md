@@ -304,6 +304,12 @@ ALTER TABLE applications
 `{{HEALTH_PATH}}` `{{HEALTH_EXPECTED_STATUS}}` `{{HPA_MIN}}` `{{HPA_MAX}}` `{{HPA_CPU_TARGET}}`
 `{{INITIAL_DELAY}}` `{{TIMEOUT_SECONDS}}` `{{BUILD_ARGS}}` `{{BUILD_PATH}}` `{{DOCKERFILE}}`
 
+探针六件套（标准模板默认值：liveness 走 tcpSocket、readiness 走 httpGet）：
+`{{LIVENESS_INITIAL_DELAY}}`=300 `{{LIVENESS_PERIOD}}`=5 `{{LIVENESS_TIMEOUT}}`=2 `{{LIVENESS_FAILURE}}`=10 `{{LIVENESS_SUCCESS}}`=1
+`{{READINESS_INITIAL_DELAY}}`=30 `{{READINESS_PERIOD}}`=5 `{{READINESS_TIMEOUT}}`=2 `{{READINESS_FAILURE}}`=10 `{{READINESS_SUCCESS}}`=1
+
+`SERVICE_PORT` 取应用上的监听端口（未配则 3000），`HEALTH_PATH` 取应用健康检查路径（未配则 /healthy）。
+
 ### 5.4 优先级（低 → 高）
 
 ```
@@ -361,8 +367,11 @@ spec:
             limits:   { cpu: "{{CPU_LIMIT}}",   memory: "{{MEM_LIMIT}}" }
           readinessProbe:            # ← 用应用上配的健康检查
             httpGet: { path: "{{HEALTH_PATH}}", port: {{SERVICE_PORT}} }
-            initialDelaySeconds: {{INITIAL_DELAY}}
-            periodSeconds: 10
+            initialDelaySeconds: {{READINESS_INITIAL_DELAY}}
+            periodSeconds: {{READINESS_PERIOD}}
+            timeoutSeconds: {{READINESS_TIMEOUT}}
+            failureThreshold: {{READINESS_FAILURE}}
+            successThreshold: {{READINESS_SUCCESS}}
           livenessProbe:
             httpGet: { path: "{{HEALTH_PATH}}", port: {{SERVICE_PORT}} }
             initialDelaySeconds: 30
