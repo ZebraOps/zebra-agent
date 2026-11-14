@@ -133,11 +133,26 @@ def main():
             pane = p.locator(".ant-tabs-tabpane-active")
             if pane.locator("tr.ant-table-row").count() == 0:
                 raise AssertionError("详情页工作负载列表为空")
-            pane.locator(".ant-table-row-expand-icon").first.click()
-            p.wait_for_timeout(2500)
+            # 不能写死「展开第一行」：集群里可能有 0 副本的工作负载（例如缩到 0 的旧部署），
+            # 展开它是 0 个 Pod，自然没有日志按钮。挨个展开，找到真正有 Pod 的那一行。
+            # 每次重查行元素：展开后图标集合会变，抓着旧句柄点第二个必然超时。
+            rows = pane.locator("tr.ant-table-row")
             log_icon = p.locator("tr.ant-table-expanded-row .anticon-file-text")
-            if log_icon.count() == 0:
-                raise AssertionError("Pod 行没有日志按钮")
+            found = False
+            for i in range(min(rows.count(), 6)):
+                icon = rows.nth(i).locator(".ant-table-row-expand-icon")
+                if icon.count() == 0:
+                    continue
+                try:
+                    icon.first.click(timeout=5000)
+                except Exception:
+                    continue
+                p.wait_for_timeout(1800)
+                if log_icon.count() > 0:
+                    found = True
+                    break
+            if not found:
+                raise AssertionError("Pod 行没有日志按钮（试了前 6 个工作负载，展开后都没有 Pod）")
             log_icon.first.click(force=True)
             p.wait_for_timeout(3000)
             if p.locator(".pf-v6-c-log-viewer, .ant-modal").count() == 0:
