@@ -3,8 +3,8 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-12 20:00
-- 后端路由：**156** 条（ZebraCICD）
+- 生成时间：2026-11-14 21:40
+- 后端路由：**157** 条（ZebraCICD）
 - 权限点：**226** 个（RBAC functions）
 - 组件：**72** 个（RBAC components，源码登记 81 个）
 - 菜单：**42** 个（RBAC menus）
@@ -159,6 +159,7 @@
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/diagnose-context` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/events` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/hpas` | ✅ |
+| 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}/hpas/{name}` | ❌ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/jobs` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/namespaces` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/nodes` | ✅ |
@@ -297,7 +298,7 @@
 
 ## 4. 覆盖缺口
 
-- **9 条路由没有对应权限点**（普通用户访问会被拒）：
+- **10 条路由没有对应权限点**（普通用户访问会被拒）：
   - `POST /cicd/api/k8s/clusters/parse-kubeconfig`
   - `POST /cicd/api/param-templates`
   - `GET /cicd/api/k8s/clusters/health`
@@ -305,6 +306,7 @@
   - `GET /cicd/api/repos/{id}/detail`
   - `GET /cicd/api/param-templates`
   - `GET /cicd/api/param-templates/{id}`
+  - `PUT /cicd/api/k8s/clusters/{id}/hpas/{name}`
   - `PUT /cicd/api/param-templates/{id}`
   - `DELETE /cicd/api/param-templates/{id}`
 - **5 条前端路由没有菜单入口**（只能靠 URL 直达）：
