@@ -1,7 +1,7 @@
 # 知识库（RAG）前端模块 · 设计文档
 
-日期：2026-11-15
-状态：**待确认**（确认后才进入实现计划）
+日期：2026-11-15（2026-11-15 更新：P1/P2 实现完成，见第 13 节）
+状态：**P1 + P2 已落地**（2026-11-15）；P3（上传以外的解析增强、切片预览、命中率调试）未做
 适用范围：`ZebraAdmin` 新增「知识库」模块；`ZebraRAG` 仅在 P2/P3 有少量改动
 
 ---
@@ -232,3 +232,35 @@ P3  上传解析 + 切片预览                                        ≈ 1 次
   文档编辑与新建共用同一个 Drawer，否则字段一改要改三处。
 - **出处要能点**：只显示 `doc_id` 的出处等于没做出处；至少 `title + 片段 + 原文抽屉`。
 - 若只有时间做一半，先做「检索 + 文档详情」，把「录入」留到下次——**能查**比**能录**更快产生价值。
+
+---
+
+## 13. 实现结果（2026-11-15）
+
+三条决策按确认执行：**A 多源同步** / **集合级权限要做** / **上传进 P2**。
+
+### 已交付
+
+| 项 | 位置 | 验收 |
+|---|---|---|
+| 知识库三页（检索/文档/集合） | `ZebraAdmin/src/views/knowledge/*` | 侧边栏有入口；检索问「服务重启的标准步骤」出答案 + 2 条出处 |
+| `/rag` vite 代理 | `vite.config.ts` | dev 下 `/rag/collections` 返回 JSON（之前是 index.html） |
+| 集合级权限（四层） | RBAC `role_collections` + `/authorization.collections` + 网关 `X-Allowed-Collections` + RAG `scope.py` | tester01 只授集合 1：集合数 1 / 文档 3；读集合 2、读文档 4、按集合 2 检索全部 403 |
+| 多源功能点同步 | RAG `GET /api/meta/routes` + `deploy/scripts/sync-functions.py` | 168 条合并，`/rag/*` 13 条入库 |
+| 文件上传解析 | RAG `POST /api/documents/upload`（pypdf / python-docx / md / txt） | md 265B → 1 chunk 133 字；docx 37KB → 1 chunk 97 字 |
+| 关键字搜索 | `GET /api/documents?q=` | 「灰度」→1 条、「CONCURRENTLY」→1 条、乱码→0 |
+| 发布即切片 | `POST /api/documents/{id}/process` | 发布按钮会重建切片；重复调用幂等（先删旧 chunk） |
+| 归档即失效 | `PUT documents/{id}` status=archived 时删 chunk | 归档后 chunk 1→0，检索不再命中 |
+
+### 与原设计的偏离（都是为了「说了就得做到」）
+
+1. **状态语义改了**：原设计里 `draft/published/archived` 是业务状态，但 RAG 检索**不看 status 只看 chunks**。
+   现在统一为：切片完成 = `processed`（可检索）；归档 = 删切片（真的检索不到）；`published` 仅作业务标记。
+2. **上传后状态固定 processed**，不再接受调用方传 status——否则会出现「状态已发布但没切片」的假可检索。
+3. **扫描版 PDF 直接报错**：「没有提取到文本（扫描版 PDF 需要先 OCR）」，不落空文档。
+
+### 仍未做（P3）
+
+- 上传以外的批量导入（zip / 目录）、切片预览与命中率调试界面
+- 文档版本历史（RAG 侧没有版本表）
+- 小马的 `rag_documents` 写工具（要接审批流才符合平台规则）
