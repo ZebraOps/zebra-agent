@@ -259,8 +259,22 @@ P3  上传解析 + 切片预览                                        ≈ 1 次
 2. **上传后状态固定 processed**，不再接受调用方传 status——否则会出现「状态已发布但没切片」的假可检索。
 3. **扫描版 PDF 直接报错**：「没有提取到文本（扫描版 PDF 需要先 OCR）」，不落空文档。
 
+### 小马侧（新增，2026-11-15）
+
+三个手工工具已登记进能力管理（`deploy/scripts/init-knowledge-agent-tools.py`，幂等）：
+
+| 工具 | 动作 | 权限 |
+|---|---|---|
+| `rag_query` | POST /rag/query，问题→答案+出处 | read |
+| `rag_documents` | GET /rag/documents，列/搜文档（q、doc_type、collection_id） | read |
+| `rag_document_create` | POST /rag/documents，把结论写成文档 | **write，强制 dry_run → 人工审批 → 执行** |
+
+实测：问「知识库里现在都有哪些文档」→ 小马自己调 `rag_documents` 并列出 3 篇（含 doc_id/类型/状态）；
+写动作不带 `approval_id` 时只生成审批单（`agent_approval` pending），文档表不变。
+
+注意：写工具建出来的是**未切片**文档，入库后仍需在「文档管理」点发布（或调 `/process`）才可检索。
+
 ### 仍未做（P3）
 
 - 上传以外的批量导入（zip / 目录）、切片预览与命中率调试界面
 - 文档版本历史（RAG 侧没有版本表）
-- 小马的 `rag_documents` 写工具（要接审批流才符合平台规则）
