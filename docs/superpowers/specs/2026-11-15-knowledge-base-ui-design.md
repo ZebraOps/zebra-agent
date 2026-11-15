@@ -296,3 +296,67 @@ P3  上传解析 + 切片预览                                        ≈ 1 次
 实测：问「重启服务」→ 命中 1 条 28.0%（stub 词袋 embedding，分数只反映字面重合）。
 
 仍缺：文档版本历史（RAG 侧没有版本表）。
+
+## 14. 接真模型 + 阈值 + 拒答 + 评测基线（2026-11-15 夜）
+
+### 14.1 为什么先做这一步
+
+在此之前 RAG 的 LLM 与 embedding 都指向本地桩（`127.0.0.1:4199`），
+embedding 是词袋哈希：链路能证明通，检索质量和答案质量都无法评估。
+
+### 14.2 配置（复用「小马」同款百炼通道）
+
+`deploy/local/stack.env`（Git 忽略）：
+
+```
+OPENAI_API_BASE=https://dashscope.aliyuncs.com/compatible-mode/v1   # embedding 用
+LLM_API_ENDPOINT=https://dashscope.aliyuncs.com/compatible-mode      # chat 用（客户端自己拼 /v1/chat/completions）
+LLM_MODEL=glm-5.2
+EMBEDDING_MODEL=text-embedding-v4
+EMBEDDING_DIM=1536
+OPENAI_API_KEY=<与小马模型 #464 同一把 key>
+```
+
+**注意**：`llm_client` 自己拼 `/v1/chat/completions`，所以 `LLM_API_ENDPOINT` 不能带 `/v1`；
+`embeddings` 直接拼 `/embeddings`，所以 `OPENAI_API_BASE` 要带 `/v1`。两个变量的格式不一样。
+
+### 14.3 两个必须改的实现缺陷
+
+| 缺陷 | 后果 | 修法 |
+|---|---|---|
+| embedding 请求不带 `dimensions` | 百炼 v4 默认 1024，写不进 `vector(1536)` 的列 | 新增 `EMBEDDING_DIM`，请求带 `dimensions` |
+| embedding 失败时塞零向量兜底 | 检索永远召回不到，但不报错 —— 表现成「文档录进去了搜不到」 | 直接抛 `RuntimeError`，让失败可见 |
+
+### 14.4 阈值与拒答
+
+实测（v4 embedding，语料 6 篇运维文档 + 3 篇重启 SOP）：
+
+| 类型 | 相似度区间 |
+|---|---|
+| 相关问题 | 0.55 – 0.78 |
+| 无关问题 | 0.14 – 0.38 |
+
+默认阈值 `MIN_SCORE=0.45`（`config.py`，可被 `QueryRequest.min_score` 覆盖）。
+低于阈值的片段不进上下文；全部低于阈值时**不调模型**，直接返回
+`refused=true` + `best_score`，前端显示成黄色警示而不是答案。
+
+同一份 SOP 的 v1/v2/v3 内容几乎相同，按内容 MD5 去重，避免 3 个 top_k 名额被同一段占掉。
+
+### 14.5 评测基线（`deploy/scripts/kb-eval.py`）
+
+语料：新集合 `ops-handbook`（6 篇：数据库变更、发布回滚、Kafka 堆积、Nginx 502、MySQL 主从、Pod OOMKilled）。
+用例 18 条：4 精确事实 / 6 同义改写 / 2 跨文档 / 6 负例。
+
+| 配置 | Recall@5 | MRR@5 | 拒答准确率 | 误拒率 | 引用率 |
+|---|---|---|---|---|---|
+| 桩模型（词袋 embedding） | 无法评估 | — | — | — | — |
+| 真 embedding，无阈值 | 100% | 1.000 | **0%** | 0% | 100% |
+| 真 embedding，阈值 0.45 | 100% | 1.000 | **100%** | 0% | 100% |
+| 真 embedding，阈值 0.50 | 100% | 1.000 | 100% | 0% | 100% |
+
+无阈值时 6 条负例全部被编出答案 —— 这是最危险的失败模式（SRE 会照着幻觉步骤操作）。
+
+### 14.6 仍未做
+
+结构切片（按 Markdown 标题层级）、混合检索（向量 + BM25 + RRF）、rerank、MMR、
+流式输出、增量索引、文档版本历史。评测集目前只有 18 条、语料 9 篇，扩到 50 条 / 30 篇后指标才有说服力。
