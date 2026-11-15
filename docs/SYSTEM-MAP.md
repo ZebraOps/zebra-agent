@@ -3,12 +3,12 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-14 21:40
+- 生成时间：2026-11-15 20:03
 - 后端路由：**157** 条（ZebraCICD）
-- 权限点：**226** 个（RBAC functions）
-- 组件：**72** 个（RBAC components，源码登记 81 个）
-- 菜单：**42** 个（RBAC menus）
-- 前端路由：**52** 条（routes.tsx）
+- 权限点：**247** 个（RBAC functions）
+- 组件：**79** 个（RBAC components，源码登记 88 个）
+- 菜单：**46** 个（RBAC menus）
+- 前端路由：**56** 条（routes.tsx）
 
 ## 1. 菜单树
 
@@ -22,6 +22,7 @@
 | 发布中心 | `/publish` | - |
 | 基础设施 | `/infra` | - |
 | 网关配置 | `/gateway` | - |
+| 知识库 | `/knowledge` | - |
 | 组织管理 | `/org/dept` | 企业组织 |
 | 岗位管理 | `/org/job` | 企业组织 |
 | 职务管理 | `/org/positions` | 企业组织 |
@@ -56,6 +57,9 @@
 | 开发语言 | `/infra/language` | 基础设施 |
 | 路由管理 | `/gateway/routes` | 网关配置 |
 | 白名单管理 | `/gateway/whitelist` | 网关配置 |
+| 知识检索 | `/knowledge/search` | 知识库 |
+| 文档管理 | `/knowledge/documents` | 知识库 |
+| 集合管理 | `/knowledge/collections` | 知识库 |
 
 ## 2. 接口清单（按分组）
 
@@ -94,12 +98,12 @@
 | 发布中心 | GET | `/cicd/api/deploys/{id}/versions` | ✅ |
 | 发布中心 | POST | `/cicd/api/repos` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos` | ✅ |
-| 发布中心 | GET | `/cicd/api/repos/departments` | ❌ |
+| 发布中心 | GET | `/cicd/api/repos/departments` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos/gitlab-url/{repoID}` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos/{id}` | ✅ |
 | 发布中心 | PUT | `/cicd/api/repos/{id}` | ✅ |
 | 发布中心 | DELETE | `/cicd/api/repos/{id}` | ✅ |
-| 发布中心 | GET | `/cicd/api/repos/{id}/detail` | ❌ |
+| 发布中心 | GET | `/cicd/api/repos/{id}/detail` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos/{id}/templates` | ✅ |
 | 发布中心 | POST | `/cicd/api/templates/build` | ✅ |
 | 发布中心 | GET | `/cicd/api/templates/build` | ✅ |
@@ -144,8 +148,8 @@
 | 基础设施 | DELETE | `/cicd/api/image-registries/{id}` | ✅ |
 | 基础设施 | POST | `/cicd/api/k8s/clusters` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters` | ✅ |
-| 基础设施 | GET | `/cicd/api/k8s/clusters/health` | ❌ |
-| 基础设施 | POST | `/cicd/api/k8s/clusters/parse-kubeconfig` | ❌ |
+| 基础设施 | GET | `/cicd/api/k8s/clusters/health` | ✅ |
+| 基础设施 | POST | `/cicd/api/k8s/clusters/parse-kubeconfig` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/k8s/clusters/{id}` | ✅ |
@@ -159,7 +163,7 @@
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/diagnose-context` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/events` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/hpas` | ✅ |
-| 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}/hpas/{name}` | ❌ |
+| 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}/hpas/{name}` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/jobs` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/namespaces` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/nodes` | ✅ |
@@ -203,11 +207,11 @@
 | 基础设施 | GET | `/cicd/api/linux-machines/{id}/terminal` | ✅ |
 | 基础设施 | POST | `/cicd/api/linux-machines/{id}/upload` | ✅ |
 | 基础设施 | GET | `/cicd/api/meta/routes` | ✅ |
-| 基础设施 | POST | `/cicd/api/param-templates` | ❌ |
-| 基础设施 | GET | `/cicd/api/param-templates` | ❌ |
-| 基础设施 | GET | `/cicd/api/param-templates/{id}` | ❌ |
-| 基础设施 | PUT | `/cicd/api/param-templates/{id}` | ❌ |
-| 基础设施 | DELETE | `/cicd/api/param-templates/{id}` | ❌ |
+| 基础设施 | POST | `/cicd/api/param-templates` | ✅ |
+| 基础设施 | GET | `/cicd/api/param-templates` | ✅ |
+| 基础设施 | GET | `/cicd/api/param-templates/{id}` | ✅ |
+| 基础设施 | PUT | `/cicd/api/param-templates/{id}` | ✅ |
+| 基础设施 | DELETE | `/cicd/api/param-templates/{id}` | ✅ |
 | 基础设施 | GET | `/cicd/api/servers/{id}/containers/{containerID}/attach` | ✅ |
 | 基础设施 | POST | `/cicd/api/servers/{id}/containers/{containerID}/exec` | ✅ |
 | 基础设施 | GET | `/cicd/api/stats/deploys` | ✅ |
@@ -231,6 +235,13 @@
 | - | `infra_k8s_pod_terminal` | 集群-进入 Pod 终端 | ✅ |
 | - | `infra_k8s_workload_restart` | 集群-重启工作负载 | ✅ |
 | - | `infra_k8s_workload_view` | 集群-查看工作负载 | ✅ |
+| - | `knowledge_collection_create` | 知识库-新建集合 | ✅ |
+| - | `knowledge_collection_delete` | 知识库-删除集合 | ✅ |
+| - | `knowledge_collection_update` | 知识库-编辑集合 | ✅ |
+| - | `knowledge_doc_create` | 知识库-新建文档 | ✅ |
+| - | `knowledge_doc_delete` | 知识库-删除文档 | ✅ |
+| - | `knowledge_doc_publish` | 知识库-发布/归档文档 | ✅ |
+| - | `knowledge_doc_update` | 知识库-编辑文档 | ✅ |
 | 发布管理 | `publish_app_add` | 发布-新增应用 | ✅ |
 | 发布管理 | `publish_app_delete` | 发布-删除应用 | ✅ |
 | 发布管理 | `publish_app_edit` | 发布-编辑应用 | ✅ |
@@ -298,17 +309,6 @@
 
 ## 4. 覆盖缺口
 
-- **10 条路由没有对应权限点**（普通用户访问会被拒）：
-  - `POST /cicd/api/k8s/clusters/parse-kubeconfig`
-  - `POST /cicd/api/param-templates`
-  - `GET /cicd/api/k8s/clusters/health`
-  - `GET /cicd/api/repos/departments`
-  - `GET /cicd/api/repos/{id}/detail`
-  - `GET /cicd/api/param-templates`
-  - `GET /cicd/api/param-templates/{id}`
-  - `PUT /cicd/api/k8s/clusters/{id}/hpas/{name}`
-  - `PUT /cicd/api/param-templates/{id}`
-  - `DELETE /cicd/api/param-templates/{id}`
 - **5 条前端路由没有菜单入口**（只能靠 URL 直达）：
   - `/publish/projects`
   - `/publish/projects/:id`
