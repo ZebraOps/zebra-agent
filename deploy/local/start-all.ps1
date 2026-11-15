@@ -202,7 +202,11 @@ if (-not $SkipDocker) {
       docker compose -f $f up -d 2>&1 | ForEach-Object { Write-Log "  $_" }
     }
   }
-  $expect = @{ 5432 = 'PostgreSQL'; 4121 = 'Gateway'; 4123 = 'CICD'; 18080 = 'Edge' }
+  # PG 的宿主端口不是常量：Windows 保留端口段会占用 5432，stack.env 里已改成 15432。
+  # 写死 5432 会在每次冷启动时报「PostgreSQL 没起来」，其实是端口对不上。
+  $pgPort = 5432
+  if ($env:PG_SERVER -match ':([0-9]+)$') { $pgPort = [int]$Matches[1] }
+  $expect = @{ $pgPort = 'PostgreSQL'; 4121 = 'Gateway'; 4123 = 'CICD'; 18080 = 'Edge' }
   foreach ($p in $expect.Keys) {
     $ok = Wait-Port $p $expect[$p] 60
     [void]$results.Add([pscustomobject]@{ Name = $expect[$p]; Port = $p; Up = $ok })
