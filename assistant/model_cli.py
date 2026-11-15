@@ -32,9 +32,20 @@ def _dsn() -> str:
                 if line and not line.startswith("#") and "=" in line:
                     k, v = line.split("=", 1)
                     vals[k.strip()] = v.strip()
-    return (f"host={vals.get('PG_SERVER', '127.0.0.1')} port={vals.get('PG_PORT', '5432')} "
-            f"dbname={vals.get('PG_DB', 'zebra_cicd')} user={vals.get('PG_USER', 'zebra')} "
-            f"password={vals.get('PG_PASSWORD', '')}")
+    # 环境变量优先：start-all.ps1 从 stack.env 导入 PG_SERVER=host:port（PG 宿主端口会变，
+    # 5432 曾被 Windows 保留端口段占用，改成了 15432）。只读 deploy/.env 的话，
+    # 端口一改、库一迁，这里就静默连回 5432 —— 表现为「小马对话点了没反应」，日志里是 connection refused。
+    host = os.environ.get("PG_SERVER") or vals.get("PG_SERVER") or "127.0.0.1"
+    port = os.environ.get("PG_PORT") or vals.get("PG_PORT") or ""
+    if ":" in host:
+        host, _, embedded = host.rpartition(":")
+        if not port:
+            port = embedded
+    port = port or "5432"
+    db = os.environ.get("PG_DB") or vals.get("PG_DB", "zebra_cicd")
+    user = os.environ.get("PG_USER") or vals.get("PG_USER", "zebra")
+    pwd = os.environ.get("PG_PASSWORD") or vals.get("PG_PASSWORD", "")
+    return f"host={host} port={port} dbname={db} user={user} password={pwd}"
 
 
 def _conn():

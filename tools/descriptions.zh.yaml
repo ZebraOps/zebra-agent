@@ -123,6 +123,9 @@ rbac_positions:
 rbac_roles:
   title: 角色
   desc: 角色及其权限绑定。给角色加/减权限点等于给一批人放权/收权，属高危操作。
+    问「某个角色能看哪些项目」用 get_repos（params: role_id），返回 repo_ids；
+    给角色分配项目用 update_repos（body: repo_ids 全量覆盖，空数组=收回全部）。
+    角色本身的名称/分组/状态在 get_one 里，但那里没有项目信息，别拿它回答项目分配问题。
 
 rbac_route:
   title: 前端路由
