@@ -282,5 +282,17 @@ P3  上传解析 + 切片预览                                        ≈ 1 次
 - **ZIP 批量导入**：`POST /documents/upload-zip`，一次最多 50 个 md/txt/pdf/docx，
   逐文件成败独立（坏文件不影响整批），前端逐条展示结果。
 
-仍缺：**命中率调试界面**（同一问题对比不同 top_k，需要检索返回相似度分数——现在
-`sources` 里没有 score，要改 retrieval 返回 distance）、文档版本历史。
+### 召回调试（2026-11-15 补完）
+
+原来 `sources` 没有分数，调 top_k 只能凭感觉。现在：
+
+- `retrieval` 拆出 `_search(with_scores=True)`：pgvector `<=>` 是余弦距离，相似度 = 1 − 距离；
+  `search_similar_chunks` 改为委派，避免两套逻辑漂移。
+- `/rag/query` 的 sources 带 `score`，检索页出处显示「相似度 xx%」。
+- 新增 `GET /api/search`：**只检索不生成**，返回命中列表 + 相似度 + 耗时。
+  调 top_k、排查漏召回时不必每次烧一次模型。
+- 前端检索页拆成两个 tab：`问答` / `召回调试`（相似度进度条、耗时、top_k）。
+
+实测：问「重启服务」→ 命中 1 条 28.0%（stub 词袋 embedding，分数只反映字面重合）。
+
+仍缺：文档版本历史（RAG 侧没有版本表）。
