@@ -19,13 +19,13 @@ rules:
   - POST /api/login/swagger-token
   risk_max: 取该工具所有动作中的最高风险
 stats:
-  routes_total: 248
+  routes_total: 253
   routes_excluded: 16
-  routes_exposed: 232
+  routes_exposed: 237
   tools: 42
-  actions: 232
-  read: 106
-  write: 90
+  actions: 237
+  read: 108
+  write: 93
   destructive: 36
 tools:
 - name: cicd_applications
@@ -717,8 +717,8 @@ tools:
 - name: cicd_k8s_hpas
   service: cicd
   resource: k8s_hpas
-  risk_max: read
-  description: cicd 的 k8s_hpas：支持 get
+  risk_max: write
+  description: cicd 的 k8s_hpas：支持 get, update
   actions:
   - action: get
     method: GET
@@ -729,6 +729,16 @@ tools:
     params:
     - cluster_id
     id: get
+  - action: update
+    method: PUT
+    path: /api/k8s/clusters/{cluster_id}/hpas/{name}
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/hpas/{name}
+    perm: cicd:k8s:clusters:update
+    risk: write
+    params:
+    - cluster_id
+    - name
+    id: update
 - name: cicd_k8s_jobs
   service: cicd
   resource: k8s_jobs
@@ -1173,7 +1183,8 @@ tools:
   service: cicd
   resource: repos
   risk_max: destructive
-  description: cicd 的 repos：支持 create, delete, get_detail, get_one, get_one_2, get_templates, list, update
+  description: cicd 的 repos：支持 create, delete, get_detail, get_one, get_one_2, get_templates, list_departments, list_repos,
+    update
   actions:
   - action: list
     method: GET
@@ -1182,7 +1193,7 @@ tools:
     perm: cicd:repos:list
     risk: read
     params: []
-    id: list
+    id: list_repos
   - action: get
     method: GET
     path: /api/repos/{id}
@@ -1210,6 +1221,14 @@ tools:
     params:
     - id
     id: get_templates
+  - action: list
+    method: GET
+    path: /api/repos/departments
+    gw_path: /cicd/api/repos/departments
+    perm: cicd:repos:departments:list
+    risk: read
+    params: []
+    id: list_departments
   - action: get
     method: GET
     path: /api/repos/gitlab-url/{repoID}
@@ -2024,8 +2043,8 @@ tools:
   resource: roles
   risk_max: destructive
   description: rbac 的 roles：支持 create_components, create_functions, create_menus, create_roles, create_users, delete_components,
-    delete_functions, delete_menus, delete_one, delete_users, get_components, get_functions, get_menus, get_one, get_users,
-    list, update
+    delete_functions, delete_menus, delete_one, delete_users, get_components, get_functions, get_menus, get_one, get_repos,
+    get_users, list, update_one, update_repos
   actions:
   - action: list
     method: GET
@@ -2073,6 +2092,15 @@ tools:
     id: get_menus
   - action: get
     method: GET
+    path: /api/roles/{role_id}/repos
+    gw_path: /rbac/roles/{role_id}/repos
+    perm: rbac:roles:repos:get
+    risk: read
+    params:
+    - role_id
+    id: get_repos
+  - action: get
+    method: GET
     path: /api/roles/{role_id}/users
     gw_path: /rbac/roles/{role_id}/users
     perm: rbac:roles:users:get
@@ -2096,7 +2124,7 @@ tools:
     risk: write
     params:
     - role_id
-    id: update
+    id: update_one
   - action: create
     method: POST
     path: /api/roles/{role_id}/components
@@ -2124,6 +2152,15 @@ tools:
     params:
     - role_id
     id: create_menus
+  - action: update
+    method: PUT
+    path: /api/roles/{role_id}/repos
+    gw_path: /rbac/roles/{role_id}/repos
+    perm: rbac:roles:repos:update
+    risk: write
+    params:
+    - role_id
+    id: update_repos
   - action: create
     method: POST
     path: /api/roles/{role_id}/users
@@ -2237,8 +2274,8 @@ tools:
   service: rbac
   resource: users
   risk_max: destructive
-  description: rbac 的 users：支持 create_roles, create_users, delete_one, delete_roles, get_job, get_one, get_roles, list, update_avatar,
-    update_one, update_roles
+  description: rbac 的 users：支持 create_password, create_roles, create_users, delete_one, delete_roles, get_job, get_one, get_roles,
+    list, update_avatar, update_one, update_roles
   actions:
   - action: list
     method: GET
@@ -2291,6 +2328,14 @@ tools:
     risk: write
     params: []
     id: update_avatar
+  - action: create
+    method: POST
+    path: /api/users/me/password
+    gw_path: /rbac/users/me/password
+    perm: rbac:users:me:create
+    risk: write
+    params: []
+    id: create_password
   - action: update
     method: PUT
     path: /api/users/{user_id}
