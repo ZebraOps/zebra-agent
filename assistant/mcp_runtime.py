@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import threading
 import time
 from typing import Any
@@ -66,10 +67,16 @@ class _Session:
             if transport == "stdio":
                 from mcp import ClientSession, StdioServerParameters
                 from mcp.client.stdio import stdio_client
+                # Windows 上子进程按控制台代码页（GBK）打中文，父进程按 UTF-8 解码会抛
+                # UnicodeDecodeError，把整个 MCP 会话任务弄死（日志里是 future ... exception=ExceptionGroup）。
+                # 强制子进程说 UTF-8，并把父进程环境带上——env 传字典是整体替换，不是追加。
+                child_env = {**os.environ, **(self.server.get("env") or {})}
+                child_env["PYTHONIOENCODING"] = "utf-8"
+                child_env["PYTHONUTF8"] = "1"
                 params = StdioServerParameters(
                     command=self.server.get("command") or "",
                     args=self.server.get("args") or [],
-                    env=self.server.get("env") or None,
+                    env=child_env,
                 )
                 async with stdio_client(params) as (read, write):
                     async with ClientSession(read, write) as sess:
