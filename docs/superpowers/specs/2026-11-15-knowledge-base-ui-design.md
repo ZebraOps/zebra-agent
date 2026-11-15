@@ -1,0 +1,234 @@
+# 知识库（RAG）前端模块 · 设计文档
+
+日期：2026-11-15
+状态：**待确认**（确认后才进入实现计划）
+适用范围：`ZebraAdmin` 新增「知识库」模块；`ZebraRAG` 仅在 P2/P3 有少量改动
+
+---
+
+## 1. 意图与为什么
+
+RAG（`ZebraRAG`，4124）已经在跑，接口也在网关上通了，**但平台里没有一处能让人碰它**：
+
+```
+前端 views/           agent error gateway home login org permission publish   ← 没有 knowledge
+路由 routes.tsx       搜 "rag" / "knowledge" → 0 命中
+菜单表 menus          「知识」「rag」→ 0 行
+vite 代理             /rbac /admin /cicd /assistant /agent/api → 没有 /rag
+functions 表          uri like '/rag/%' → 0 条
+```
+
+结果是：SOP、故障复盘、最佳实践**无法录入**，值班人**无法查询**，只有小马内部一个
+`rag_query` 工具能问——而它用的语料永远是空的。
+
+这个模块要解决的就是这件事：让知识能被**录进去**、被**查到**、并在查的时候**看得见出处**。
+
+## 2. 目标 / 非目标 / 反目标
+
+**目标**
+
+- 值班人能在页面里提问，拿到答案 + 可点开的出处（文档正文定位到段落）；
+- 内容维护者能新建/编辑/发布/归档文档，字段与 RAG 模型一致（类型、状态、严重级别、标签、所属集合）；
+- 平台管理员能管理集合（embedding 模型、chunk_size、overlap）并看到集合里的文档数；
+- 权限与其他模块一致：菜单 + 按钮组件 + 功能点三层，无权限不渲染（不是置灰）；
+- 所有写操作走网关与 RBAC，不出现前端直连 4124。
+
+**非目标（本期不做）**
+
+- 文件上传解析（PDF/Word/MD）——RAG 现在只接受 JSON 文本，加解析是独立工作量；
+- 文档版本历史与回滚（RAG 侧没有版本表）；
+- 按集合做数据级权限隔离（等第 8 节的决定）；
+- 向量库运维界面（重建索引、切换向量维度）；
+- 把知识库做成对话式小马的替代品——两者是「查现成答案」与「边查边行动」的分工。
+
+**反目标（做成了也算失败）**
+
+- 做成「一个 Textarea + 一张表格」的 CRUD 壳：录不进结构化字段，检索也不知道该按什么过滤；
+- 答案不带出处，或出处只有一个 `doc_id`（等于让人自己去库里查）；
+- 检索页把 12k 字符的原文整篇渲染出来，答案被挤到折叠区以下；
+- 为了「看着完整」把上传、版本、批量导入一次性塞进第一版，结果三周不能交付。
+
+## 3. 现状取证（2026-11-15 实测，别再重查）
+
+**接口（11 个，全部走网关 `/rag` → `4124`，rewrite=`/api`）**
+
+| 资源 | 方法 | 路径 | 备注 |
+|---|---|---|---|
+| collections | GET | `/rag/collections` | 分页 `page`（**1 起**）/`size`（≤100） |
+| collections | POST | `/rag/collections` | `name`(≤100) / `description` / `embedding_model` / `chunk_size`=500 / `chunk_overlap`=50 |
+| collections | GET/PUT/DELETE | `/rag/collections/{id}` | — |
+| documents | GET | `/rag/documents` | 分页 `page`/`size`；**过滤只有** `doc_type` `status` `severity` `collection_id` `org_id`，**没有关键字搜索** |
+| documents | POST | `/rag/documents` | `title`(≤200) / `content` / `doc_type`(incident\|sop\|guide\|best_practice) / `status`(draft\|published\|archived) / `severity`(P0–P3) / `affected_systems[]` / `tags[]` / `org_id` / `collection_id` |
+| documents | GET/PUT/DELETE | `/rag/documents/{doc_id}` | PUT 是部分更新（字段皆可选） |
+| query | POST | `/rag/query` | `question` / `collection_ids[]` / `doc_types[]` / `top_k`(1–20，默认 10) → `answer` / `sources[]` / `query_id` |
+
+**链路**
+
+```
+4121 网关  GET /rag/collections → 200 {"total":1,"records":[{name:"ops-sop",…}]}   ✅
+18080 边缘 GET /rag/collections → 200                                              ✅
+4120 dev   GET /rag/collections → 200 但 body 是 index.html（SPA 回退）            ❌ 缺代理
+```
+
+**数据**：`zebra_rag` 里 1 个集合 `ops-sop`（运维 SOP，text-embedding-3-small，chunk 500/50）；
+3 篇文档全是「重启服务 SOP」（v1/v2 `draft`、v3 `processed`，各 195 字符），**但只有 1 个 chunk**
+（`doc_id=3`，194 字符，带 1536 维向量）。也就是说：检索面只有一段话，
+问「怎么重启服务」可能命中，问别的必然空——不是检索坏了，是语料只有这些。
+
+**已知数据不一致（做页面时会撞上）**：`documents.status` 里出现了 `processed`（RAG 处理完写入的），
+而 `DocumentCreate/Update` 的校验只允许 `draft|published|archived`。所以：
+① 那行文档只要用 PUT 传 `status` 就会 422；② 前端状态下拉的枚举要按**库里的实际值**来定，
+否则「处理中」这类文档在页面上没有可显示的徽标。这一条要么在 P2 统一枚举（推荐：
+`draft/processing/processed/published/archived`），要么前端只做展示映射、不回传未知值。
+
+**权限**：`functions` 表 0 条 `/rag/*`；`POST /rbac/functions/sync` **只读 CICD 的
+`/cicd/api/meta/routes`**，RAG 路由进不来。所以现状是：**RAG 的写接口对非超管一律 403**。
+
+**前端可用件**：`react-markdown@10` 已在依赖里（渲染答案与正文，不用新装）；CodeMirror 也可复用为纯文本编辑。
+
+## 4. 信息架构
+
+```
+知识库                                   ← 新增一级菜单（与「智能运维」平级）
+├─ 知识检索   /knowledge/search          问答 + 出处
+├─ 文档管理   /knowledge/documents       列表 / 筛选 / 新建 / 编辑 / 发布 / 归档 / 删除
+└─ 集合管理   /knowledge/collections     列表 / 新建 / 编辑 / 删除（看文档数）
+```
+
+切三页的理由：**三种人、三种频次**——检索是值班人天天用，文档是内容维护者每周动，
+集合是平台管理员偶尔改一次。放一个页面里迟早要拆，不如一开始就按用途切。
+
+不在 `智能运维` 下的理由：那个分组是「看现状 / 处理事件」，知识是**沉淀**，混在一起
+会让人以为知识库也是实时数据。
+
+## 5. 页面级设计
+
+### 5.1 知识检索 `/knowledge/search`
+
+**布局**：上半部提问区（输入框 + 集合多选 + top_k 档位），下半部「答案卡 + 出处列表」。
+答案卡与出处**同屏**，答案在上、出处可折叠但默认展开 3 条。
+
+| 元素 | 行为 | 判据 |
+|---|---|---|
+| 提问框 | 回车提交；提交中禁用并要求有最小 loading（200ms 内不出骨架，避免闪） | 空问题不发请求 |
+| 集合筛选 | 默认「全部集合」；多选，传 `collection_ids` | 选 0 个 = 不传（后端按全部） |
+| top_k | 三档：快（5）/ 标准（10）/ 细（20） | 与后端 1–20 对齐 |
+| 答案卡 | `react-markdown` 渲染，代码块可复制；右上显示耗时与 `query_id` | 答案为空时显示「未检索到相关内容」而不是空白卡 |
+| 出处列表 | 每条显示：文档标题 + 类型徽标 + `collection` + 命中片段（截前后 80 字）+ 「查看原文」 | 出处缺 `title` 时显示 `已删除（#id）` |
+| 查看原文 | 抽屉里渲染整篇 Markdown（只读），并高亮命中的 chunk 位置（若有 `chunk_index`） | 抽屉可 Esc 关闭，滚动位置不被主页面带走 |
+
+**空态三件**（必须各写一句）：数据库里一篇文档都没有时，提示「先到文档管理录入，或让管理员导入 SOP」，
+不要只显示「无结果」；问题无命中时提示「换个说法 / 放宽集合范围」；服务 502 时提示「知识库服务未启动」。
+
+### 5.2 文档管理 `/knowledge/documents`
+
+`ProTable` + 左侧筛选区。列：标题 / 类型 / 状态 / 严重级别 / 集合 / 标签 / 更新时间 / 操作。
+
+- **筛选**：类型、状态、严重级别、集合（下拉值由 collections 接口提供）。
+  **注意接口没有关键字搜索**——P1 先做「标题前端过滤（当前页）」并在 UI 上标明「仅过滤当前页」，
+  真正的 `q` 参数在 P2 补后端（见第 9 节）。
+- **新建/编辑**：Drawer（宽 820）。字段：标题、类型、状态、严重级别、所属集合、标签（`Select mode=tags`）、
+  影响系统（同上）、正文（CodeMirror 纯文本模式，右侧字数；>32k 字符提示「过长可能影响切片」）。
+- **发布**：`draft → published` 单独一个按钮（不是编辑里改状态），因为这是「内容对外可用」的语义动作；
+  `published → archived` 用 Popconfirm 二次确认。
+- **删除**：Popconfirm + 显示标题；删除后提示「已删除，向量里仍保留旧 chunk 直到重建」——
+  这条必须写进提示里，否则有人会以为删了就不再被检索到。
+- 时长/字符数等统计不做（RAG 侧不返回）。
+
+**验收判据**：新建一条 SOP → 列表出现 → 发布 → 检索页能用它答出一个问题并带该文档为出处。
+
+### 5.3 集合管理 `/knowledge/collections`
+
+表格 + 「新建集合」抽屉（`name` / `description` / `embedding_model` / `chunk_size` / `chunk_overlap`）。
+
+- **embedding_model 是危险字段**：RAG 侧有 `EmbeddingDimensionError`（换模型可能改变向量维度），
+  所以编辑时该字段只读+提示「换模型等于换向量空间，已有文档需要重建索引」，只允许新建时选。
+- **文档数**：接口不返回 `doc_count`。P1 用一个 `GET /rag/documents?collection_id=X&size=1` 取 `total`
+  （每行一次请求，集合数量少时可接受）；集合数 >20 时改成一次拉全量文档按 `collection_id` 分组（P2）。
+- 删除集合：Popconfirm 说明「集合内文档会一起不可检索」，并要求输入集合名确认（破坏性动作）。
+
+## 6. 接口 → 前端映射
+
+新建 `src/service/api/knowledge/{collections,documents,query}.ts`，统一 `http` 封装（同 publish 模块）。
+
+```ts
+// 分页：page 从 1 起，size ≤ 100；返回 { total, records }
+listCollections({ page, size })
+createCollection(body)  updateCollection(id, body)  deleteCollection(id)
+listDocuments({ page, size, doc_type?, status?, severity?, collection_id? })
+createDocument(body)    updateDocument(id, body)    deleteDocument(id)
+askKnowledge({ question, collection_ids?, doc_types?, top_k? })   // → { answer, sources, query_id }
+```
+
+**统一约束**：响应是 `{code,message,data}`，`code !== 200` 由拦截器抛错；不要自己判 HTTP 状态码
+（平台错误响应恒为 HTTP 200 + body.code）。
+
+## 7. 权限设计
+
+**菜单**（`menus` 表，挂在新建的「知识库」父节点下）：`/knowledge/search`、`/knowledge/documents`、`/knowledge/collections`。
+
+**按钮组件**（`staticComponents.ts` + `hasComp`）：
+
+```
+knowledge_doc_create  knowledge_doc_update  knowledge_doc_delete  knowledge_doc_publish
+knowledge_collection_create  knowledge_collection_update  knowledge_collection_delete
+```
+
+**功能点**（`functions` 表，11 条 `/rag/*`，method 与上表一致）。这里有个**必须先修的前置缺陷**：
+
+> `POST /rbac/functions/sync` 只读 CICD 的 `meta/routes`。RAG 的路由永远不会进 `functions`，
+> 于是「给角色授权知识库写操作」这件事根本无从下手——非超管保存文档必 403。
+
+两条路线（第 10 节给推荐）：**(A)** 给 RAG 加 `GET /api/meta/routes`，把同步脚本改成多源；
+**(B)** 直接 SQL 插 11 行。A 一次投入长期对；B 快但下次 RAG 加接口又漏。
+
+## 8. 关键技术约束与坑（都会静默失败）
+
+1. **vite 必须补 `/rag` 代理**，否则本地开发页面拿到的是 `index.html`（HTTP 200！），
+   报错表现为 `Unexpected token '<'`，极易误判成后端坏了。
+2. **分页参数是 `page`（1 起）**，不是 `current`（RBAC 用 current，CICD 用 page，RAG 用 page）——
+   三套并存，接错的表现是「第二页永远是第一页」或「第一页是空的」。
+3. **没有关键字搜索**：P1 只能当前页过滤，UI 必须写明「仅当前页」，否则用户会以为搜不到就是没有。
+4. **没有文件上传**：`grep UploadFile app/` = 0。用户一定会问「能不能传 PDF」，答案写在页面提示里。
+5. **删除文档不清理向量**：提示文案必须说明，否则「删了还能检索到」会被当成 bug 报上来。
+6. **`react-markdown` 默认不执行 HTML**（安全），不要为了「好看」打开 `rehype-raw`——文档内容是用户输入的。
+7. **答案可能很长**：答案卡限高 40vh + 「展开全文」，避免把出处挤出屏幕。
+8. **4124 无独立鉴权**：它信任网关注入的 `X-User-Id`，且只绑 `127.0.0.1`。前端**不得**直连 4124。
+9. **空集合提问**：`collection_ids` 传了不存在的 id 时后端不报错但检索为空——前端要做「该集合暂无文档」的前置提示。
+10. **`status` 枚举与库不一致**：库里有 `processed`（RAG 处理后写入），schema 只认三个值；
+    用 PUT 回写该文档时必须省略 `status`，否则 422。前端下拉按库里实际值展示，别只用 schema 枚举。
+
+## 9. 分期与验收
+
+| 期 | 范围 | 后端改动 | 验收（可执行） |
+|---|---|---|---|
+| **P1 只读** | 三页骨架：检索（问答+出处+查看原文）、文档列表与详情、集合列表 | 无（仅补 vite 代理） | ① `/knowledge/search` 问「怎么重启服务」，答案卡出现且出处指向「重启服务 SOP v3」（该文档是库里唯一有 chunk 的）② 文档列表能按类型/状态筛 ③ 集合列表显示 `ops-sop` 且文档数正确 ④ 20 条路由页面体检不报新错 |
+| **P2 写** | 文档新建/编辑/发布/归档/删除、集合新建/编辑/删除 | ① RAG 加 `meta/routes` + 同步脚本多源（或先手工插 11 行）② 文档列表补 `q` 关键字参数 | ① 新建 SOP → 发布 → 检索命中并带出处（端到端一条链）② 非超管用角色授权后能新建，未授权 403 ③ 删除文档后列表消失且提示文案正确 ④ 权限矩阵新增 7 个按钮 + 11 个功能点断言 |
+| **P3 增强** | 文件上传（PDF/MD/Word）解析入库、批量导入、切片预览、命中率调试（同一问题对比不同 top_k 的出处） | RAG 加 `/documents/upload`、`/documents/{id}/chunks` | ① 上传一份 PDF → 自动切片 → 检索命中 ② 切片预览与实际 chunk 一致 |
+
+**P1 交付标准**：能给值班人演示「输入问题 → 答案 → 点开原文」这一条链；页面无 console 报错；
+不出现「功能占位但点了没反应」。
+
+## 10. 需要你决定的三件事
+
+1. **`/rag` 功能点怎么补**：A 给 RAG 加 `meta/routes`（推荐，与 CICD 一致，长期不漏）；B 先手工插 11 行。→ 选 **A / B**
+2. **文档要不要按集合做数据级权限**（像项目那样：某个角色只能看某几个集合）：
+   本期不做 / 与 P2 一起做。若做，需要 `role_collections` 表 + 网关再下发一个 scope header。→ 选 **不做 / 一起做**
+3. **文件上传进 P2 还是 P3**：进 P2 要多引 PDF 解析（`pymupdf` 等）并处理编码/扫描件；进 P3 则 P2 只能手打文本。→ 选 **P2 / P3**
+
+## 11. 工作量（按本机单会话、含验收）
+
+```
+P1  前端 3 页 + API 层 + vite 代理 + 造 2 篇种子文档          ≈ 1 次交付
+P2  前端写操作 2 页补全 + RAG meta/routes + 同步脚本 + q 参数  ≈ 1 次交付
+P3  上传解析 + 切片预览                                        ≈ 1 次交付（RAG 侧为主）
+```
+
+## 12. 留给实现者的判断
+
+- **先造数据再写页面**：库里只有 3 篇同题 SOP、1 个 chunk，列表页与检索页都会被这一条数据锁死；
+  动前端前先补 3–5 篇真实内容（含 1 篇 incident 复盘、1 篇 best practice），否则空态与筛选都验不出来。
+- **不要把三页做成三个独立模板**：检索页与文档详情共用「Markdown 只读渲染」组件，
+  文档编辑与新建共用同一个 Drawer，否则字段一改要改三处。
+- **出处要能点**：只显示 `doc_id` 的出处等于没做出处；至少 `title + 片段 + 原文抽屉`。
+- 若只有时间做一半，先做「检索 + 文档详情」，把「录入」留到下次——**能查**比**能录**更快产生价值。
