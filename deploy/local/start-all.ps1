@@ -242,7 +242,10 @@ $pyServices = @(
   @{ Key = 'rbac';      Name = 'RBAC';      Port = 4122; Py = $PyRbac;  WorkDir = (Join-Path $Root 'ZebraRBAC'); Mod = 'app.main:app';      PgDb = 'zebra_rbac' },
   @{ Key = 'rag';       Name = 'RAG';       Port = 4124; Py = $PyRag;   WorkDir = (Join-Path $Root 'ZebraRAG');  Mod = 'app.main:app';      PgDb = 'zebra_rag'  },
   @{ Key = 'agent_api'; Name = 'agent_api'; Port = 4125; Py = $PyAgent; WorkDir = $Agent;                        Mod = 'agent_api.app:app'; PgDb = 'zebra_cicd' },
-  @{ Key = 'xiaoma';    Name = 'Xiaoma';    Port = 4126; Py = $PyAgent; WorkDir = $Agent;                        Mod = 'assistant.api:app'; PgDb = 'zebra_cicd' }
+  @{ Key = 'xiaoma';    Name = 'Xiaoma';    Port = 4126; Py = $PyAgent; WorkDir = $Agent;                        Mod = 'assistant.api:app'; PgDb = 'zebra_cicd' },
+  # 本地模型桩：RAG 的 embedding / LLM 都指向 4199（stack.env 里配的）。
+  # 它不是业务服务但是知识库链路的硬依赖：不起它，检索会拿到 502 并给出「答案生成失败」。
+  @{ Key = 'stub';      Name = 'StubModel'; Port = 4199; Py = $PyAgent; WorkDir = $Agent;                        Script = 'tools/stub_model_server.py'; PgDb = 'zebra_cicd' }
 )
 
 foreach ($svc in $pyServices) {
@@ -258,7 +261,9 @@ foreach ($svc in $pyServices) {
     continue
   }
   $workDir = $svc.WorkDir
-  $svcArgs = @('-m', 'uvicorn', $svc.Mod, '--host', '127.0.0.1', '--port', "$($svc.Port)")
+  # Script 型服务（如本地模型桩）直接跑脚本；其余走 uvicorn
+  $svcArgs = if ($svc.ContainsKey('Script')) { @($svc.Script) } `
+    else { @('-m', 'uvicorn', $svc.Mod, '--host', '127.0.0.1', '--port', "$($svc.Port)") }
   Write-Log "→ 启动 $($svc.Name)（无窗口：$(Split-Path -Leaf $py) $($svcArgs -join ' ')）"
   try {
     $null = Start-ServiceProcess -Key $svc.Key -WorkDir $workDir `
