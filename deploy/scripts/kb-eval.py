@@ -166,6 +166,11 @@ EVAL_CASES = [
     {"q": "容器内存超了被杀死怎么排查", "expect": ["Pod OOMKilled 处理"], "type": "paraphrase"},
     {"q": "从库数据比主库慢很多", "expect": ["MySQL 主从延迟处理"], "type": "paraphrase"},
     {"q": "改表结构有什么规矩", "expect": ["数据库变更规范"], "type": "paraphrase"},
+    # 专有名词 / 错误码：纯向量容易排错（实测 CONCURRENTLY 会把 MySQL 主从延迟排在数据库变更规范前面）
+    {"q": "CONCURRENTLY 是什么时候用", "expect": ["数据库变更规范"], "type": "keyword"},
+    {"q": "prematurely closed connection 是什么意思", "expect": ["Nginx 502 排查手册"], "type": "keyword"},
+    {"q": "LOGICAL_CLOCK 怎么配", "expect": ["MySQL 主从延迟处理"], "type": "keyword"},
+    {"q": "slave_parallel_workers 设多少合适", "expect": ["MySQL 主从延迟处理"], "type": "keyword"},
     # 跨文档（能命中任一相关文档即可，主测多集合召回）
     {"q": "发布包含数据库变更时回滚要注意什么", "expect": ["发布回滚 SOP", "数据库变更规范"], "type": "cross"},
     {"q": "上游超时和连接被拒分别怎么查", "expect": ["Nginx 502 排查手册"], "type": "cross"},
@@ -239,12 +244,12 @@ def seed(token: str) -> int:
     return cid
 
 
-def run(token: str, min_score: float, cid: int | None) -> dict:
+def run(token: str, min_score: float, cid: int | None, hybrid: bool = True) -> dict:
     rows = []
     for case in EVAL_CASES:
         q = case["q"]
         # 检索指标：不带阈值（评测召回能力本身）
-        params = {"q": q, "top_k": 5}
+        params = {"q": q, "top_k": 5, "hybrid": "true" if hybrid else "false"}
         if cid:
             params["collection_id"] = cid
         st, b = call("GET", "/rag/search?" + urllib.parse.urlencode(params), token=token)
@@ -260,14 +265,17 @@ def run(token: str, min_score: float, cid: int | None) -> dict:
 
         # 答案层：带阈值的真实问答
         st, b = call("POST", "/rag/query", {
-            "question": q, "top_k": 5, "min_score": min_score,
+            "question": q, "top_k": 5, "min_score": min_score, "hybrid": hybrid,
             **({"collection_ids": [cid]} if cid else {}),
         }, token)
         data = b.get("data") or {}
         answer = data.get("answer") or ""
         # 两种拒答都算数：低于阈值直接拒（服务端判），或模型看完资料说「没有相关资料」
-        refused = bool(data.get("refused")) or any(
-            marker in answer for marker in ("知识库中没有相关资料", "知识库里没有找到", "知识库中没有找到")
+        # 只认「服务端拒答」或「答案本身就是在说没有」：
+        # 真实答案里也可能带一句「知识库中没有相关资料（关于 X 部分）」，按子串判会把正例算成拒答
+        refused = bool(data.get("refused")) or (
+            len(answer) < 120
+            and any(m in answer for m in ("知识库中没有相关资料", "知识库里没有找到", "知识库中没有找到"))
         )
         has_cite = "[" in answer and "]" in answer
 
@@ -298,6 +306,8 @@ def main():
     ap.add_argument("--min-score", type=float, default=None, help="本次评测使用的相似度阈值")
     ap.add_argument("--collection", type=int, default=None, help="只评测某个集合（默认评测语料集合）")
     ap.add_argument("--label", default="run", help="结果标签，用于输出文件名")
+    ap.add_argument("--no-hybrid", action="store_true",
+                    help="检索指标走纯向量（不加关键词路），用于和混合检索对照")
     args = ap.parse_args()
 
     token = login()
@@ -317,11 +327,12 @@ def main():
             sys.exit("没找到评测集合，先跑 --seed")
 
     ms = args.min_score if args.min_score is not None else 0.45
-    result = run(token, ms, cid)
+    result = run(token, ms, cid, hybrid=not args.no_hybrid)
     out_dir = Path(__file__).resolve().parents[2] / "logs" / "kb-eval"
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{args.label}.json"
-    out.write_text(json.dumps({"min_score": ms, **result}, ensure_ascii=False, indent=2), encoding="utf-8")
+    out.write_text(json.dumps({"min_score": ms, "hybrid": not args.no_hybrid, **result},
+                              ensure_ascii=False, indent=2), encoding="utf-8")
 
     s = result["summary"]
     print(f"\n=== min_score={ms}  {args.label} ===")
