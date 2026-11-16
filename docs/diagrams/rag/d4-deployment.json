@@ -1,0 +1,27 @@
+{
+  "type": "deployment",
+  "title": "RAG 部署与依赖（真实端口）",
+  "subtitle": "谁在跑、谁调谁、模型走哪个出口",
+  "eyebrow": "DEPLOYMENT",
+  "lang": "zh-CN", "skin": "light", "motion": "trace", "fonts": "system",
+  "nodes": [
+    {"id": "admin", "label": "ZebraAdmin", "sub": "4120 vite", "kind": "external"},
+    {"id": "gw", "label": "ZebraGateway", "sub": "4121 /rag 反代", "focal": true},
+    {"id": "rag", "label": "ZebraRAG", "sub": "4124 fastapi"},
+    {"id": "xm", "label": "小马", "sub": "4126 + MCP 工具", "kind": "backend"},
+    {"id": "cfg", "label": "platform_config", "sub": "23 项 / 30s 热拉", "kind": "store"},
+    {"id": "pg", "label": "PostgreSQL", "sub": "15432 vector + trgm", "kind": "store"},
+    {"id": "ds", "label": "百炼", "sub": "embedding / rerank / glm", "kind": "external"},
+    {"id": "stub", "label": "模型桩", "sub": "4199 离线联调", "kind": "optional"}
+  ],
+  "edges": [
+    ["admin", "gw", "HTTP", "primary"],
+    ["gw", "rag", "/rag → /api", "primary"],
+    ["xm", "gw", "on-behalf-of", "primary"],
+    ["rag", "pg", "读写", "primary"],
+    ["rag", "ds", "三模型调用", "primary"],
+    ["cfg", "rag", "模型/阈值", "async"],
+    ["rag", "stub", "本地替身", "async"]
+  ],
+  "out": "docs/diagrams/rag/d4-deployment.html"
+}

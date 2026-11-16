@@ -1,0 +1,26 @@
+{
+  "type": "architecture",
+  "title": "RAG 检索链路（读）",
+  "subtitle": "两路并行召回 → RRF 融合 → 精排 → 阈值，最终只留 5 个片段",
+  "eyebrow": "RETRIEVAL",
+  "lang": "zh-CN", "skin": "light", "motion": "trace", "dir": "LR", "fonts": "system",
+  "nodes": [
+    {"id": "q", "label": "提问", "sub": "小马或问答页", "kind": "external", "row": 1, "col": 0},
+    {"id": "vec", "label": "向量路", "sub": "pgvector 余弦", "row": 0, "col": 1},
+    {"id": "kw", "label": "关键词路", "sub": "pg_trgm", "row": 2, "col": 1},
+    {"id": "rrf", "label": "RRF 融合", "sub": "Σ 1/(60+排名)", "focal": true, "tag": "k=60", "row": 1, "col": 2},
+    {"id": "rr", "label": "rerank", "sub": "gte-rerank-v2", "row": 1, "col": 3},
+    {"id": "th", "label": "阈值", "sub": "0.45 以下丢弃", "kind": "security", "row": 1, "col": 4},
+    {"id": "out", "label": "top 5", "sub": "带相似度与出处", "row": 1, "col": 5}
+  ],
+  "edges": [
+    ["q", "vec", "语义", "primary"],
+    ["q", "kw", "字面", "primary"],
+    ["vec", "rrf", "排名", "primary"],
+    ["kw", "rrf", "排名", "primary"],
+    ["rrf", "rr", "候选", "primary"],
+    ["rr", "th", "打分", "primary"],
+    ["th", "out", "通过", "primary"]
+  ],
+  "out": "docs/diagrams/rag/d2-retrieval.html"
+}

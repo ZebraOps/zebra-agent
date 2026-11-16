@@ -1,0 +1,27 @@
+{
+  "type": "architecture",
+  "title": "RAG 入库链路（写）",
+  "subtitle": "文档进来之后发生了什么：切片 → 比对 → 只嵌变化的 → 写库 + 存快照",
+  "eyebrow": "INGEST",
+  "lang": "zh-CN", "skin": "light", "motion": "trace", "dir": "LR", "fonts": "system",
+  "nodes": [
+    {"id": "web", "label": "文档编辑", "sub": "Admin 4120", "kind": "external", "row": 0, "col": 0},
+    {"id": "gw", "label": "网关", "sub": "4121 /rag", "row": 0, "col": 1},
+    {"id": "api", "label": "RAG 接口", "sub": "4124 /api/documents", "row": 0, "col": 2},
+    {"id": "chunk", "label": "结构切片", "sub": "500/50 + 标题路径", "row": 0, "col": 3},
+    {"id": "diff", "label": "内容比对", "sub": "全库模型校验", "focal": true, "tag": "409", "row": 0, "col": 4},
+    {"id": "emb", "label": "向量化", "sub": "v4 / 1536 维 / 批 10", "row": 1, "col": 4},
+    {"id": "db", "label": "chunks", "sub": "pgvector", "kind": "store", "row": 1, "col": 5},
+    {"id": "ver", "label": "版本快照", "sub": "可回滚", "kind": "store", "row": 2, "col": 2}
+  ],
+  "edges": [
+    ["web", "gw", "提交", "primary"],
+    ["gw", "api", "反代", "primary"],
+    ["api", "chunk", "切片", "primary"],
+    ["chunk", "diff", "比对", "primary"],
+    ["diff", "emb", "只嵌变化", "primary"],
+    ["emb", "db", "写入向量", "primary"],
+    ["api", "ver", "存快照"]
+  ],
+  "out": "docs/diagrams/rag/d1-ingest.html"
+}

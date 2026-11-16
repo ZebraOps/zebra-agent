@@ -1,0 +1,23 @@
+{
+  "type": "architecture",
+  "title": "RAG 生成与输出",
+  "subtitle": "上下文编号 → 只依据资料作答 → 引用可核对 → 流式推送",
+  "eyebrow": "GENERATION",
+  "lang": "zh-CN", "skin": "light", "motion": "trace", "dir": "LR", "fonts": "system",
+  "nodes": [
+    {"id": "ctx", "label": "上下文", "sub": "[n]《标题》+ MD5 去重", "row": 0, "col": 0},
+    {"id": "llm", "label": "GLM-5.2", "sub": "百炼兼容通道", "kind": "backend", "row": 0, "col": 1},
+    {"id": "cite", "label": "引用与拒答", "sub": "无资料就明说", "focal": true, "row": 0, "col": 2},
+    {"id": "sse", "label": "SSE 事件", "sub": "sources → delta → done", "row": 0, "col": 3},
+    {"id": "ui", "label": "问答页 / 小马", "sub": "首字 ~1.3s", "kind": "external", "row": 0, "col": 4},
+    {"id": "hist", "label": "query_history", "sub": "落库留痕", "kind": "store", "row": 1, "col": 2}
+  ],
+  "edges": [
+    ["ctx", "llm", "提示词", "primary"],
+    ["llm", "cite", "答案", "primary"],
+    ["cite", "sse", "推送", "primary"],
+    ["sse", "ui", "增量渲染", "primary"],
+    ["cite", "hist", "记录"]
+  ],
+  "out": "docs/diagrams/rag/d3-generation.html"
+}
