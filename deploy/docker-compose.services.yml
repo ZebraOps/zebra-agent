@@ -37,6 +37,8 @@ services:
       # 内网穿透进来的前端来源，必须加进 CORS 白名单，否则浏览器请求被 403（空 body + Vary: Origin）
       ZEBRA_GW_APP_ALLOWORIGINS: https://zebra.zops.org.cn
       ZEBRA_GW_APP_DATABASEURL: postgres://zebra:${PG_PASSWORD}@zebra-pg:5432/zebra_gateway?sslmode=disable
+      # RBAC 改完权限后调 /__internal/purge-auth-cache 用的内部令牌
+      ZEBRA_INTERNAL_TOKEN: ${ZEBRA_INTERNAL_TOKEN}
       TZ: Asia/Shanghai
     extra_hosts:
       - "host.docker.internal:host-gateway"

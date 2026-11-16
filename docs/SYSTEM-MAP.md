@@ -3,9 +3,9 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-16 09:13
+- 生成时间：2026-11-16 23:08
 - 后端路由：**157** 条（ZebraCICD）
-- 权限点：**253** 个（RBAC functions）
+- 权限点：**255** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
 - 菜单：**47** 个（RBAC menus）
 - 前端路由：**57** 条（routes.tsx）
