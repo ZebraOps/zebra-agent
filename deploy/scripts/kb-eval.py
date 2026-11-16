@@ -34,6 +34,16 @@ USER = os.environ.get("ZEBRA_USER", "admin")
 PASSWORD = os.environ.get("ZEBRA_PASSWORD", "admin")
 COLLECTION_NAME = "ops-handbook"
 
+# 结构更接近真实文档的扩展语料（多章节 + 表格 + 代码块），见 kb_corpus.py
+try:
+    from kb_corpus import DOCS as EXTRA_DOCS
+except ImportError:                      # 脚本被从别的目录运行时，按文件位置加载
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("kb_corpus", Path(__file__).with_name("kb_corpus.py"))
+    _mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    EXTRA_DOCS = _mod.DOCS
+
 SEED_DOCS = [
     {
         "title": "数据库变更规范",
@@ -174,6 +184,54 @@ EVAL_CASES = [
     # 跨文档（能命中任一相关文档即可，主测多集合召回）
     {"q": "发布包含数据库变更时回滚要注意什么", "expect": ["发布回滚 SOP", "数据库变更规范"], "type": "cross"},
     {"q": "上游超时和连接被拒分别怎么查", "expect": ["Nginx 502 排查手册"], "type": "cross"},
+    # ── 扩展语料（12 篇真实结构的运维文档）──
+    {"q": "灰度第一批要观察多久？", "expect": ["K8s 发布流程与灰度"], "type": "fact"},
+    {"q": "liveness 探针能不能查数据库", "expect": ["K8s 发布流程与灰度"], "type": "fact"},
+    {"q": "发布前怎么确认镜像能拉下来", "expect": ["K8s 发布流程与灰度"], "type": "paraphrase"},
+    {"q": "只发 crumb 头为什么还是 403", "expect": ["Jenkins 流水线维护"], "type": "keyword"},
+    {"q": "构建成功但镜像没更新是什么原因", "expect": ["Jenkins 流水线维护"], "type": "fact"},
+    {"q": "告警规则为什么必须带 for", "expect": ["Prometheus 告警规则维护"], "type": "fact"},
+    {"q": "变更窗口的告警怎么处理", "expect": ["Prometheus 告警规则维护"], "type": "paraphrase"},
+    {"q": "maxmemory 用到多少就要处理", "expect": ["Redis 内存与淘汰策略"], "type": "fact"},
+    {"q": "noeviction 下写入报错怎么办", "expect": ["Redis 内存与淘汰策略"], "type": "keyword"},
+    {"q": "怎么找大 key", "expect": ["Redis 内存与淘汰策略"], "type": "paraphrase"},
+    {"q": "proxy_read_timeout 建议设多少", "expect": ["Nginx 配置规范"], "type": "keyword"},
+    {"q": "日志里该看哪个字段判断上游慢", "expect": ["Nginx 配置规范"], "type": "paraphrase"},
+    {"q": "gzip 对图片要不要开", "expect": ["Nginx 配置规范"], "type": "fact"},
+    {"q": "EXPLAIN 重点看哪几列", "expect": ["MySQL 慢查询与索引优化"], "type": "fact"},
+    {"q": "大表加索引怎么避免锁表", "expect": ["MySQL 慢查询与索引优化"], "type": "paraphrase"},
+    {"q": "批量导入后要不要 ANALYZE TABLE", "expect": ["MySQL 慢查询与索引优化"], "type": "keyword"},
+    {"q": "单分片建议多大", "expect": ["ES 索引与查询性能"], "type": "fact"},
+    {"q": "circuit_breaking_exception 怎么处理", "expect": ["ES 索引与查询性能"], "type": "keyword"},
+    {"q": "备份为什么必须做恢复演练", "expect": ["备份与恢复演练"], "type": "paraphrase"},
+    {"q": "RTO 是估出来的还是测出来的", "expect": ["备份与恢复演练"], "type": "fact"},
+    {"q": "JWT 密钥多久轮换一次", "expect": ["安全基线与密钥轮换"], "type": "fact"},
+    {"q": "密钥轮换的正确顺序", "expect": ["安全基线与密钥轮换"], "type": "paraphrase"},
+    {"q": "P0 故障多久要响应", "expect": ["值班手册与故障分级"], "type": "fact"},
+    {"q": "交接要写哪些内容", "expect": ["值班手册与故障分级"], "type": "paraphrase"},
+    {"q": "CPU 到多少触发扩容", "expect": ["容量规划与扩容触发"], "type": "fact"},
+    {"q": "Pod 都 Running 但新 Pod Pending 为什么", "expect": ["容量规划与扩容触发"], "type": "paraphrase"},
+    {"q": "trace_id 有什么用", "expect": ["日志规范与检索"], "type": "fact"},
+    {"q": "访问日志保留多久", "expect": ["日志规范与检索"], "type": "fact"},
+
+    # 带代码块的文档（验证结构切片不会把命令切断）
+    {"q": "CrashLoopBackOff 看哪个日志", "expect": ["K8s 常用排障命令"], "type": "keyword"},
+    {"q": "怎么看一个应用所有副本的日志", "expect": ["K8s 常用排障命令"], "type": "paraphrase"},
+    {"q": "rollout restart 会改镜像吗", "expect": ["K8s 常用排障命令"], "type": "fact"},
+    {"q": "能不能 force push 到 main", "expect": ["Git 分支与发布分支规范"], "type": "fact"},
+    {"q": "线上版本有问题主干上 revert 后重新发一版算回滚吗", "expect": ["Git 分支与发布分支规范"], "type": "paraphrase"},
+    {"q": "tag 能不能用日期命名", "expect": ["Git 分支与发布分支规范"], "type": "fact"},
+
+    # 难负例：知识库有同主题文档，但没有问的这个内容 —— 比「完全无关」更能测出检索的边界
+    {"q": "Redis 集群怎么扩容", "expect": [], "type": "hard-negative"},
+    {"q": "ES 冷热分层怎么配", "expect": [], "type": "hard-negative"},
+    {"q": "MySQL 分库分表方案", "expect": [], "type": "hard-negative"},
+    {"q": "K8s 集群怎么加节点", "expect": [], "type": "hard-negative"},
+    {"q": "Jenkins 怎么安装插件", "expect": [], "type": "hard-negative"},
+    {"q": "Nginx 怎么配 HTTPS 证书", "expect": [], "type": "hard-negative"},
+    {"q": "告警怎么接入钉钉", "expect": [], "type": "hard-negative"},
+    {"q": "Postgres 逻辑复制怎么配", "expect": [], "type": "hard-negative"},
+
     # 负例：知识库里没有
     {"q": "今天合肥天气怎么样？", "expect": [], "type": "negative"},
     {"q": "公司年会什么时候开？", "expect": [], "type": "negative"},
@@ -224,7 +282,7 @@ def seed(token: str) -> int:
     st, b = call("GET", f"/rag/documents?collection_id={cid}&page=1&size=100", token=token)
     existing = {d["title"] for d in b["data"]["records"]}
     added = 0
-    for doc in SEED_DOCS:
+    for doc in (SEED_DOCS + EXTRA_DOCS):
         if doc["title"] in existing:
             continue
         st, b = call("POST", "/rag/documents", {
@@ -273,9 +331,12 @@ def run(token: str, min_score: float, cid: int | None, hybrid: bool = True) -> d
         # 两种拒答都算数：低于阈值直接拒（服务端判），或模型看完资料说「没有相关资料」
         # 只认「服务端拒答」或「答案本身就是在说没有」：
         # 真实答案里也可能带一句「知识库中没有相关资料（关于 X 部分）」，按子串判会把正例算成拒答
-        refused = bool(data.get("refused")) or (
-            len(answer) < 120
-            and any(m in answer for m in ("知识库中没有相关资料", "知识库里没有找到", "知识库中没有找到"))
+        # 拒答判定看「答案开头有没有声明不覆盖」：模型常常先写「知识库中没有关于 X 的资料」，
+        # 再补充相邻内容 —— 那仍然是正确拒答，不该因为后半段有字就被判成编造。
+        head = answer[:120].replace(chr(10), "")
+        refused = bool(data.get("refused")) or any(
+            m in head for m in ("知识库中没有", "知识库里没有找到", "知识库中没有找到",
+                                "知识库中未提及", "没有关于", "未提及")
         )
         has_cite = "[" in answer and "]" in answer
 
