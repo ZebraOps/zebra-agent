@@ -302,12 +302,13 @@ def seed(token: str) -> int:
     return cid
 
 
-def run(token: str, min_score: float, cid: int | None, hybrid: bool = True) -> dict:
+def run(token: str, min_score: float, cid: int | None, hybrid: bool = True, rerank: bool = True) -> dict:
     rows = []
     for case in EVAL_CASES:
         q = case["q"]
         # 检索指标：不带阈值（评测召回能力本身）
-        params = {"q": q, "top_k": 5, "hybrid": "true" if hybrid else "false"}
+        params = {"q": q, "top_k": 5, "hybrid": "true" if hybrid else "false",
+                  "rerank": "true" if rerank else "false"}
         if cid:
             params["collection_id"] = cid
         st, b = call("GET", "/rag/search?" + urllib.parse.urlencode(params), token=token)
@@ -323,7 +324,7 @@ def run(token: str, min_score: float, cid: int | None, hybrid: bool = True) -> d
 
         # 答案层：带阈值的真实问答
         st, b = call("POST", "/rag/query", {
-            "question": q, "top_k": 5, "min_score": min_score, "hybrid": hybrid,
+            "question": q, "top_k": 5, "min_score": min_score, "hybrid": hybrid, "rerank": rerank,
             **({"collection_ids": [cid]} if cid else {}),
         }, token)
         data = b.get("data") or {}
@@ -367,6 +368,8 @@ def main():
     ap.add_argument("--min-score", type=float, default=None, help="本次评测使用的相似度阈值")
     ap.add_argument("--collection", type=int, default=None, help="只评测某个集合（默认评测语料集合）")
     ap.add_argument("--label", default="run", help="结果标签，用于输出文件名")
+    ap.add_argument("--no-rerank", action="store_true",
+                    help="关闭 rerank（只走融合顺序），用于量化 rerank 的收益")
     ap.add_argument("--no-hybrid", action="store_true",
                     help="检索指标走纯向量（不加关键词路），用于和混合检索对照")
     args = ap.parse_args()
@@ -388,7 +391,7 @@ def main():
             sys.exit("没找到评测集合，先跑 --seed")
 
     ms = args.min_score if args.min_score is not None else 0.45
-    result = run(token, ms, cid, hybrid=not args.no_hybrid)
+    result = run(token, ms, cid, hybrid=not args.no_hybrid, rerank=not args.no_rerank)
     out_dir = Path(__file__).resolve().parents[2] / "logs" / "kb-eval"
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{args.label}.json"
