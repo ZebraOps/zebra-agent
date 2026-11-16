@@ -249,21 +249,32 @@ $pyServices = @(
 )
 
 foreach ($svc in $pyServices) {
+  $py = $svc.Py
+  # Script 型服务（如本地模型桩）直接跑脚本；其余走 uvicorn
+  $svcArgs = if ($svc.ContainsKey('Script')) { @($svc.Script) } `
+    else { @('-m', 'uvicorn', $svc.Mod, '--host', '127.0.0.1', '--port', "$($svc.Port)") }
+  # 启动器每次运行都重写：logs/<key>.cmd 是给人双击排查用的单服务入口。
+  # 服务已经活着时若跳过生成，这个文件会永远停在旧配置 —— 实测 11-06 那份 rag.cmd
+  # 里 PG 还是 5432、也没有任何模型变量，双击它等于用错的地址和错的模型起服务。
+  if ($py -and (Test-Path $py)) {
+    try {
+      $null = New-Launcher -key $svc.Key -workDir $svc.WorkDir `
+        -envLines ($stackEnvLines + @("PG_DB=$($svc.PgDb)")) -exe $py -argList $svcArgs
+    } catch {
+      Write-Log "  ! $($svc.Name)：启动器写入失败：$($_.Exception.Message)"
+    }
+  }
   if (Test-Port $svc.Port) {
     Write-Log "· $($svc.Name) 已在 $($svc.Port) 运行，跳过"
     [void]$results.Add([pscustomobject]@{ Name = $svc.Name; Port = $svc.Port; Up = $true })
     continue
   }
-  $py = $svc.Py
   if (-not $py -or -not (Test-Path $py)) {
     Write-Log "  ! $($svc.Name)：找不到能跑 fastapi/uvicorn 的 python（跳过）"
     [void]$results.Add([pscustomobject]@{ Name = $svc.Name; Port = $svc.Port; Up = $false })
     continue
   }
   $workDir = $svc.WorkDir
-  # Script 型服务（如本地模型桩）直接跑脚本；其余走 uvicorn
-  $svcArgs = if ($svc.ContainsKey('Script')) { @($svc.Script) } `
-    else { @('-m', 'uvicorn', $svc.Mod, '--host', '127.0.0.1', '--port', "$($svc.Port)") }
   Write-Log "→ 启动 $($svc.Name)（无窗口：$(Split-Path -Leaf $py) $($svcArgs -join ' ')）"
   try {
     $null = Start-ServiceProcess -Key $svc.Key -WorkDir $workDir `
