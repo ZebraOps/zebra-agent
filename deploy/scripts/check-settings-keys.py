@@ -34,10 +34,7 @@ SCAN_EXT = {".py", ".go"}
 
 # 已知「建了行但还没接线」的项：打印告警但不判失败，避免 check-all 长期红着被人忽略。
 # 真正接线后从这份清单里删掉即可（脚本会开始校验它）。
-KNOWN_UNCONNECTED = {
-    "feature.agent.write_enabled",           # 小马写路径开关，P2
-    "feature.deploy.auto_rollback_default",  # 新建部署默认值，P2
-}
+KNOWN_UNCONNECTED: set[str] = set()
 
 KEY_RE = re.compile(r"""["']((?:rag|rbac|cicd|feature)\.[a-z0-9_.]+)["']""")
 

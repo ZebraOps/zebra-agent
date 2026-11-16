@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Iterator
 
 import httpx
+from . import platform_config
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -173,10 +174,11 @@ def resume(body: ResumeIn, auth: tuple[Principal, str] = Depends(current)) -> St
         joined = "、".join(str(i) for i in ids)
         ask = (f"审批单 {joined} 都已由人工一次性批准。请按顺序逐个带对应 approval_id 执行，"
                f"每执行一个就回查结果；全部做完再统一汇报，不要跳过任何一张。")
+    write_ok, _ = platform_config.write_enabled(True)
     return chat(ChatIn(
         message=ask,
         session_id=body.session_id,
-        allow_write=True,
+        allow_write=write_ok,
         # 续跑沿用发起时那一页的上下文；没带就退回全集（多花 ~2.6k tokens，不影响正确性）
         page_ctx=body.page_ctx or {"path": "/agent/approvals"},
     ), auth)
@@ -291,6 +293,8 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                 capability.record_skill_use(name, session_id=session_id, trace_id=trace_id,
                                             how="tool", actor=principal.name or principal.sub)
 
+            # 平台开关：管理员关掉写操作后，前端那个「允许写」勾选框不再管用（否则等于没关）
+            write_ok, write_block_reason = platform_config.write_enabled(bool(body.allow_write))
             try:
                 from assistant.mcp_admin import enabled_servers
                 external = enabled_servers(allow_write=False)
@@ -299,7 +303,7 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
             toolset = build_toolset_for(principal, token, trace_id=trace_id, skills=skills,
                                         on_skill=on_skill, session_id=session_id,
                                         external_servers=external,
-                                        allow_write=bool(body.allow_write),
+                                        allow_write=write_ok,
                                         memory_user=principal.sub)
             # 工具面按需加载（三档）：
             #   ① 页面域认得出 → 直接装该域（多数场景零额外往返）
@@ -347,7 +351,15 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                     memory.bump_hits(principal.sub, mem_ids)
                 except Exception:                      # noqa: BLE001
                     log.exception("记忆命中计数失败")
-            if body.allow_write:
+            if body.allow_write and not write_ok:
+                # 用户勾了「允许写」但平台开关关着：别让模型以为自己在写模式，
+                # 又别说「没有工具」了事——把真实原因写进上下文，用户才知道该去哪打开
+                messages[0]["content"] += (
+                    chr(10) + "【本轮为只读】" + chr(10)
+                    + f"- {write_block_reason}" + chr(10)
+                    + "- 如果用户要求写操作，请直接说明这个原因并给出开启位置，不要尝试调用写工具。" + chr(10))
+
+            if body.allow_write and write_ok:
                 messages[0]["content"] += (
                     chr(10) + "【当前为写模式】" + chr(10)
                     + "- 写操作分两步：先 dry_run=true 说明影响；再不带 approval_id 调用一次，生成待审批单。" + chr(10)

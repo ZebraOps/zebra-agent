@@ -169,7 +169,7 @@ env -u ZEBRA_GW_APP_PORT -u ZEBRA_GW_APP_DATABASEURL \
 
 | ID | 严重度 | 问题 | 位置 |
 |---|---|---|---|
-| G17 | 中 | PUT 只改 `collection_id` 时不会重跑分块，`chunks.collection_id` 仍是旧集合，按集合过滤会漏 | `ZebraRAG endpoints/documents.py` |
+| G17 | 中 | ~~PUT 只改 `collection_id` 时不会重跑分块，`chunks.collection_id` 仍是旧集合，按集合过滤会漏~~ **已修（2026-11-16）**：换集合且正文未变时同步 `UPDATE chunks SET collection_id`（向量不变，无需重嵌入），并补「新集合必须在授权范围内」校验 | `ZebraRAG endpoints/documents.py` |
 | G18 | 低 | 改集合的 `chunk_size` 不会重切已有文档，必须重新入库才生效 | `ZebraRAG collections.py` |
 | G15 | 低 | 同一 title+content 连续 POST 仍会建两条文档（去重涉及 409/返回已有的契约选择，未定） | `ZebraRAG endpoints/documents.py` |
 | C13 | ✅ 已修（2026-11-06） | 部署任务表没有 message 列，Harbor/构建失败原因只进日志与 Asynq LastErr，**页面看不到** | 已加 `message` 列 + `deploy_task_events` 时间线 + 列表/详情页 |
@@ -313,9 +313,9 @@ SUCCESS，Pod 1/1。未配镜像的应用（待办服务）被拦在提交前，
 | 问题 | 根因 | 影响 |
 |---|---|---|
 | 应用管理「部署配置」接口一律 500 | 仓储层 `Preload("K8sCluster")`，但模型里这个关联早被注释掉 → gorm `unsupported relations` | 写库其实成功了，前端却报错，用户以为没配上；这条链路从上线起就是坏的 |
-| 应用管理页永远「还没有数据」 | 前端 `if (!effectiveRepo) return []`，而只有在「恰好一个仓库」时才自动选中仓库 | 两个仓库以上，页面永远是空表（后端其实已支持不传 repo_id） |
-| 发布任务列表分页 / 状态筛选静默失效 | `http.get(url, { params })` ——本项目 `http.get` 第二参本身就是 query，等于发了 `params[page]=1` | 后端忽略这些参数，永远返回第 1 页，筛选看起来「没反应」 |
-| 结束时间显示 `0001-01-01 08:05:43` | `time.Time` 零值序列化后前端直接渲染 | 进行中的任务显示一个荒唐的结束时间 |
+| 应用管理页永远「还没有数据」 | ~~前端 `if (!effectiveRepo) return []`~~ **复验已修（2026-11-16）**：不选仓库时走「全部应用」，实测 11 行、无空表提示 | 两个仓库以上，页面永远是空表 |
+| 发布任务列表分页 / 状态筛选静默失效 | ~~`http.get(url, { params })` ——本项目 `http.get` 第二参本身就是 query，等于发了 `params[page]=1`~~ **复验已修（2026-11-16）**：`deploy-task.ts:79` 已直接 `{...params}` | 后端忽略这些参数，永远返回第 1 页，筛选看起来「没反应」 |
+| 结束时间显示 `0001-01-01 08:05:43` | ~~`time.Time` 零值序列化后前端直接渲染~~ **复验已修（2026-11-16）**：`fmtTime` 对 `0001` / `year<2000` 返回「—」 | 进行中的任务显示一个荒唐的结束时间 |
 | 检查卡（`.zb-check`）用 `position: sticky; bottom: 0` | 弹窗内浮在视口底部，盖住最后一行字段 | 「Git 引用」看得见点不到；改成文档流 |
 
 ### 仍未做（登记）
