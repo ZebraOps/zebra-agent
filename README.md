@@ -178,14 +178,16 @@ GET  /api/search                        # 召回调试：只检索不调 LLM，�
 
 ## 平台配置中心（`/settings`）
 
-散在各微服务里的控制开关统一到 `platform_config`（21 项 / 4 组），改完 **30 秒热生效**，不用改配置文件、不用重启。
+散在各微服务里的控制开关统一到 `platform_config`（**21 项 / 6 组**），改完 **30 秒热生效**，不用改配置文件、不用重启。
 
-| 分组 | 例子 | 消费者 |
-|---|---|---|
-| 模型通道 | `rag.llm.model` / `rag.llm.api_key`（只写不读） | RAG、小马 |
-| 检索与知识库 | `rag.min_score` / `rag.top_k` / `rag.chunk_size` | RAG |
-| 发布策略 | `cicd.deploy.max_batch_size` / `cicd.task.stale_timeout_minutes`（需重启） | CICD |
-| 权限与会话 | `rbac.password.min_length` / `rbac.access_token_expire_minutes` | RBAC |
+| 分组 | 项数 | 配置项 | 消费者 |
+|---|---|---|---|
+| 模型与向量 | 6 | `rag.llm.model` / `endpoint` / `api_key`（只写不读）、`rag.embedding.*` | RAG、小马 |
+| 检索与答案 | 4 | `rag.min_score` / `rag.top_k` / `rag.llm.temperature` / `max_tokens` | RAG |
+| 入库与切片 | 4 | `rag.chunk_size` / `chunk_overlap` / `rag.upload.max_mb` / `max_zip_entries` | RAG |
+| 发布策略 | 2 | `cicd.deploy.max_batch_size`、`cicd.task.stale_timeout_minutes`（**需重启**） | CICD |
+| 权限与会话 | 2 | `rbac.password.min_length` / `rbac.access_token_expire_minutes` | RBAC |
+| 功能开关 | 3 | `feature.agent.write_enabled` / `feature.deploy.auto_rollback_default` / `feature.rag.enabled` | 小马、CICD、RAG |
 
 分层口径（**不是所有配置都该进页面**）：
 
