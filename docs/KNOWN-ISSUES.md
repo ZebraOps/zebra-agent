@@ -993,3 +993,14 @@ fetched 10 / created 0 / updated 8 / skipped 2      再次（幂等 + 过滤僵�
 | `chunk_size` 下限写死 80 | chunk_size=60 的集合产出 80 字块，「≤ chunk_size」不变量破了 | 下限改 `min(80, chunk_size)` |
 | `chunk_overlap` 只对超长段落生效 | 短小节拼块时完全没有重叠，配置形同虚设 | 块间带 carry，且不超配置值 |
 | metadata 塞空 heading | 前端渲染空「位置：」，检索侧误判块属于某章节 | 只有真标题才写 heading_path / heading |
+
+## 换模型相关的加固（2026-11-16）
+
+| 事项 | 之前 | 现在 |
+|---|---|---|
+| 换 embedding 模型会静默写坏 | 配置热生效，老块仍旧向量，检索结果随机且不报错 | `chunks.embedding_model` 记模型 + 入库全库校验，不一致返回 **409** 并给修法 |
+| 无法判断库里是否混合向量 | 只有 `collections.embedding_model`（一个从不被读的标签） | `GET /health` 返回 `embedding_model` / `chunk_models` / `stale_chunks` / `embedding_consistent` |
+| 改正文、上传、创建三条路径各自吞异常 | 上传返回 502、改正文返回 200「已保存」（实际没入库） | 统一 409（`EmbeddingModelMismatch` → 全局异常处理器） |
+| `POST /process` 每次先删块再重建 | pipeline 里的增量复用一次都没生效（日志「复用 N」恒为 0） | 默认走增量；`?force=true` 才是全量重嵌 |
+| 换 embedding 后没有重建手段 | 只能手工逐篇点 | `deploy/scripts/rebuild-embeddings.py`（默认 dry-run，`--apply` 执行，结束回读 /health 校验） |
+| rerank 模型改不了 | 只存在 `stack.env`，改完要重启 | `rag.rerank.model` + `rag.rerank.enabled` 进平台配置中心（23 项），30 秒生效 |

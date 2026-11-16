@@ -42,7 +42,7 @@ ZebraAdmin ──▶│ 小马 (assistant :4126)        │
                            │
               ┌────────────▼──────────────────┐        ┌────────────────────┐
               │ agent_api :4125 (控制面)        │◀──────▶│ platform_config     │
-              │ incident / approval / settings │        │ 21 项，30s 热生效    │
+              │ incident / approval / settings │        │ 23 项，30s 热生效    │
               └───────────────────────────────┘        └────────────────────┘
 ```
 
@@ -178,12 +178,12 @@ GET  /api/search                        # 召回调试：只检索不调 LLM，�
 
 ## 平台配置中心（`/settings`）
 
-散在各微服务里的控制开关统一到 `platform_config`（**21 项 / 6 组**），改完 **30 秒热生效**，不用改配置文件、不用重启。
+散在各微服务里的控制开关统一到 `platform_config`（**23 项 / 6 组**），改完 **30 秒热生效**，不用改配置文件、不用重启。
 
 | 分组 | 项数 | 配置项 | 消费者 |
 |---|---|---|---|
-| 模型与向量 | 6 | `rag.llm.model` / `endpoint` / `api_key`（只写不读）、`rag.embedding.*` | RAG、小马 |
-| 检索与答案 | 4 | `rag.min_score` / `rag.top_k` / `rag.llm.temperature` / `max_tokens` | RAG |
+| 模型与向量 | 7 | `rag.llm.model` / `endpoint` / `api_key`（只写不读）、`rag.embedding.*`、`rag.rerank.model` | RAG、小马 |
+| 检索与答案 | 5 | `rag.min_score` / `rag.top_k` / `rag.llm.temperature` / `max_tokens` / `rag.rerank.enabled` | RAG |
 | 入库与切片 | 4 | `rag.chunk_size` / `chunk_overlap` / `rag.upload.max_mb` / `max_zip_entries` | RAG |
 | 发布策略 | 2 | `cicd.deploy.max_batch_size`、`cicd.task.stale_timeout_minutes`（**需重启**） | CICD |
 | 权限与会话 | 2 | `rbac.password.min_length` / `rbac.access_token_expire_minutes` | RBAC |
@@ -309,6 +309,7 @@ python tools/introspect_lists.py   # 对真实接口探字段（不猜字段名�
 python mcp_server/smoke_test.py    # MCP 协议 + 真实工具调用自测
 python mcp_server/rag_tool_check.py# 只验 rag_query 一个工具
 
+python deploy/scripts/rebuild-embeddings.py    # 换 embedding 模型后全量重建（默认 dry-run，--apply 执行）
 python deploy/scripts/kb_corpus.py            # 灌评测语料（可重复执行）
 python deploy/scripts/kb-eval.py --run        # 跑 RAG 评测（64 用例）
 python deploy/scripts/check-settings-keys.py  # 配置项一致性
@@ -336,7 +337,7 @@ python deploy/scripts/check-settings-keys.py  # 配置项一致性
 - **destructive 动作不暴露给模型**：写模式只放开 read / write。
 - **写-记账不是数据库事务**：已做两阶段 + 对账视图，中断窗口内仍可能「值改了、结果没补」。
 - **流式问答不落 usage**：`agent_llm_call` 只统计一次性接口，流式调用的 token / 费用记不到。
-- **版本历史无保留策略**：`document_versions` 会无限增长，需补「保留最近 N 版」。
+- **换 embedding 模型要全量重建**：现在有 409 拦截 + `/health` 一致性检查，但重建期间检索不可信；换不同维度还要改 `vector(N)` 列。
 - **MMR 默认关闭**：开了会掉 Recall（100%→98%），见评测表。
 - **权限缓存 300 秒**：改权限后不主动清缓存。
 - **平台级资源不做项目隔离**：模板、环境、K8s 集群、Git 服务器、镜像仓库、审计日志全局可见（取决于功能点）。

@@ -51,6 +51,12 @@ INSERT INTO platform_config (key, group_key, label, value, default_value, value_
   ('rag.embedding.dim', '模型与向量', '向量维度', NULL, '1536', 'int', false,
    '必须与数据库 chunks.embedding 的 vector(N) 一致。百炼 v4 默认 1024，所以要显式传。'),
 
+  ('rag.rerank.model', '模型与向量', '重排模型', NULL, 'gte-rerank-v2', 'string', false,
+   '粗排后的精排模型（cross-encoder）。失败自动退回融合顺序，所以换错了不会报错、只会变差——换完必须跑评测。'),
+
+  ('rag.rerank.enabled', '检索与答案', '启用重排', NULL, 'true', 'bool', false,
+   '关闭后只走 RRF 融合顺序（MRR 0.967 → 0.922）。排障时可临时关掉以区分「召回问题」和「排序问题」。'),
+
   ('rag.min_score', '检索与答案', '相似度阈值', NULL, '0.45', 'float', false,
    '低于该相似度的片段不进上下文；全部低于阈值时直接拒答，不调用模型。'),
   ('rag.top_k', '检索与答案', '默认召回条数', NULL, '10', 'int', false,
