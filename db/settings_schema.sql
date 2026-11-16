@@ -76,3 +76,19 @@ INSERT INTO platform_config (key, group_key, label, value, default_value, value_
   ('feature.deploy.auto_rollback_default', '功能开关', '新建部署默认自动回滚', NULL, 'false', 'bool', false,
    '只影响新建的应用×环境配置的默认值，不改动已有配置。')
 ON CONFLICT (key) DO NOTHING;
+
+-- ── P1.1（2026-11-16）：restart_required + CICD/RBAC 的具体项 ──
+-- restart_required=true 的项改了必须重启服务才生效：页面要标「需重启」，
+-- 否则用户会以为「保存成功=已生效」（已有 /health 的 config_version 作为佐证）。
+ALTER TABLE platform_config ADD COLUMN IF NOT EXISTS restart_required boolean NOT NULL DEFAULT false;
+
+INSERT INTO platform_config (key, group_key, label, value, default_value, value_type, secret, description, restart_required) VALUES
+  ('cicd.deploy.max_batch_size', '发布策略', '批量发布上限（个应用）', NULL, '20', 'int', false,
+   '一次批量发布最多包含多少个应用。超过直接拒绝并提示拆批——串行执行时大批次会长时间占住队列。', false),
+  ('cicd.task.stale_timeout_minutes', '发布策略', '僵死任务判定（分钟）', NULL, '40', 'int', false,
+   '非终态任务超过这个时间没有推进，就被标记为失败（worker 重启/崩溃留下的僵尸）。必须大于单个任务最长构建时间。', true),
+  ('rbac.password.min_length', '权限与会话', '密码最短长度', NULL, '6', 'int', false,
+   '新建用户、改密码时的最小长度。改小会让弱口令通过，改大后已有用户不受影响。', false),
+  ('rbac.access_token_expire_minutes', '权限与会话', '登录有效期（分钟）', NULL, '11520', 'int', false,
+   '签发的 token 有效期，默认 11520 分钟（8 天）。只影响之后新登录的 token，已签发的不变。', false)
+ON CONFLICT (key) DO NOTHING;

@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from .auth import Principal, require
 
 ROOT = Path(__file__).resolve().parents[1]
-GROUP_ORDER = ["模型与向量", "检索与答案", "入库与切片", "功能开关"]
+GROUP_ORDER = ["模型与向量", "检索与答案", "入库与切片", "发布策略", "权限与会话", "功能开关"]
 
 # 分组内的展示顺序：常用的排前面。按 key 字母序排会把「最大回答长度」排在「相似度阈值」前面，
 # 用户找阈值要往下翻 —— 顺序也是信息。
@@ -30,6 +30,8 @@ KEY_ORDER = [
     "rag.llm.model", "rag.llm.endpoint", "rag.llm.api_key",
     "rag.embedding.model", "rag.embedding.api_base", "rag.embedding.dim",
     "rag.chunk_size", "rag.chunk_overlap", "rag.upload.max_mb", "rag.upload.max_zip_entries",
+    "cicd.deploy.max_batch_size", "cicd.task.stale_timeout_minutes",
+    "rbac.password.min_length", "rbac.access_token_expire_minutes",
 ]
 MASK_PREFIX = "••••"
 
@@ -95,6 +97,8 @@ def _row_out(row: dict) -> dict:
         "choices": row["choices"],
         "default_value": None if row["secret"] else row["default_value"],
         "source": "平台配置" if row["value"] is not None else "默认值",
+        # 改了要重启才生效的项：页面必须明说，否则用户以为「保存成功=已生效」
+        "restart_required": bool(row.get("restart_required")),
         "updated_by": row["updated_by"],
         "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
     }
@@ -112,7 +116,7 @@ def list_items(group: str | None = None) -> dict:
     with _conn() as c, c.cursor() as cur:
         cur.execute("""
             SELECT key, group_key, label, value, default_value, value_type,
-                   choices, secret, description, updated_by, updated_at
+                   choices, secret, description, updated_by, updated_at, restart_required
             FROM platform_config
             ORDER BY array_position(%s::text[], group_key), key
         """, (GROUP_ORDER,))

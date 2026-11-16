@@ -103,6 +103,36 @@ def set_enabled(model_id: int, enabled: bool) -> None:
             cur.execute("UPDATE agent_model SET is_default = false WHERE id = %s", (model_id,))
 
 
+def _platform_key(base_url: str | None) -> str | None:
+    """平台设置里那把「RAG 与小马共用」的 key。
+
+    为什么要它：同一把百炼 key 曾经同时存在于 agent_model.key_cipher 与
+    deploy/local/stack.env，换 key 时必然漏一处 —— 表现为「小马好好的、知识库 401」。
+    现在平台设置（platform_config.rag.llm.api_key）是这份 key 的唯一来源：
+    模型的 base_url 与 rag.llm.endpoint 指向同一个地址时，优先用它。
+    读不到（控制面没建表 / 库连不上）就返回 None，调用方回落 agent_model 里的密文。
+    """
+    try:
+        with _conn() as conn, conn.cursor() as cur:
+            # 必须 COALESCE 到 default_value：平台配置里「没改过」的项 value 是 NULL，
+            # 只取 value 会拿到空串 → 地址比不出来 → 静默回落到旧密文（看起来收敛了其实没有）
+            cur.execute("SELECT key, COALESCE(value, default_value) FROM platform_config "
+                        "WHERE key IN ('rag.llm.endpoint', 'rag.llm.api_key')")
+            vals = dict(cur.fetchall())
+        # 两个地址的写法差一个 /v1：对话侧是 .../compatible-mode（客户端自己拼 /v1/chat/completions），
+        # 模型表里存的是 .../compatible-mode/v1。比较前把末尾的 /v1 去掉，否则永远匹配不上，
+        # 看起来「已经收敛」其实一直在用 agent_model 里的旧密文。
+        def _norm(u: str | None) -> str:
+            return (u or "").strip().rstrip("/").removesuffix("/v1").rstrip("/")
+
+        endpoint = _norm(vals.get("rag.llm.endpoint"))
+        key = vals.get("rag.llm.api_key") or ""
+        if key and endpoint and _norm(base_url) == endpoint:
+            return key
+    except Exception:
+        return None
+    return None
+
 def default_config() -> ModelConfig:
     with _conn() as conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute("""SELECT * FROM agent_model WHERE enabled
@@ -110,7 +140,7 @@ def default_config() -> ModelConfig:
         row = cur.fetchone()
     if not row:
         raise RuntimeError("没有可用的模型配置，请先 add 一个并 set-default")
-    key = crypto.decrypt(row["key_cipher"]) if row["key_cipher"] else None
+    key = _platform_key(row["base_url"]) or (crypto.decrypt(row["key_cipher"]) if row["key_cipher"] else None)
     return ModelConfig(row["provider"], row["model"], row["base_url"], key,
                        float(row["cost_in"]), float(row["cost_out"]), row["max_tokens"],
                        cost_cache_in=float(row["cost_cache_in"]),
@@ -123,7 +153,7 @@ def config_for(model_id: int) -> ModelConfig:
         row = cur.fetchone()
     if not row:
         raise RuntimeError(f"模型 {model_id} 不存在")
-    key = crypto.decrypt(row["key_cipher"]) if row["key_cipher"] else None
+    key = _platform_key(row["base_url"]) or (crypto.decrypt(row["key_cipher"]) if row["key_cipher"] else None)
     return ModelConfig(row["provider"], row["model"], row["base_url"], key,
                        float(row["cost_in"]), float(row["cost_out"]), row["max_tokens"],
                        cost_cache_in=float(row["cost_cache_in"]),

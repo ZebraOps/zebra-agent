@@ -73,6 +73,9 @@ def main():
     npx = "npx.cmd" if os.name == "nt" else "npx"
     checks.append(run("前端 tsc", [npx, "tsc", "-b", "--pretty", "false"], cwd=ADMIN, timeout=600))
 
+    # 5. 平台配置项一致性：库里有行但没人读 / 代码读了但库里没行，两种都不报错只让人困惑
+    checks.append(run("配置项一致性", [PY, "deploy/scripts/check-settings-keys.py"], cwd=AGENT, timeout=120))
+
     # 5. 表格用法：ProTable 必须走 @/components/ZProTable，antd Table 必须显式写 scroll
     checks.append(run("表格用法", [PY, "scripts/check-table-usage.py"], cwd=ADMIN, timeout=120))
 

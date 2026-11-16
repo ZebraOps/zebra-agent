@@ -220,3 +220,52 @@ CREATE TABLE IF NOT EXISTS platform_config_audit (
 3. **换 embedding 模型/维度不会自动重建**：页面照实存值，重建要手动跑 `POST /documents/{id}/process`。
 4. **并发写没有乐观锁**：两个管理员同时改同一项，后写覆盖先写，审计里留两行。
 5. **敏感值明文只在内网 `/internal` 端点**，需要 `ZEBRA_INTERNAL_TOKEN`；该 token 与用户 JWT 无关，轮换要改 `stack.env` 并重启 agent_api + RAG。
+
+## 13. P1.1（同日）：按「别过度设计」收敛后的实际交付
+
+上一版方案里的 schema 注册、GitOps、vault、乐观锁、敏感组审批**全部砍掉**——5 个服务、1 个管理员、
+还没上线的平台不需要这些。只做四件事：
+
+### 13.1 接入真实配置项（4 项）
+
+| key | 分组 | 落在哪 | 默认 | 需重启 |
+|---|---|---|---|---|
+| `cicd.deploy.max_batch_size` | 发布策略 | `internal/api/deployApi.go` 批量入口 | 20 | 否 |
+| `cicd.task.stale_timeout_minutes` | 发布策略 | `main.go` 僵死任务回收 | 40 | **是** |
+| `rbac.password.min_length` | 权限与会话 | `endpoints/users.py` 改密码 | 6 | 否 |
+| `rbac.access_token_expire_minutes` | 权限与会话 | `endpoints/login.py`（3 处登录） | 11520 | 否 |
+
+读法各写一份最小客户端：RBAC 的 `app/core/platform_config.py`（TTL 30s，按需拉）、
+CICD 的 `internal/platformconfig/config.go`（同）。**没有后台线程、没有 schema 注册**——
+只有少数几个值要热改，请求到来时按 TTL 判断就够。
+
+实测：批量上限设 2 → 发 3 个应用 `{"code":400,"message":"一次最多批量发布 2 个应用（本次 3 个），请拆成多批"}`；
+密码最短设 8 → 改 7 位密码 `400 新密码至少 8 位`；token 有效期设 5 → 新签到 token 剩 5 分钟，恢复后 11520。
+
+### 13.2 `restart_required`
+
+`platform_config.restart_required`，页面对该行显示红色「需重启」+「保存后需重启服务才生效」。
+目前只有僵死任务阈值是 true（它被 `main.go` 的定时循环读取）。
+
+### 13.3 共用 key 收敛到一处
+
+`assistant/model_cli.py` 加 `_platform_key(base_url)`：模型的 `base_url` 与 `rag.llm.endpoint`
+同源（比较时去掉末尾 `/v1`）时，key 取 `platform_config.rag.llm.api_key`，否则回落 `agent_model.key_cipher`。
+实测：把平台里的 key 换成哨兵值 → `config_for(464)` 读到哨兵；`config_for(43)`（DeepSeek，不同源）仍用自己的 key。
+
+**两个坑**：
+- 平台配置里没改过的项 `value` 是 NULL，必须 `COALESCE(value, default_value)`，否则地址比不出、静默回落旧密文；
+- 两个地址的写法差一个 `/v1`（对话侧不带、`agent_model.base_url` 带），比较前必须归一，否则永远匹配不上。
+
+### 13.4 一致性与防漂移
+
+`deploy/scripts/check-settings-keys.py`（已接进 `check-all`）：扫三个服务的代码，
+双向校验「库里有行没人读」与「代码读了库里没行」。已接线的 19 项全绿；
+`feature.agent.write_enabled`、`feature.deploy.auto_rollback_default` 在 `KNOWN_UNCONNECTED` 里
+作为**已知未接线**打印告警（页面也标了「P2 未接入」），接线后从清单删除即开始强校验。
+
+### 13.5 仍然不做
+
+schema 注册表、配置版本/乐观锁、GitOps 导出、vault、审批门禁、按环境覆盖。
+真要做的判据：**「大明自己能不能 10 分钟加一个新配置项并确认生效」**——现在需要加一行 SQL + 一处读取代码，
+仍是开发者动作；等这个痛点真实出现再加「页面新增配置项」的自助入口。

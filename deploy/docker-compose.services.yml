@@ -84,6 +84,9 @@ services:
       # 2026-11-04 加固：Redis 已设 requirepass + 只绑回环。密码在 deploy/.env 的 REDIS_PASSWORD，
       # 由 docker compose 从 .env 插值，不进仓库、不写进镜像。
       ZEBRA_REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # 平台配置中心：容器里的 127.0.0.1 是它自己，控制面在宿主上
+      ZEBRA_SETTINGS_URL: http://host.docker.internal:4125/internal/settings/effective
+      ZEBRA_INTERNAL_TOKEN: ${ZEBRA_INTERNAL_TOKEN}
       TZ: Asia/Shanghai
     ports:
       - "127.0.0.1:4123:4123"
