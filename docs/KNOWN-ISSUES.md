@@ -979,7 +979,7 @@ fetched 10 / created 0 / updated 8 / skipped 2      再次（幂等 + 过滤僵�
 | 缺陷 | 影响 | 状态 |
 |---|---|---|
 | MMR 默认关闭 | top5 仍有同篇文档相邻块占位（覆盖率 2.42 vs 2.75） | 有意为之：开启后 Recall 100%→98%、MRR 0.967→0.957，且「发版后怎么退回上一版」目标文档掉出 top5。按请求传 `mmr=true` 可开 |
-| 流式问答不落 usage | `agent_llm_call` / 消息 usage 只统计一次性接口，流式调用记不到 token 与费用 | 待做：`stream_answer` 需读 `stream_options.include_usage` 的尾包 |
+| 流式问答不落 usage | `agent_llm_call` / 消息 usage 只统计一次性接口，流式调用记不到 token 与费用 | **已修 2026-11-16**：`llm_client` 带 `stream_options.include_usage`、尾包 usage 先取再判 `choices`；`query_history` 加 4 列。实测 990 → 234/880/1114（glm-5.2），/rag/query 非流式 988 → 412/300/712 |
 | 版本快照不含切片 | 回滚后要重新 `process` 才能检索（当前 restore 已自动重建） | 可接受；若哪天要「回滚到某版本的历史向量」才需要存向量 |
 | 增量索引按正文精确匹配 | 改一个字那一块就重嵌（整篇 5 块 → 1 次嵌入，不是 0） | 有意为之：向量确实变了，跳过会导致检索到旧语义 |
 | 版本历史无保留策略 | 长期高频改动会让 `document_versions` 无限增长 | 待做：保留最近 N 版或 N 天 |
@@ -1004,3 +1004,12 @@ fetched 10 / created 0 / updated 8 / skipped 2      再次（幂等 + 过滤僵�
 | `POST /process` 每次先删块再重建 | pipeline 里的增量复用一次都没生效（日志「复用 N」恒为 0） | 默认走增量；`?force=true` 才是全量重嵌 |
 | 换 embedding 后没有重建手段 | 只能手工逐篇点 | `deploy/scripts/rebuild-embeddings.py`（默认 dry-run，`--apply` 执行，结束回读 /health 校验） |
 | rerank 模型改不了 | 只存在 `stack.env`，改完要重启 | `rag.rerank.model` + `rag.rerank.enabled` 进平台配置中心（23 项），30 秒生效 |
+
+## 本轮（2026-11-16 晚）修复的其他三项
+
+| 缺陷 | 现象 | 修法与证据 |
+|---|---|---|
+| 权限缓存 300s 不主动失效 | 改完角色/项目授权要等 5 分钟或重启网关，看起来像「没保存成功」 | 网关加 `POST /__internal/purge-auth-cache`（白名单 + `X-Internal-Token`），RBAC 中间件对非 GET 且 2xx 的请求统一清缓存。实测无令牌 401 / 有令牌 200；`PUT /api/roles/2` 后两侧日志都出现「权限缓存已…清空」 |
+| 页面看不到「服务已生效版本」 | `/rag/health` 有 `config_version`，前端没联动，改配置不知道服务吃没吃到 | RAG 加 `/api/health` 别名（网关 rewrite=/api 才能通）；设置页顶部卡片比对「页面版本 vs 服务自报版本」，并显示向量模型/一致性/来源 |
+| `/api/settings` 不在功能点表 | 非超管无论怎么授权都进不了设置页（功能点缺失不报错，只表现为「权限不生效」） | `deploy/sql/2026-11-16-settings-functions.sql` 补 `/__settings_read`、`/__settings_write`；SYSTEM-MAP 权限点 253 → 255 |
+| glm-5.2 单价全 0 + `peak_pricing` 开着 | 所有调用记 ¥0；百炼不分峰谷，再打折会错上加错 | `agent_model#464` 改 cost_in=0.008 / cost_out=0.028 / cache=0.002（元/千，对应智谱官方 8/28/2 元每百万）、`peak_pricing=false`。实测一轮 3902 in + 267 out → ¥0.038692，与手算一致 |
