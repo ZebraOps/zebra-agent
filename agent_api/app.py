@@ -27,12 +27,16 @@ from incidents import IncidentError, Incidents, STATES          # noqa: E402
 from store import Store                                         # noqa: E402
 
 from .auth import Principal, require                             # noqa: E402
+from . import settings as settings_mod                            # noqa: E402
 
 AUDIT_LOG = ROOT / "logs" / "tool_calls.jsonl"
 
 app = FastAPI(title="zebra-agent-api", version="0.1.0",
               description="ZebraOps AI Native 控制面：事件、审批、审计")
 
+# 平台全局配置：/api/settings 给页面（RBAC 权限点），/internal/settings 给服务侧（内网 token）
+app.include_router(settings_mod.router, prefix="/api")
+app.include_router(settings_mod.internal_router, prefix="/internal")
 
 def store_for(actor: str = "page") -> Store:
     s = Store(AUDIT_LOG, actor=actor)

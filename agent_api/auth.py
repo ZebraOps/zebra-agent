@@ -52,6 +52,9 @@ PERMS: dict[str, tuple[str, str]] = {
     "agent:approval:decide": ("POST", "/__agent_approval_decide"),
     "agent:model:write": ("POST", "/__agent_model_write"),
     "agent:capability:write": ("POST", "/__agent_capability_write"),
+    # 平台全局配置：读能看到所有项（敏感项只给掩码），写只有超管
+    "settings:read": ("GET", "/__settings_read"),
+    "settings:write": ("POST", "/__settings_write"),
 }
 
 

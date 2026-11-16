@@ -45,8 +45,11 @@ def dsn() -> str | None:
     if not pw:
         return None
     user = os.environ.get("PG_USER", "zebra")
-    host = os.environ.get("PG_HOST", "127.0.0.1")
-    port = os.environ.get("PG_PORT", "5432")
+    host = os.environ.get("PG_HOST") or os.environ.get("PG_SERVER") or "127.0.0.1"
+    embedded_port = ""
+    if ":" in host:
+        host, _, embedded_port = host.rpartition(":")
+    port = os.environ.get("PG_PORT") or embedded_port or "5432"
     db = os.environ.get("ZEBRA_PG_DB", "zebra_cicd")
     return f"postgresql://{user}:{pw}@{host}:{port}/{db}"
 
