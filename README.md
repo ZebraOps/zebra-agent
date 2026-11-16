@@ -126,6 +126,10 @@ rag_query(question: "重启服务的步骤是什么", collection_ids?: number[],
 
 ### 全链路（全部实测）
 
+![入库链路](docs/diagrams/rag/d1-ingest.png)
+
+*入库：结构切片 → 与库内块比对 → 只嵌变化的部分 → 写 chunks + 存版本快照*
+
 ```
 上传 / 新建 → process（幂等切片，StructureChunker）
   → 真 embedding（text-embedding-v4，1536 维，显式传 dimensions）
@@ -135,6 +139,10 @@ rag_query(question: "重启服务的步骤是什么", collection_ids?: number[],
   → 《标题》+[n] 组上下文 → glm-5.2 生成（要求标 [n]）
   → 流式 / 非流式两条出口
 ```
+
+![检索链路](docs/diagrams/rag/d2-retrieval.png)
+
+*检索：向量 + 关键词两路召回 → 加权 RRF → rerank → 阈值 0.45*
 
 | 环节 | 关键决定 |
 |---|---|
@@ -158,6 +166,12 @@ rag_query(question: "重启服务的步骤是什么", collection_ids?: number[],
 | + MMR（默认关） | 98.0% | 0.957 | 100% | 0% | 100% |
 
 **MMR 为什么默认关**：它确实让 top5 覆盖文档数 2.42→2.75，但把「服务发版之后出问题怎么退回上一版？」的目标文档挤出了 top5（Recall −2pp、MRR −0.01）。检索质量优先，需要多样化上下文时按请求传 `mmr=true`。
+
+![部署与依赖](docs/diagrams/rag/d4-deployment.png)
+
+*部署：RAG 是 4124 独立进程，网关 4121 走 `/rag` 反代；模型全走百炼，配置从 platform_config 30 秒热拉*
+
+> 四张图的源文件在 `docs/diagrams/rag/`（SeeCode JSON），节点到代码的对应表见 [`docs/RAG-ARCHITECTURE.md`](docs/RAG-ARCHITECTURE.md)。
 
 ### 接口（16 条业务接口）
 
