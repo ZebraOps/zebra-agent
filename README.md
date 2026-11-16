@@ -295,7 +295,7 @@ F:/code/.venv-mcp/Scripts/python.exe -m pytest tests -q      # 106 passed
 | 仓库 | 用例 | 说明 |
 |---|---|---|
 | ZebraRBAC | 93 passed（2 xfail） | 建独立的 `zebra_rbac_test` 库 |
-| ZebraRAG | 75 passed | 建 `zebra_rag_test` 库 + 确定性替身向量 |
+| ZebraRAG | 103 passed | 建 `zebra_rag_test` 库 + 确定性替身向量（`PG_SERVER=127.0.0.1:15432`） |
 | ZebraGateway | 57 Test / 194 个用例（含子用例） | 测试内自注册假 sql 驱动 |
 | ZebraCICD | 59 Test / 245 个用例（含子用例） | DryRun + 必失败连接，不碰真集群 |
 
