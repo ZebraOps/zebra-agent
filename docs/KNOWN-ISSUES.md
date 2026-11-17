@@ -1013,3 +1013,14 @@ fetched 10 / created 0 / updated 8 / skipped 2      再次（幂等 + 过滤僵�
 | 页面看不到「服务已生效版本」 | `/rag/health` 有 `config_version`，前端没联动，改配置不知道服务吃没吃到 | RAG 加 `/api/health` 别名（网关 rewrite=/api 才能通）；设置页顶部卡片比对「页面版本 vs 服务自报版本」，并显示向量模型/一致性/来源 |
 | `/api/settings` 不在功能点表 | 非超管无论怎么授权都进不了设置页（功能点缺失不报错，只表现为「权限不生效」） | `deploy/sql/2026-11-16-settings-functions.sql` 补 `/__settings_read`、`/__settings_write`；SYSTEM-MAP 权限点 253 → 255 |
 | glm-5.2 单价全 0 + `peak_pricing` 开着 | 所有调用记 ¥0；百炼不分峰谷，再打折会错上加错 | `agent_model#464` 改 cost_in=0.008 / cost_out=0.028 / cache=0.002（元/千，对应智谱官方 8/28/2 元每百万）、`peak_pricing=false`。实测一轮 3902 in + 267 out → ¥0.038692，与手算一致 |
+
+## 本轮（2026-11-17 凌晨）知识库运营能力
+
+| 项 | 处理 | 证据 |
+|---|---|---|
+| 状态枚举两套并存（`processed` vs `draft\|published\|archived`） | **已修**：代码不再写 `processed`（documents/upload/chunks 三处），库里 23 篇迁移为 `published`，schema 正式承认 `failed` | 新建文档实测 status 保持 `draft`；单测 `test_process_keeps_business_status` |
+| 归档只在删 chunks 时生效 | **已加固**：两条检索路径都加 `doc_id NOT IN (status='archived')`，防「直接改 status 没删 chunks」 | 单测 `test_archived_document_is_not_retrievable`（故意保留归档文档的切片） |
+| 拒答不落库（只在有答案时写历史） | **已修**：流式拒答分支也写一行，`refused=true` | 实测 doc 993 拒答 → `refused=t, top_score=0.215, latency=809ms` |
+| 质量指标缺失 | **已加**：`refused / top_score / hit_count / latency_ms` 四列 + `/metrics/daily`、`/metrics/summary` | `daily` 返回 `{"queries":3,"refused":1,"refused_rate":0.333,"avg_top_score":0.438,...}` |
+| 没人看数据 | **已加**：`deploy/scripts/rag-quality-alert.py` + 每日 9:05 cron（job `335d19a870b3`）推送飞书 | 本机实跑：`✅ 近 24 小时 7 次问答：拒答 0.143，top1 0.66，p95 6880ms` |
+| 同题多版本文档 | **本次核查不存在**：`select title, count(*) ... having count(*)>1` 返回 0 行，之前判断有误 | 无需治理机制，避免为一个不存在的问题加复杂度 |
