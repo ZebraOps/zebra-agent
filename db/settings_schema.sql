@@ -75,6 +75,8 @@ INSERT INTO platform_config (key, group_key, label, value, default_value, value_
   ('rag.upload.max_zip_entries', '入库与切片', 'ZIP 单次文件数', NULL, '50', 'int', false,
    '批量导入时一个压缩包最多处理多少个文件，防止一次把向量接口打爆。'),
 
+  ('rag.version_keep', '入库与切片', '文档版本保留个数', NULL, '20', 'int', false,
+   '每个文档只保留最近 N 个全量快照。0 = 不裁剪——长期高频改动的文档会让表与备份无限增长。允许范围 5–500。'),
   ('rag.rate_limit.query_per_min', '检索与答案', '每用户每分钟问答次数', NULL, '30', 'int', false,
    '防手滑：一次问答要花一次 embedding + rerank + 生成，写错的循环能在几分钟内烧光额度。0 = 不限制。'),
   ('rag.rate_limit.ingest_per_hour', '入库与切片', '每用户每小时入库次数', NULL, '60', 'int', false,

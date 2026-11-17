@@ -982,7 +982,7 @@ fetched 10 / created 0 / updated 8 / skipped 2      再次（幂等 + 过滤僵�
 | 流式问答不落 usage | `agent_llm_call` / 消息 usage 只统计一次性接口，流式调用记不到 token 与费用 | **已修 2026-11-16**：`llm_client` 带 `stream_options.include_usage`、尾包 usage 先取再判 `choices`；`query_history` 加 4 列。实测 990 → 234/880/1114（glm-5.2），/rag/query 非流式 988 → 412/300/712 |
 | 版本快照不含切片 | 回滚后要重新 `process` 才能检索（当前 restore 已自动重建） | 可接受；若哪天要「回滚到某版本的历史向量」才需要存向量 |
 | 增量索引按正文精确匹配 | 改一个字那一块就重嵌（整篇 5 块 → 1 次嵌入，不是 0） | 有意为之：向量确实变了，跳过会导致检索到旧语义 |
-| 版本历史无保留策略 | 长期高频改动会让 `document_versions` 无限增长 | 待做：保留最近 N 版或 N 天 |
+| 版本历史无保留策略 | 长期高频改动会让 `document_versions` 无限增长 | **已修 2026-11-17**：`rag.version_keep`（默认 20，0=不裁剪），每个快照写完裁掉更早的；实测 keep=2 改 4 次只剩 v4/v5。保留最新 N 个而不是最早 N 个 |
 
 ## 已修的静默丢内容（2026-11-16，跑单测发现）
 
