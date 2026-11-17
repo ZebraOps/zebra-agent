@@ -1024,3 +1024,13 @@ fetched 10 / created 0 / updated 8 / skipped 2      再次（幂等 + 过滤僵�
 | 质量指标缺失 | **已加**：`refused / top_score / hit_count / latency_ms` 四列 + `/metrics/daily`、`/metrics/summary` | `daily` 返回 `{"queries":3,"refused":1,"refused_rate":0.333,"avg_top_score":0.438,...}` |
 | 没人看数据 | **已加**：`deploy/scripts/rag-quality-alert.py` + 每日 9:05 cron（job `335d19a870b3`）推送飞书 | 本机实跑：`✅ 近 24 小时 7 次问答：拒答 0.143，top1 0.66，p95 6880ms` |
 | 同题多版本文档 | **本次核查不存在**：`select title, count(*) ... having count(*)>1` 返回 0 行，之前判断有误 | 无需治理机制，避免为一个不存在的问题加复杂度 |
+
+## 备份与恢复演练（2026-11-17，C 档）
+
+| 项 | 结论 | 证据 |
+|---|---|---|
+| 能不能恢复 | **能**，四个库都验证过 | `deploy/scripts/backup-drill.sh`：dump → 恢复到临时库 → 关键表行数逐项比对 |
+| 备份体积 | **1.5MB**（四库合计） | rbac 96K / gateway 8K / cicd 628K / rag 700K |
+| 恢复耗时 | **26 秒**（含 4 次 dump + 4 次 restore + 逐表比对） | 单库 restore 0–3s；这是 RTO 的真实下限，不含机器重建与配置还原 |
+| 已知边界 | 恢复演练**在同一台 PG 实例**上做（临时库），不覆盖「换机器 / 换版本」 | 换机器还要验 pgvector 扩展与 `vector(1536)` 列类型 |
+| 备份保留 | **没有自动轮转**：脚本只写 `F:/backups/zebraops/<时间戳>/`，不删旧备份 | 需要接 cron + 保留 N 天（未做，磁盘上目前只有手动跑的几份） |
