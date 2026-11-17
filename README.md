@@ -280,9 +280,13 @@ curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Beare
 ## 自检
 
 ```bash
-python deploy/scripts/check-all.py --fast     # 7 项，约 20 秒
+python deploy/scripts/check-all.py --fast     # 8 项，约 20 秒
 python deploy/scripts/check-all.py            # 加单测与界面断言
 python deploy/scripts/check-all.py --publish  # 额外真跑「发布→回滚」（约 1 分钟）
+
+八项分别是：系统地图一致性、组件清单登记、antd 间距、前端 tsc、配置项一致性、
+表格用法、**角色越权**（非管理员不得持有审计/凭据类读权限，放行名单见
+`deploy/scripts/role-exposure-allow.txt`）、权限矩阵。
 ```
 
 | 检查项 | 守什么 |
