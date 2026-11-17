@@ -68,3 +68,42 @@ curl -X PUT -H "PRIVATE-TOKEN: $PAT" -H "Content-Type: application/json" \
 - runner 只在本机开机时在线；机器关机 → 流水线 pending，不会失败。
 - 一个 runner 并发 1（`concurrent = 1`），同时推多个仓库会排队。
 - 共享 runner 保持关闭：开着的话流水线创建会再次被 400 挡住（这一点容易被误判成「runner 坏了」）。
+
+## 镜像构建（ZebraRAG）：为什么没进流水线自动跑
+
+`zebra-rag` 已经有 `Dockerfile` 和 `scripts/build-push-image.sh`，但 `.gitlab-ci.yml` 里的
+`build-image` 作业是 **manual + allow_failure**，只挂在 `docker-host` 标签的 runner 上。
+
+原因（都实测过，不是推测）：
+
+| 尝试 | 结果 |
+|---|---|
+| job 容器挂 `//var/run/docker.sock` | `ERROR: Job failed: invalid volume specification` —— Windows 把 `//var/...` 当 Windows 路径校验 |
+| job 容器挂 `//./pipe/docker_engine` | 容器内 `/var/run/docker.sock` 连不上（Connection refused） |
+| privileged + `docker:dind` service | 需要 runner 开 `privileged = true`，且本机拉 `docker:27-dind` 反复失败（网络） |
+| 宿主直接 build | ✅ 成功，572MB，约 6 分钟（首次，走清华 pip 源） |
+
+**当前做法**：构建在宿主跑脚本，产物推本机 registry。
+
+```bash
+cd F:/code/zebraops/ZebraRAG
+bash scripts/build-push-image.sh --push --run
+# → 构建 → 打 <SHA>/latest → 推 127.0.0.1:5000/zebraops/zebra-rag → 起容器验 /health
+```
+
+实测回读：`{"name":"zebraops/zebra-rag","tags":["latest","79a7957"]}`，容器 `/health` 200，
+`chunk_models` 从库里读到 `text-embedding-v4`（证明真连上宿主 PG，不是假 200）。
+
+### 要让它真的进流水线，二选一
+
+- **A（最省事）**：Docker Desktop → Settings → General 勾选
+  “Expose daemon on tcp://localhost:2375”，作业里加 `DOCKER_HOST=tcp://host.docker.internal:2375`
+  （runner 已注入 `host.docker.internal:host-gateway`）。代价：本机 Docker API 对局域网开放，仅限本机用。
+- **B（更干净）**：另起一个 **shell executor 的 Windows runner**（原生跑 `docker` CLI），
+  作业打它的 tag。需要下载 `gitlab-runner-windows-amd64.exe`（约 100MB，走代理）并常驻。
+
+### 一个容器化的坑（已写进 ZebraRAG README）
+
+容器内 `/health` 会显示 `config_source=file`：控制面 `agent_api`（4125）只绑 `127.0.0.1`，
+容器里访问 `host.docker.internal:4125` 是 `Network is unreachable`。
+要么把 4125 绑 `0.0.0.0`，要么让两者在同一个 compose 网络里。
