@@ -1,0 +1,12 @@
+# ZebraAgent 的测试依赖（CI 用）。
+#
+# 这个仓库一直没写 requirements.txt —— 依赖全靠开发机 venv 里"装过什么算什么"，
+# 于是 CI 一跑就缺包、而且没人说得清到底需要什么。这份清单只列「跑测试真正需要」的：
+# 服务运行时还多一个 uvicorn，但那属于部署侧，测试不需要。
+pytest==8.3.3
+psycopg2-binary==2.9.10
+pyyaml==6.0.2
+openai==1.109.1
+pydantic==2.11.1
+fastapi==0.115.0
+httpx==0.27.2

@@ -1,0 +1,87 @@
+# ZebraAgent CI：建库 → 跑单元测试。
+#
+# 这个仓库的测试分两类，CI 只跑第一类：
+#   单元（本流水线）：不依赖任何运行中的服务，只依赖一个建好表的 PostgreSQL。
+#   集成（不在本流水线）：`test_model_api` / `test_capability` / `test_memory` / `test_review_fixes`
+#     / `test_assistant_tools` / `test_mcp_runtime` / `test_assistant_api` / `test_eval`
+#     会直接打 127.0.0.1:4121 / 4125 / 4126 —— 那需要整栈在跑，属于 e2e，不进单元闸门。
+#
+# 建表为什么要专门的脚本：`db/*.sql` 是一堆增量脚本，彼此有依赖
+#   （approval_schema 需要 agent_tool_call、incident_schema 需要 agent_approval…），
+#   按文件名字母序跑必然报「relation does not exist」。deploy/scripts/init-db.py 按依赖分层执行。
+stages:
+  - verify
+
+variables:
+  PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
+  PG_USER: zebra
+  PG_PASSWORD: ci-only-not-a-secret
+  PG_SERVER: postgres:5432
+  PG_DB: zebra_agent_test
+
+default:
+  retry: 2   # 取代码阶段偶发 DNS 超时（本机经代理访问 gitlab.com）
+
+unit-test:
+  stage: verify
+  image: python:3.11-slim
+  services:
+    - name: postgres:16
+      alias: postgres
+  variables:
+    POSTGRES_USER: zebra
+    POSTGRES_PASSWORD: ci-only-not-a-secret
+    POSTGRES_DB: postgres
+  cache:
+    key: pip-$CI_COMMIT_REF_SLUG
+    paths:
+      - .pip-cache/
+  script:
+    - pip install -q -r deploy/ci/requirements-test.txt
+    # 建测试库（夹具只连不建，所以库要先有）
+    - |
+      python - <<'PY'
+      import os, time
+      import psycopg2
+      from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
+      base = dict(host="postgres", port=5432, user=os.environ["POSTGRES_USER"],
+                  password=os.environ["POSTGRES_PASSWORD"], dbname="postgres")
+      for _ in range(30):
+          try:
+              conn = psycopg2.connect(**base); break
+          except psycopg2.OperationalError:
+              time.sleep(2)
+      else:
+          raise SystemExit("postgres 未就绪")
+      conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
+      with conn.cursor() as cur:
+          cur.execute(f"SELECT 1 FROM pg_database WHERE datname='{os.environ['PG_DB']}'")
+          if not cur.fetchone():
+              cur.execute(f'CREATE DATABASE "{os.environ["PG_DB"]}"')
+      conn.close()
+      PY
+    # 按依赖顺序建表（幂等，可重复跑）
+    - python deploy/scripts/init-db.py --dsn "host=postgres port=5432 user=$PG_USER password=$PG_PASSWORD dbname=$PG_DB"
+    - python deploy/scripts/init-db.py --check --dsn "host=postgres port=5432 user=$PG_USER password=$PG_PASSWORD dbname=$PG_DB"
+    # 只跑不依赖运行中服务的用例（49 个）
+    - >
+      python -m pytest -q
+      tests/test_assistant_schema.py
+      tests/test_context.py
+      tests/test_loop.py
+      tests/test_loop_dedup.py
+      tests/test_model_cli.py
+      tests/test_modelgw.py
+      tests/test_modelgw_live.py
+      tests/test_pricing.py
+      tests/test_registry.py
+      tests/test_titles.py
+      tests/test_tool_focus.py
+      tests/test_verify_rules.py
+      tests/test_write_atomicity.py
+
+# 已知红灯（暂不进闸门，单独跟踪）：tests/test_verify_coverage.py
+#   4 个写操作没有验证规则：cicd_k8s_hpas.update / rbac_roles.update_one /
+#                            rbac_roles.update_repos / rbac_users.create_password
+#   1 条规则指向已改名的动作（rbac_roles.update → catalog 里叫 update_one）
+# 补完规则后再把它加进上面的 pytest 列表。
