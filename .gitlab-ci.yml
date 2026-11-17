@@ -14,6 +14,9 @@ stages:
 
 variables:
   PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
+  # 加密测试用主密钥。仓库里没有 deploy/.env（gitignore），CI 里必须给一个，
+  # 否则 assistant.crypto 直接 RuntimeError「缺少主密钥」。这是只用于 CI 的假值。
+  ZEBRA_SECRET_KEY: ci-only-not-a-real-secret
   PG_USER: zebra
   PG_PASSWORD: ci-only-not-a-secret
   PG_SERVER: postgres:5432
