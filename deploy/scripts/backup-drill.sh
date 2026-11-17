@@ -99,3 +99,17 @@ if [ "$FAILED" -ne 0 ]; then
 fi
 echo "✅ 备份与恢复演练通过（四个库行数一致）"
 echo "   恢复方式：docker exec -i $CONTAINER pg_restore -U $PGUSER -d <目标库> --no-owner --clean < $OUT/<库>.dump"
+
+# 轮转：只保留最近 N 天的备份目录。
+# 不做轮转的后果不是「磁盘满」（1.5MB 太小），而是「半年后没人知道哪份能用」——
+# 目录会一直堆，而我们对旧目录里的备份从来没有验证过。
+KEEP_DAYS="${KEEP_DAYS:-14}"
+pruned=0
+for d in "$BACKUP_DIR"/*/; do
+  [ -d "$d" ] || continue
+  [ "$(cd "$d" && pwd)" = "$(cd "$OUT" && pwd)" ] && continue
+  if [ -n "$(find "$d" -maxdepth 0 -mtime +"$KEEP_DAYS" 2>/dev/null)" ]; then
+    rm -rf "$d" && pruned=$((pruned+1))
+  fi
+done
+[ "$pruned" -gt 0 ] && echo "   已清理 $pruned 份超过 ${KEEP_DAYS} 天的旧备份"

@@ -30,6 +30,7 @@ KEY_ORDER = [
     "rag.llm.model", "rag.llm.endpoint", "rag.llm.api_key",
     "rag.embedding.model", "rag.embedding.api_base", "rag.embedding.dim",
     "rag.rerank.model", "rag.rerank.enabled",
+    "rag.rate_limit.query_per_min", "rag.rate_limit.ingest_per_hour",
     "rag.chunk_size", "rag.chunk_overlap", "rag.upload.max_mb", "rag.upload.max_zip_entries",
     "cicd.deploy.max_batch_size", "cicd.task.stale_timeout_minutes",
     "rbac.password.min_length", "rbac.access_token_expire_minutes",

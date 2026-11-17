@@ -75,6 +75,11 @@ INSERT INTO platform_config (key, group_key, label, value, default_value, value_
   ('rag.upload.max_zip_entries', '入库与切片', 'ZIP 单次文件数', NULL, '50', 'int', false,
    '批量导入时一个压缩包最多处理多少个文件，防止一次把向量接口打爆。'),
 
+  ('rag.rate_limit.query_per_min', '检索与答案', '每用户每分钟问答次数', NULL, '30', 'int', false,
+   '防手滑：一次问答要花一次 embedding + rerank + 生成，写错的循环能在几分钟内烧光额度。0 = 不限制。'),
+  ('rag.rate_limit.ingest_per_hour', '入库与切片', '每用户每小时入库次数', NULL, '60', 'int', false,
+   '一次入库可能触发多次 embedding 调用，这里按小时限次数。0 = 不限制。'),
+
   ('feature.rag.enabled', '功能开关', '启用知识库', NULL, 'true', 'bool', false,
    '关闭后知识库的检索与上传禁用，已入库文档仍可浏览。'),
   ('feature.agent.write_enabled', '功能开关', '允许助手执行写操作', NULL, 'true', 'bool', false,
