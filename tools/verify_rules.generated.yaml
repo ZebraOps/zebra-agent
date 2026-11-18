@@ -1232,6 +1232,17 @@ rules:
     http_status: 200
     must_be_non_empty: false
   note: 删除绑定：子列表仍可读（未做精确断言）
+- tool: rbac_user_organizations
+  action: create
+  strength: weak
+  then:
+    tool: rbac_user_organizations
+    action: ''
+  expect:
+    http_status: 200
+    json_path: data.id
+    must_be_non_empty: true
+  note: 没有可回查的列表/详情，只断言响应里有 id
 - tool: rbac_users
   action: create_users
   strength: strong
@@ -1328,14 +1339,12 @@ unverifiable:
   action: exec
   reason: 在容器里执行命令，效果只在命令输出里，接口没有可回查的状态
 - tool: rbac_user_organizations
-  action: create
-  reason: 读接口要 user_id、写接口把 user_id 放 body，现有规则引擎只能把 path 参数传给回查动作，无法拼出查询
-- tool: rbac_user_organizations
   action: update
-  reason: 同上：按 user_org_id 写，但读接口按 user_id 查，参数不同源
+  reason: 接口只给 user_org_id，读接口要 user_id；请求体里也没有 user_id，无法定位回该用户的组织列表（补一个 user_id
+    字段即可验证）
 - tool: rbac_user_organizations
   action: delete
-  reason: 同上：按 user_org_id 写，但读接口按 user_id 查，参数不同源
+  reason: 同上：只有 user_org_id，没有 user_id，回查不到该用户的组织列表
 - tool: rbac_users
   action: create_password
   reason: 改密码是只写不读的接口：没有任何读接口能证明新口令生效，唯一证据是拿新口令重新登录（会污染登录态），不适合自动验证

@@ -108,7 +108,25 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
     if spec is None:
         return {"status": "unverified", "detail": f"验证动作不存在: {then}"}
 
-    verify_params = dict(params) if then.get("params_from") == "path" else {}
+    # 回查动作的路径参数来源：
+    #   path —— 沿用写动作的路径参数（最常见：PUT /roles/{role_id} → GET /roles/{role_id}）
+    #   body —— 从**写入请求体**里取（绑定类：POST /user-organizations/ 的 user_id 在 body，
+    #           但读接口是 GET /user-organizations/user/{user_id}，路径参数完全不同源）
+    # params_map 可显式改名：{回查参数名: 请求体字段名}
+    from_src = then.get("params_from")
+    verify_params: dict = {}
+    if from_src == "path":
+        verify_params = dict(params or {})
+    elif from_src == "body":
+        spec_params = spec.get("params") or []
+        body_src = request_body or {}
+        verify_params = {k: body_src[k] for k in spec_params if k in body_src}
+    for dst, src in (then.get("params_map") or {}).items():
+        val = (params or {}).get(src)
+        if val in (None, None):
+            val = (request_body or {}).get(src)
+        if val is not None:
+            verify_params[dst] = val
     verify_query: dict = {}
     if then.get("query_from_params"):
         # 参数可能在路径里，也可能在原始请求的 query 里（如 namespace）
@@ -209,7 +227,11 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
             reasons.append(f"{spec.get('list_path')} 或请求体 {spec.get('body_field')} 不是列表")
         else:
             field = spec.get("list_field")
-            got_ids = {str(it.get(field)) for it in items if isinstance(it, dict)}
+            # list_field 为空表示列表里就是标量（如 {"data": {"repo_ids": [283]}}），直接比元素本身
+            if field:
+                got_ids = {str(it.get(field)) for it in items if isinstance(it, dict)}
+            else:
+                got_ids = {str(it) for it in items}
             missing = [str(i) for i in want_ids if str(i) not in got_ids]
             if missing:
                 ok = False

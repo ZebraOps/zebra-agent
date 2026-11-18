@@ -50,10 +50,9 @@ UNVERIFIABLE = {
                                        "唯一证据是拿新口令重新登录（会污染登录态），不适合自动验证",
     ("cicd_k8s_pods", "exec"): "在 Pod 里执行命令，效果只在命令输出里，接口没有可回查的状态",
     ("cicd_k8s_cluster", "connect"): "建立连接是瞬时动作，集群状态没有字段可断言",
-    ("rbac_user_organizations", "create"): "读接口要 user_id、写接口把 user_id 放 body，"
-                                           "现有规则引擎只能把 path 参数传给回查动作，无法拼出查询",
-    ("rbac_user_organizations", "update"): "同上：按 user_org_id 写，但读接口按 user_id 查，参数不同源",
-    ("rbac_user_organizations", "delete"): "同上：按 user_org_id 写，但读接口按 user_id 查，参数不同源",
+    ("rbac_user_organizations", "update"): "接口只给 user_org_id，读接口要 user_id；请求体里也没有 user_id，"
+                                           "无法定位回该用户的组织列表（补一个 user_id 字段即可验证）",
+    ("rbac_user_organizations", "delete"): "同上：只有 user_org_id，没有 user_id，回查不到该用户的组织列表",
 }
 
 

@@ -102,7 +102,8 @@ rules:
     then: { tool: rbac_roles, action: get_repos, params_from: path }
     expect:
       http_status: 200
-      list_contains_any_from_body: { list_path: "data", list_field: "repo_id", body_field: "repo_ids" }
+      # 接口返回的是 {"data": {"repo_ids": [283]}} —— 标量列表，所以不写 list_field
+      list_contains_any_from_body: { list_path: "data.repo_ids", body_field: "repo_ids" }
     note: 回查 get_repos 是否包含请求体里的每个 repo_id
 
   # HPA 调整：k8s HPA 没有单条 GET，只能回查列表里该 name 仍在（值断言需读实际 HPA，
@@ -135,3 +136,15 @@ rules:
       http_status: 200
       list_contains_from_params: { list_path: data, list_field: name, param: name }
     note: 回查 workload 列表里仍能读到该 name
+
+  # 用户-组织绑定（创建）：写接口的 user_id 在 body，读接口是
+  # GET /user-organizations/user/{user_id} —— 路径参数不同源，所以回查参数从 body 取
+  - tool: rbac_user_organizations
+    action: create
+    then: { tool: rbac_user_organizations, action: get, params_from: body }
+    expect:
+      http_status: 200
+      list_path: "data"
+      list_field: "org_id"
+      from_body: "org_id"
+    note: 回查该用户的组织列表里出现刚绑定的 org_id
