@@ -142,3 +142,16 @@ mcp_fs-ext__list_directory → [FILE] AI-NATIVE.md … [DIR] superpowers
 | 写-记账事务化 outbox（对账） | ✅ |
 | 审计回放页 | ✅ |
 | 事件自动推进 | ✅ |
+
+### 2026-11-19 凌晨（C 档：发布系统能力缺口）
+
+| 缺口 | 状态 | 证据 |
+|---|---|---|
+| 模板条件段嵌套 `{{#IF}}` | ✅ 任意层嵌套 | 5 个新单测（嵌套/ELSE/占位符/未闭合/并列） |
+| 批量命令无 dry-run | ✅ 预览→确认码→执行 | 4 个单测；改命令或改机器即作废 |
+| Pod 删除无强制确认、无批量 | ✅ 手抄 Pod 名 / 抄 DELETE | 批量接口逐条返回，上限 50 |
+| CronJob 无日志/触发/暂停 | ✅ 三项都有 | 实测 suspend→true、触发建 Job、读到日志 |
+| HPA 只能 min/max/cpu | ✅ + 内存阈值、缩容稳定窗口 | 集群里出现 memory=75 指标 |
+| ConfigMap/Secret 无回滚 | ✅ 平台侧快照 + 回滚 | 实测改→回滚→内容回到 v1；binaryData 写入回读一致 |
+| 参数模板历史无 UI | ✅ 历史 + 回滚（含快照表） | 实测 1→2 条（回滚前保存） |
+| imagePullPolicy = IfNotPresent | ✅ 改为 Always | 4 个模板已迁移，seed 同步 |
