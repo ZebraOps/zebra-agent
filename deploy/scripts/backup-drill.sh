@@ -21,6 +21,10 @@ BACKUP_DIR="${BACKUP_DIR:-F:/backups/zebraops}"
 OUT="$BACKUP_DIR/$STAMP"
 KEEP=0
 [ "${1:-}" = "--keep" ] && KEEP=1
+# 保留天数：超过就删（0 表示不清理）。目录名是 20261118-023028 这种时间戳。
+BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-7}"
+# 无论如何至少留几份：天数配错时也不至于把备份删光
+BACKUP_KEEP_MIN="${BACKUP_KEEP_MIN:-2}"
 
 mkdir -p "$OUT"
 FAILED=0
@@ -98,18 +102,9 @@ if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
 echo "✅ 备份与恢复演练通过（四个库行数一致）"
+# 清理旧备份：只在备份成功之后（失败还删旧的等于扔退路）。
+# 逻辑在 backup-prune.sh 里，可单独测。
+BACKUP_DIR="$BACKUP_DIR" KEEP_DAYS="$BACKUP_KEEP_DAYS" KEEP_MIN="$BACKUP_KEEP_MIN"   bash "$(dirname "$0")/backup-prune.sh"
 echo "   恢复方式：docker exec -i $CONTAINER pg_restore -U $PGUSER -d <目标库> --no-owner --clean < $OUT/<库>.dump"
 
-# 轮转：只保留最近 N 天的备份目录。
-# 不做轮转的后果不是「磁盘满」（1.5MB 太小），而是「半年后没人知道哪份能用」——
-# 目录会一直堆，而我们对旧目录里的备份从来没有验证过。
-KEEP_DAYS="${KEEP_DAYS:-14}"
-pruned=0
-for d in "$BACKUP_DIR"/*/; do
-  [ -d "$d" ] || continue
-  [ "$(cd "$d" && pwd)" = "$(cd "$OUT" && pwd)" ] && continue
-  if [ -n "$(find "$d" -maxdepth 0 -mtime +"$KEEP_DAYS" 2>/dev/null)" ]; then
-    rm -rf "$d" && pruned=$((pruned+1))
-  fi
-done
-[ "$pruned" -gt 0 ] && echo "   已清理 $pruned 份超过 ${KEEP_DAYS} 天的旧备份"
+exit 0

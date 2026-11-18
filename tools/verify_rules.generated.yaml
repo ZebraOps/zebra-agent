@@ -49,16 +49,16 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_applications
   action: update_one_2
-  strength: weak
+  strength: strong
   then:
     tool: cicd_applications
     action: get_one_2
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.description
+    equals_from_body: description
+  note: 回查 data.description 是否等于写入值
 - tool: cicd_applications
   action: delete_one
   strength: strong
@@ -185,16 +185,16 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_environments
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: cicd_environments
     action: get
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  note: 回查 data.name 是否等于写入值
 - tool: cicd_environments
   action: delete
   strength: strong
@@ -288,16 +288,16 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_image_registries
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: cicd_image_registries
     action: get
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  note: 回查 data.name 是否等于写入值
 - tool: cicd_image_registries
   action: delete
   strength: strong
@@ -449,16 +449,16 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_languages
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: cicd_languages
     action: get
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  note: 回查 data.name 是否等于写入值
 - tool: cicd_languages
   action: delete
   strength: strong
@@ -484,16 +484,16 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_linux_machines
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: cicd_linux_machines
     action: get_one
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  note: 回查 data.name 是否等于写入值
 - tool: cicd_linux_machines
   action: create_one
   strength: weak
@@ -539,16 +539,16 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_param_templates
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: cicd_param_templates
     action: get
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  note: 回查 data.name 是否等于写入值
 - tool: cicd_param_templates
   action: delete
   strength: strong
@@ -574,16 +574,16 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_repos
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: cicd_repos
     action: get_one
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.c_name
+    equals_from_body: c_name
+  note: 回查 data.c_name 是否等于写入值
 - tool: cicd_repos
   action: delete
   strength: strong
@@ -1021,16 +1021,16 @@ rules:
   note: 同步/重载后列表接口仍正常
 - tool: rbac_menus
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: rbac_menus
     action: get
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.menu_name
+    equals_from_body: menu_name
+  note: 回查 data.menu_name 是否等于写入值
 - tool: rbac_menus
   action: delete
   strength: strong
@@ -1077,29 +1077,28 @@ rules:
   note: 删除后回查，期望 404
 - tool: rbac_positions
   action: create
-  strength: medium
+  strength: strong
   then:
     tool: rbac_positions
-    action: get
-    id_from_result: true
-    id_path: data.id
+    action: list
   expect:
     http_status: 200
-    json_path: data.id
-    equals_from_result_id: data.id
-  note: 用创建返回的 id 回查该对象，id 必须一致
+    list_path: data.records
+    list_field: position_name
+    from_body: position_name
+  note: 回查列表里是否出现 position_name（字段名已用真实数据核对）
 - tool: rbac_positions
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: rbac_positions
     action: get
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.position_name
+    equals_from_body: position_name
+  note: 回查 data.position_name 是否等于写入值
 - tool: rbac_positions
   action: delete
   strength: strong

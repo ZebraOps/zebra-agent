@@ -52,9 +52,25 @@ def main() -> int:
     import urllib.request
 
     gateway = os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121")
+
+    # 口令不写死：默认 admin 在 2026-11-18 已被改掉，写死会让这里静默探不到任何结构
+    # （表现是 list_shapes 全是空 keys，然后生成的规则全是 weak）。
+    secrets = ROOT / "deploy" / "local" / "secrets.env"
+    if secrets.exists():
+        for line in secrets.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip())
+    user = os.environ.get("ADMIN_USER", "admin")
+    pwd = os.environ.get("ADMIN_PASS")
+    if not pwd:
+        print("缺少 ADMIN_PASS（deploy/local/secrets.env），无法探测真实结构")
+        return 2
+
     tk = json.loads(urllib.request.urlopen(urllib.request.Request(
         f"{gateway}/rbac/login/access-token",
-        data=json.dumps({"username": "admin", "password": "admin"}).encode(),
+        data=json.dumps({"username": user, "password": pwd}).encode(),
         headers={"Content-Type": "application/json"}, ), timeout=20).read())["data"]["token"]
 
     catalog = yaml.safe_load((ROOT / "tools" / "catalog.yaml").read_text(encoding="utf-8"))

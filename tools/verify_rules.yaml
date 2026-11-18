@@ -152,3 +152,117 @@ rules:
       list_field: "org_id"
       from_body: "org_id"
     note: 回查该用户的组织列表里出现刚绑定的 org_id
+  # ── 角色绑定（请求体直接是 JSON 数组 [1,2,3]）─────────────────────────────
+  # 回查该角色的绑定列表，必须出现请求体里的每个 id。
+  # 之前这些是「子列表非空」——只要有一个绑定就算过，等于没验。
+  - tool: rbac_roles
+    action: create_components
+    then: { tool: rbac_roles, action: get_components, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_any_from_body_list: { list_path: "data", list_field: "component_id" }
+  - tool: rbac_roles
+    action: create_functions
+    then: { tool: rbac_roles, action: get_functions, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_any_from_body_list: { list_path: "data", list_field: "func_id" }
+  - tool: rbac_roles
+    action: create_menus
+    then: { tool: rbac_roles, action: get_menus, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_any_from_body_list: { list_path: "data", list_field: "menu_id" }
+  - tool: rbac_roles
+    action: create_users
+    then: { tool: rbac_roles, action: get_users, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_any_from_body_list: { list_path: "data", list_field: "user_id" }
+  - tool: rbac_users
+    action: create_roles
+    then: { tool: rbac_users, action: get_roles, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_any_from_body_list: { list_path: "data", list_field: "role_id" }
+
+  # ── 删除类：回查列表里不该再出现这个 id ───────────────────────────────────
+  - tool: gateway_admin
+    action: delete_one
+    then: { tool: gateway_admin, action: list_routes }
+    expect:
+      http_status: 200
+      list_not_contains_from_params: { list_path: "data", list_field: "ID", param: "id" }
+  - tool: gateway_admin
+    action: delete_one_2
+    then: { tool: gateway_admin, action: list_whitelists }
+    expect:
+      http_status: 200
+      list_not_contains_from_params: { list_path: "data", list_field: "ID", param: "id" }
+  # ── 解绑（请求体是 JSON 数组）：解绑后列表里不该再有这些 id ─────────────────
+  - tool: rbac_roles
+    action: delete_components
+    then: { tool: rbac_roles, action: get_components, params_from: path }
+    expect:
+      http_status: 200
+      list_not_contains_any_from_body_list: { list_path: "data", list_field: "component_id" }
+  - tool: rbac_roles
+    action: delete_functions
+    then: { tool: rbac_roles, action: get_functions, params_from: path }
+    expect:
+      http_status: 200
+      list_not_contains_any_from_body_list: { list_path: "data", list_field: "func_id" }
+  - tool: rbac_roles
+    action: delete_menus
+    then: { tool: rbac_roles, action: get_menus, params_from: path }
+    expect:
+      http_status: 200
+      list_not_contains_any_from_body_list: { list_path: "data", list_field: "menu_id" }
+  - tool: rbac_roles
+    action: delete_users
+    then: { tool: rbac_roles, action: get_users, params_from: path }
+    expect:
+      http_status: 200
+      list_not_contains_any_from_body_list: { list_path: "data", list_field: "user_id" }
+  - tool: rbac_users
+    action: delete_roles
+    then: { tool: rbac_users, action: get_roles, params_from: path }
+    expect:
+      http_status: 200
+      list_not_contains_any_from_body_list: { list_path: "data", list_field: "role_id" }
+
+  # 用户分配角色：body 是 [role_id,...]，回查该用户的角色列表必须都出现
+  - tool: rbac_users
+    action: update_roles
+    then: { tool: rbac_users, action: get_roles, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_any_from_body_list: { list_path: "data", list_field: "role_id" }
+
+  # ── 列表里能定位到那条记录时，改字段级断言（不只「对象还在」）──────────────
+  - tool: cicd_git_servers
+    action: delete
+    then: { tool: cicd_git_servers, action: list, params_from: path }
+    expect:
+      http_status: 200
+      list_not_contains_from_params: { list_path: "data.records", list_field: "id", param: "id" }
+  - tool: cicd_git_servers
+    action: update
+    then: { tool: cicd_git_servers, action: list }
+    expect:
+      http_status: 200
+      list_item_equals_from_body:
+        list_path: "data.records"
+        match_field: "id"
+        match_from_param: "id"
+        fields: ["name", "description"]
+  - tool: gateway_admin
+    action: update
+    then: { tool: gateway_admin, action: list_routes }
+    expect:
+      http_status: 200
+      list_item_equals_from_body:
+        list_path: "data"
+        match_field: "ID"
+        match_from_param: "id"
+        fields: ["prefix", "target"]

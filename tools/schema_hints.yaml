@@ -398,3 +398,25 @@ hints:
   cicd_k8s_diagnostics.get:
     query: [namespace, workload, workload_kind]
     note: 路径 id = 集群 ID；回答工作负载异常前先取它
+
+  # ── CICD 更新类：只补「请求体字段名」，让生成器能和详情字段对上的做字段级断言 ──
+  # 字段名来自 ZebraCICD/internal/model 里的 Request/模型结构体（json tag），
+  # 不是猜的；对不上时生成器会自然退回「对象仍可读」，不会写出假断言。
+  cicd_applications.update_one:
+    body_fields: [repo_id, c_name, e_name, listen_port, health_check_type, health_check_url, description]
+  cicd_applications.update_one_2:
+    body_fields: [application_id, environment_id, build_source, release_prefix, description, k8s_namespace]
+  cicd_repos.update:
+    body_fields: [repo_number, c_name, e_name, repo_url, repo_manager, repo_department, repo_language, repo_desc]
+  cicd_languages.update:
+    body_fields: [name, display_name, icon, status, sort_order, description]
+  cicd_environments.update:
+    body_fields: [name, description, type, status, config]
+  cicd_param_templates.update:
+    body_fields: [name, kind, description]
+  cicd_image_registries.update:
+    body_fields: [name, url, pull_url, push_url, username, password, description]
+  cicd_k8s_cluster.update:
+    body_fields: [name, description, api_server, skip_verify]
+  cicd_linux_machines.update:
+    body_fields: [name, description, host, port, username, auth_type]

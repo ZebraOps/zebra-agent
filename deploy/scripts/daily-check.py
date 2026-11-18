@@ -19,7 +19,27 @@ import urllib.request
 
 AGENT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHECK_ALL = os.path.join(AGENT, "deploy", "scripts", "check-all.py")
+LIVE_VERIFY = os.path.join(AGENT, "deploy", "scripts", "verify-rules-live.py")
 BASE = os.environ.get("BASE", "http://127.0.0.1:4120")
+SECRETS = os.path.join(AGENT, "deploy", "local", "secrets.env")
+
+
+def load_secrets() -> None:
+    """把 deploy/local/secrets.env 灌进环境变量。
+
+    为什么必须有这一步：权限矩阵和活环境验证都要用 admin 登录，
+    而登录口令从 2026-11-18 起不再是默认的 admin（被改过）。
+    口令只存在这个 gitignored 文件里，脚本不写死——写死会在换口令那天
+    让 08:00 自检静默变红（11-18 那次就是这么红的）。
+    """
+    if not os.path.exists(SECRETS):
+        return
+    for line in open(SECRETS, encoding="utf-8"):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip())
 
 
 def stack_alive() -> bool:
@@ -32,7 +52,33 @@ def stack_alive() -> bool:
         return False
 
 
+def run_live_verify() -> tuple[str, str]:
+    """活环境验证：真写一次 → 回查 → 判定。
+
+    返回 (状态, 一行摘要)。状态取 ✅ / ❌ / ⏭。
+    没配口令时返回 ⏭ —— 不能因为缺凭据就让整轮自检变红，
+    但也不能假装通过（那样等于把「没验」当「验过了」）。
+    """
+    if not os.environ.get("ADMIN_PASS"):
+        return "⏭", "活环境验证    跳过（secrets.env 里没有 ADMIN_PASS）"
+    py = sys.executable
+    try:
+        p = subprocess.run([py, LIVE_VERIFY, "--password", os.environ["ADMIN_PASS"]],
+                           cwd=AGENT, capture_output=True, text=True,
+                           encoding="utf-8", errors="ignore", timeout=180)
+    except subprocess.TimeoutExpired:
+        return "❌", "活环境验证    超时（>180s）"
+    out = (p.stdout or "") + (p.stderr or "")
+    if p.returncode == 0:
+        passed = [ln for ln in out.splitlines() if ln.strip().startswith("✅") and "验证" in ln]
+        return "✅", f"活环境验证    {len(passed)} 条规则 verified"
+    tail = [ln for ln in out.splitlines() if ln.strip()][-2:]
+    return "❌", "活环境验证    " + (" / ".join(t.strip()[:80] for t in tail) or "失败")
+
+
 def main() -> int:
+    load_secrets()
+
     if not stack_alive():
         print("⚠️ ZebraOps 每日自检跳过：本地栈没起来（%s 不可达）" % BASE)
         print("   处理：运行 deploy/local/start-hidden.ps1 后手动跑一次 check-all")
@@ -58,14 +104,24 @@ def main() -> int:
     ok_count = len(rows) - len(fails)
     total = len(rows)
 
+    # 活环境验证（真写一次 + 回查）：静态检查证明不了「规则在真实接口上成立」
+    live_state, live_line = run_live_verify()
+    if live_state == "❌":
+        fails.append(live_line)
+        total += 1
+    elif live_state == "⏭":
+        total += 1
+
     if code == 0 and not fails:
         print(f"✅ ZebraOps 自检全绿（{ok_count}/{total} 项，{sec:.0f}s）")
         for ln in rows:
             print("   " + ln.split("  ")[0])
+        print("   " + live_line)
         return 0
 
     # 有失败：结论 + 失败项 + 该项的最后几行
     print(f"❌ ZebraOps 自检有 {len(fails)} 项失败（{ok_count}/{total} 通过，{sec:.0f}s）")
+    print("   " + live_line)
     print()
     for f in fails:
         print(f.replace("❌ ", "• ", 1))

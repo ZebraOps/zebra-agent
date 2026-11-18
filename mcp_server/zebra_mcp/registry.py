@@ -242,6 +242,43 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
                     ok = False
                     reasons.append(f"{match_field}={match_val} 的 {field}={item.get(field)!r} 期望 {want!r}")
 
+    # 解绑类（请求体是 JSON 数组）：解绑后回查列表里**不该再出现**这些 id
+    if expect.get("list_not_contains_any_from_body_list"):
+        spec = expect["list_not_contains_any_from_body_list"]
+        items = _dig(resp_body, spec.get("list_path") or "data")
+        gone = request_body if isinstance(request_body, list) else []
+        field = spec.get("list_field")
+        if field:
+            got = {str(it.get(field)) for it in items if isinstance(it, dict)} if isinstance(items, list) else set()
+        else:
+            got = {str(it) for it in items} if isinstance(items, list) else set()
+        still = [str(i) for i in gone if str(i) in got]
+        if not gone:
+            ok = False
+            reasons.append("请求体为空数组，无法验证解绑")
+        elif still:
+            ok = False
+            reasons.append(f"解绑后仍存在 {', '.join(still[:5])}")
+
+    # 绑定类（请求体就是一个 JSON 数组）：RBAC 的角色绑定接口 body 直接是 [1,2,3]，
+    # 没有字段名可写，所以单独一种断言：body 里每个 id 都必须在回查列表里出现
+    if expect.get("list_contains_any_from_body_list"):
+        spec = expect["list_contains_any_from_body_list"]
+        items = _dig(resp_body, spec.get("list_path") or "data")
+        want = request_body if isinstance(request_body, list) else []
+        field = spec.get("list_field")
+        if field:
+            got = {str(it.get(field)) for it in items if isinstance(it, dict)} if isinstance(items, list) else set()
+        else:
+            got = {str(it) for it in items} if isinstance(items, list) else set()
+        missing = [str(i) for i in want if str(i) not in got]
+        if not want:
+            ok = False
+            reasons.append("请求体为空数组，无法验证绑定")
+        elif missing:
+            ok = False
+            reasons.append(f"回查列表缺少 {', '.join(missing[:5])}")
+
     # 绑定类：请求体传的是 id 列表（如 role 的 repo_ids），回查列表必须**全部**包含
     # 只比 path 参数不够用——分配类接口的 id 在 body 里，不在路径里。
     spec = expect.get("list_contains_any_from_body")

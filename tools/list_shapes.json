@@ -11,20 +11,153 @@
   },
   "cicd_applications.list_applications": {
     "status": 200,
+    "list_path": "data",
+    "keys": [
+      "build_param_template_id",
+      "c_name",
+      "created_at",
+      "deployment_count",
+      "deployment_param_template_id",
+      "description",
+      "e_name",
+      "harbor_project",
+      "health_check_body_contains",
+      "health_check_expected_status",
+      "health_check_headers",
+      "health_check_type",
+      "health_check_url",
+      "id",
+      "image_name",
+      "listen_port",
+      "publish_blockers",
+      "repo_id",
+      "updated_at"
+    ]
+  },
+  "cicd_audit_logs.list_audit-logs": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "action",
+      "client_ip",
+      "cluster_id",
+      "created_at",
+      "detail",
+      "id",
+      "namespace",
+      "result",
+      "server_id",
+      "target",
+      "target_kind",
+      "user"
+    ]
+  },
+  "cicd_audit_logs.list_actions": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_deploys.list_deploys": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "batch_id",
+      "batch_on_failure",
+      "batch_seq",
+      "build_params",
+      "changes",
+      "created_at",
+      "deploy_params",
+      "deployment_name",
+      "env_id",
+      "finished_at",
+      "git_ref",
+      "harbor_project",
+      "id",
+      "image_digest",
+      "image_name",
+      "image_tag",
+      "jenkins_build_number",
+      "jenkins_job_name",
+      "k8s_cluster_id",
+      "k8s_namespace",
+      "log_path",
+      "message",
+      "operator",
+      "project_id",
+      "rollback_from",
+      "skip_build",
+      "started_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "cicd_deploys.list_git-refs": {
+    "status": 200,
+    "list_path": null,
+    "keys": []
+  },
+  "cicd_deploys.list_preflight": {
+    "status": 200,
     "list_path": null,
     "keys": []
   },
   "cicd_environments.list": {
     "status": 200,
-    "list_path": null,
-    "keys": []
+    "list_path": "data.records",
+    "keys": [
+      "config",
+      "created_at",
+      "description",
+      "id",
+      "name",
+      "status",
+      "type",
+      "updated_at"
+    ]
+  },
+  "cicd_git_servers.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "api_url",
+      "created_at",
+      "default_branch",
+      "deploy_type",
+      "description",
+      "has_token",
+      "id",
+      "insecure_skip_verify",
+      "last_test_at",
+      "last_test_msg",
+      "last_test_ok",
+      "name",
+      "platform",
+      "status",
+      "token",
+      "updated_at",
+      "username",
+      "web_url"
+    ]
   },
   "cicd_image_registries.list": {
     "status": 200,
-    "list_path": null,
-    "keys": []
+    "list_path": "data.records",
+    "keys": [
+      "created_at",
+      "description",
+      "has_credential",
+      "id",
+      "name",
+      "password",
+      "pull_url",
+      "push_url",
+      "updated_at",
+      "url",
+      "username"
+    ]
   },
-  "cicd_k8s.list": {
+  "cicd_k8s_clusters.list_clusters": {
     "status": 200,
     "list_path": "data.records",
     "keys": [
@@ -36,6 +169,7 @@
       "description",
       "enabled",
       "environment",
+      "has_credential",
       "id",
       "is_active",
       "name",
@@ -46,23 +180,96 @@
       "vendor"
     ]
   },
+  "cicd_k8s_clusters.list_health": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "cpu_alloc_percent",
+      "environment",
+      "id",
+      "mem_alloc_percent",
+      "name",
+      "nodes_ready",
+      "nodes_total",
+      "pods_running",
+      "pods_total",
+      "reachable",
+      "status",
+      "vendor",
+      "version",
+      "workloads_degraded",
+      "workloads_down"
+    ]
+  },
   "cicd_languages.list": {
-    "status": 200,
-    "list_path": null,
-    "keys": []
-  },
-  "cicd_linux_machines.list": {
-    "status": 200,
-    "list_path": null,
-    "keys": []
-  },
-  "cicd_repos.list": {
     "status": 200,
     "list_path": "data.records",
     "keys": [
+      "created_at",
+      "description",
+      "display_name",
+      "icon",
+      "id",
+      "name",
+      "sort_order",
+      "status",
+      "updated_at"
+    ]
+  },
+  "cicd_linux_machines.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "auth_type",
+      "created_at",
+      "description",
+      "has_credential",
+      "host",
+      "id",
+      "is_active",
+      "name",
+      "password",
+      "port",
+      "private_key",
+      "updated_at",
+      "username"
+    ]
+  },
+  "cicd_param_templates.list": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "created_at",
+      "creator",
+      "description",
+      "id",
+      "items",
+      "kind",
+      "name",
+      "updated_at",
+      "updater"
+    ]
+  },
+  "cicd_repos.list_repos": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "app_count",
+      "build_param_template_id",
+      "build_template_id",
+      "build_template_name",
       "c_name",
       "created_at",
+      "default_branch",
+      "deployment_param_template_id",
+      "deployment_template_id",
+      "deployment_template_name",
       "e_name",
+      "external_id",
+      "external_path",
+      "git_server_id",
+      "git_server_name",
+      "git_server_platform",
       "id",
       "platform",
       "repo_build_path",
@@ -77,15 +284,63 @@
       "updated_at"
     ]
   },
-  "cicd_templates.list_build": {
+  "cicd_repos.list_departments": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "count",
+      "name"
+    ]
+  },
+  "cicd_stats.list_deploys": {
     "status": 200,
     "list_path": null,
     "keys": []
   },
+  "cicd_stats.list_by-operator": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "failed",
+      "operator",
+      "success",
+      "total"
+    ]
+  },
+  "cicd_templates.list_build": {
+    "status": 200,
+    "list_path": "data.records",
+    "keys": [
+      "created_at",
+      "creator",
+      "dockerfile",
+      "id",
+      "language",
+      "name",
+      "pipeline",
+      "updated_at",
+      "updater"
+    ]
+  },
   "cicd_templates.list_deployment": {
     "status": 200,
-    "list_path": null,
-    "keys": []
+    "list_path": "data.records",
+    "keys": [
+      "content",
+      "created_at",
+      "creator",
+      "description",
+      "display_name",
+      "id",
+      "name",
+      "parameters",
+      "status",
+      "template_type",
+      "updated_at",
+      "updater",
+      "variables",
+      "version"
+    ]
   },
   "cicd_vendors.list": {
     "status": 200,
@@ -244,8 +499,15 @@
   },
   "rbac_positions.list": {
     "status": 200,
-    "list_path": null,
-    "keys": []
+    "list_path": "data.records",
+    "keys": [
+      "ctime",
+      "description",
+      "position_code",
+      "position_id",
+      "position_name",
+      "utime"
+    ]
   },
   "rbac_roles.list": {
     "status": 200,
@@ -295,35 +557,196 @@
       "wechat_userid"
     ]
   },
-  "cicd_k8s.get_one": {
+  "cicd_applications.get_one_2": {
     "status": 200,
     "list_path": "data",
     "keys": [
-      "api_server",
-      "ca_cert",
-      "client_cert",
-      "client_key",
+      "build_param_template_id",
+      "c_name",
+      "created_at",
+      "deployment_param_template_id",
+      "deployments",
+      "description",
+      "e_name",
+      "harbor_project",
+      "health_check_body_contains",
+      "health_check_expected_status",
+      "health_check_headers",
+      "health_check_type",
+      "health_check_url",
+      "id",
+      "image_name",
+      "listen_port",
+      "repo",
+      "repo_id",
+      "updated_at"
+    ]
+  },
+  "cicd_deploys.get_one": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "batch_id",
+      "batch_on_failure",
+      "batch_seq",
+      "build_params",
+      "changes",
+      "created_at",
+      "deploy_params",
+      "deployment_name",
+      "env_id",
+      "finished_at",
+      "git_ref",
+      "harbor_project",
+      "id",
+      "image_digest",
+      "image_name",
+      "image_tag",
+      "jenkins_build_number",
+      "jenkins_job_name",
+      "k8s_cluster_id",
+      "k8s_namespace",
+      "log_path",
+      "message",
+      "operator",
+      "project_id",
+      "rollback_from",
+      "skip_build",
+      "started_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "cicd_deploys.get_previous-success": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "batch_id",
+      "batch_on_failure",
+      "batch_seq",
+      "build_params",
+      "changes",
+      "created_at",
+      "deploy_params",
+      "deployment_name",
+      "env_id",
+      "finished_at",
+      "git_ref",
+      "harbor_project",
+      "id",
+      "image_digest",
+      "image_name",
+      "image_tag",
+      "jenkins_build_number",
+      "jenkins_job_name",
+      "k8s_cluster_id",
+      "k8s_namespace",
+      "log_path",
+      "message",
+      "operator",
+      "project_id",
+      "rollback_from",
+      "skip_build",
+      "started_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "cicd_environments.get": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "config",
       "created_at",
       "description",
-      "enabled",
-      "environment",
+      "id",
+      "name",
+      "status",
+      "type",
+      "updated_at"
+    ]
+  },
+  "cicd_image_registries.get": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "created_at",
+      "description",
+      "has_credential",
+      "id",
+      "name",
+      "password",
+      "pull_url",
+      "push_url",
+      "updated_at",
+      "url",
+      "username"
+    ]
+  },
+  "cicd_languages.get": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "created_at",
+      "description",
+      "display_name",
+      "icon",
+      "id",
+      "name",
+      "sort_order",
+      "status",
+      "updated_at"
+    ]
+  },
+  "cicd_linux_machines.get_one": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "auth_type",
+      "created_at",
+      "description",
+      "has_credential",
+      "host",
       "id",
       "is_active",
       "name",
-      "namespace",
-      "skip_verify",
-      "token",
+      "password",
+      "port",
+      "private_key",
       "updated_at",
-      "vendor"
+      "username"
+    ]
+  },
+  "cicd_param_templates.get": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "created_at",
+      "creator",
+      "description",
+      "id",
+      "items",
+      "kind",
+      "name",
+      "updated_at",
+      "updater"
     ]
   },
   "cicd_repos.get_one": {
     "status": 200,
     "list_path": "data",
     "keys": [
+      "build_param_template_id",
+      "build_template_id",
       "c_name",
       "created_at",
+      "default_branch",
+      "deployment_param_template_id",
+      "deployment_template_id",
       "e_name",
+      "external_id",
+      "external_path",
+      "git_server_id",
       "id",
       "platform",
       "repo_build_path",
@@ -336,6 +759,57 @@
       "repo_ssh_url",
       "repo_url",
       "updated_at"
+    ]
+  },
+  "cicd_repos.get_detail": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "applications",
+      "repo"
+    ]
+  },
+  "cicd_templates.get_one": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "created_at",
+      "creator",
+      "dockerfile",
+      "id",
+      "language",
+      "name",
+      "pipeline",
+      "updated_at",
+      "updater"
+    ]
+  },
+  "cicd_templates.get_history": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "records",
+      "total"
+    ]
+  },
+  "cicd_templates.get_one_2": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "content",
+      "created_at",
+      "creator",
+      "description",
+      "display_name",
+      "id",
+      "name",
+      "parameters",
+      "status",
+      "template_type",
+      "updated_at",
+      "updater",
+      "variables",
+      "version"
     ]
   },
   "rbac_components.get": {
@@ -391,6 +865,34 @@
       "utime"
     ]
   },
+  "rbac_menus.get": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "ctime",
+      "icon",
+      "menu_id",
+      "menu_key",
+      "menu_name",
+      "order_num",
+      "parent_id",
+      "path",
+      "status",
+      "utime"
+    ]
+  },
+  "rbac_positions.get": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "ctime",
+      "description",
+      "position_code",
+      "position_id",
+      "position_name",
+      "utime"
+    ]
+  },
   "rbac_roles.get_one": {
     "status": 200,
     "list_path": "data",
@@ -404,6 +906,13 @@
       "role_name",
       "status",
       "utime"
+    ]
+  },
+  "rbac_roles.get_repos": {
+    "status": 200,
+    "list_path": "data",
+    "keys": [
+      "repo_ids"
     ]
   },
   "rbac_users.get_one": {
