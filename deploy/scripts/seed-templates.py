@@ -41,7 +41,9 @@ spec:
       containers:
         - name: app
           image: "{{REGISTRY}}/{{HARBOR_PROJECT}}/{{IMAGE_NAME}}:{{IMAGE_TAG}}"
-          imagePullPolicy: IfNotPresent
+          # Always：同一个 tag 可以被重复推送覆盖，IfNotPresent 会让节点继续用旧镜像，
+          # 表现为「流水线明明成功了，线上还是旧代码」。代价是每次启动都问一次 registry。
+          imagePullPolicy: Always
           ports:
             - containerPort: {{SERVICE_PORT}}
           resources:

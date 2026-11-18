@@ -3,8 +3,8 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-18 23:49
-- 后端路由：**157** 条（ZebraCICD）
+- 生成时间：2026-11-19 00:37
+- 后端路由：**167** 条（ZebraCICD）
 - 权限点：**257** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
 - 菜单：**50** 个（RBAC menus）
@@ -158,10 +158,14 @@
 | 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/k8s/clusters/{id}` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/configmaps` | ✅ |
+| 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/configmaps/versions/{vid}/restore` | ❌ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/configmaps/{name}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}/configmaps/{name}` | ✅ |
+| 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/configmaps/{name}/versions` | ❌ |
 | 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/connect` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/cronjobs` | ✅ |
+| 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/cronjobs/{name}/suspend` | ❌ |
+| 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/cronjobs/{name}/trigger` | ❌ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/deployments/{name}` | ✅ |
 | 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/deployments/{name}/restart` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/diagnose-context` | ✅ |
@@ -169,10 +173,12 @@
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/hpas` | ✅ |
 | 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}/hpas/{name}` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/jobs` | ✅ |
+| 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/jobs/{job}/logs` | ❌ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/namespaces` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/nodes` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/overview` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/pods` | ✅ |
+| 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/pods/batch-delete` | ❌ |
 | 基础设施 | DELETE | `/cicd/api/k8s/clusters/{id}/pods/{namespace}/{name}` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/pods/{pod}/download` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/pods/{pod}/events` | ✅ |
@@ -182,8 +188,10 @@
 | 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/pods/{pod}/upload` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/pvcs` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/secrets` | ✅ |
+| 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/secrets/versions/{vid}/restore` | ❌ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/secrets/{name}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}/secrets/{name}` | ✅ |
+| 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/secrets/{name}/versions` | ❌ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/workloads` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/pods` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/resources` | ✅ |
@@ -216,6 +224,8 @@
 | 基础设施 | GET | `/cicd/api/param-templates/{id}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/param-templates/{id}` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/param-templates/{id}` | ✅ |
+| 基础设施 | GET | `/cicd/api/param-templates/{id}/history` | ❌ |
+| 基础设施 | POST | `/cicd/api/param-templates/{id}/history/{historyId}/restore` | ❌ |
 | 基础设施 | GET | `/cicd/api/servers/{id}/containers/{containerID}/attach` | ✅ |
 | 基础设施 | POST | `/cicd/api/servers/{id}/containers/{containerID}/exec` | ✅ |
 | 基础设施 | GET | `/cicd/api/stats/deploys` | ✅ |
@@ -313,6 +323,17 @@
 
 ## 4. 覆盖缺口
 
+- **10 条路由没有对应权限点**（普通用户访问会被拒）：
+  - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/suspend`
+  - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/trigger`
+  - `POST /cicd/api/k8s/clusters/{id}/configmaps/versions/{vid}/restore`
+  - `POST /cicd/api/k8s/clusters/{id}/pods/batch-delete`
+  - `POST /cicd/api/k8s/clusters/{id}/secrets/versions/{vid}/restore`
+  - `POST /cicd/api/param-templates/{id}/history/{historyId}/restore`
+  - `GET /cicd/api/k8s/clusters/{id}/configmaps/{name}/versions`
+  - `GET /cicd/api/k8s/clusters/{id}/secrets/{name}/versions`
+  - `GET /cicd/api/k8s/clusters/{id}/jobs/{job}/logs`
+  - `GET /cicd/api/param-templates/{id}/history`
 - **6 条前端路由没有菜单入口**（只能靠 URL 直达）：
   - `/publish/projects`
   - `/publish/projects/:id`
