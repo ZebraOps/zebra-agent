@@ -31,6 +31,16 @@ PY="$(detect_py || true)"
 if [ -z "$PY" ]; then echo "❌ 找不到可用的 python（试试 PY=/path/to/python）"; exit 2; fi
 FAILED=0
 
+# 自检脚本需要一个能登录的账号。口令只在 deploy/local/secrets.env（已 gitignore），
+# 不写死在这里——写死的结果是：口令一换，闸门永远红在「用户名或密码错误」，
+# 而真正要检查的项目一条都没跑。
+_SECRETS="$(dirname "$0")/../local/secrets.env"
+if [ -f "$_SECRETS" ]; then
+  # shellcheck disable=SC1090
+  set -a; . "$_SECRETS"; set +a
+fi
+export ADMIN_USER="${ADMIN_USER:-admin}"
+
 step() { printf '\n▶ %s\n' "$1"; }
 fail() { printf '❌ %s\n' "$1"; FAILED=1; }
 
