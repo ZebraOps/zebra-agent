@@ -36,6 +36,10 @@ services:
       ZEBRA_GW_APP_RBACURL: http://host.docker.internal:4122
       # 内网穿透进来的前端来源，必须加进 CORS 白名单，否则浏览器请求被 403（空 body + Vary: Origin）
       ZEBRA_GW_APP_ALLOWORIGINS: https://zebra.zops.org.cn
+      # 访问日志分级保留：读请求短、写请求长（写操作才是审计要找的东西）。
+      # 写保留期小于读保留期时程序会自动抬到相同值，避免「配置变更记录先消失」。
+      ZEBRA_ACCESS_LOG_KEEP_DAYS: "30"
+      ZEBRA_ACCESS_LOG_KEEP_DAYS_WRITE: "180"
       ZEBRA_GW_APP_DATABASEURL: postgres://zebra:${PG_PASSWORD}@zebra-pg:5432/zebra_gateway?sslmode=disable
       # RBAC 改完权限后调 /__internal/purge-auth-cache 用的内部令牌
       ZEBRA_INTERNAL_TOKEN: ${ZEBRA_INTERNAL_TOKEN}
