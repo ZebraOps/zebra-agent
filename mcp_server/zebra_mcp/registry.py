@@ -198,6 +198,23 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
             ok = False
             reasons.append(f"{path}={got!r} 期望写入值 {want!r}")
 
+    # 绑定类：请求体传的是 id 列表（如 role 的 repo_ids），回查列表必须**全部**包含
+    # 只比 path 参数不够用——分配类接口的 id 在 body 里，不在路径里。
+    spec = expect.get("list_contains_any_from_body")
+    if spec:
+        items = _dig(resp_body, spec.get("list_path") or "data")
+        want_ids = (request_body or {}).get(spec.get("body_field") or "")
+        if not isinstance(items, list) or not isinstance(want_ids, list):
+            ok = False
+            reasons.append(f"{spec.get('list_path')} 或请求体 {spec.get('body_field')} 不是列表")
+        else:
+            field = spec.get("list_field")
+            got_ids = {str(it.get(field)) for it in items if isinstance(it, dict)}
+            missing = [str(i) for i in want_ids if str(i) not in got_ids]
+            if missing:
+                ok = False
+                reasons.append(f"回查列表缺少 {field}：{missing}")
+
     # 创建类：回查列表里必须出现这个名字（等于请求体里的某字段）
     lp = expect.get("list_path")
     if lp:

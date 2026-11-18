@@ -46,6 +46,14 @@ UNVERIFIABLE = {
     ("cicd_servers", "exec"): "在容器里执行命令，效果只在命令输出里，接口没有可回查的状态",
     ("cicd_k8s", "connect"): "建立连接是瞬时动作，集群状态没有字段可断言",
     ("cicd_linux_machines", "connect"): "建立连接是瞬时动作，机器状态没有字段可断言",
+    ("rbac_users", "create_password"): "改密码是只写不读的接口：没有任何读接口能证明新口令生效，"
+                                       "唯一证据是拿新口令重新登录（会污染登录态），不适合自动验证",
+    ("cicd_k8s_pods", "exec"): "在 Pod 里执行命令，效果只在命令输出里，接口没有可回查的状态",
+    ("cicd_k8s_cluster", "connect"): "建立连接是瞬时动作，集群状态没有字段可断言",
+    ("rbac_user_organizations", "create"): "读接口要 user_id、写接口把 user_id 放 body，"
+                                           "现有规则引擎只能把 path 参数传给回查动作，无法拼出查询",
+    ("rbac_user_organizations", "update"): "同上：按 user_org_id 写，但读接口按 user_id 查，参数不同源",
+    ("rbac_user_organizations", "delete"): "同上：按 user_org_id 写，但读接口按 user_id 查，参数不同源",
 }
 
 
@@ -132,11 +140,17 @@ def build() -> tuple[list[dict], list[dict]]:
                                   "expect": {"http_status": 200, "json_path": "data",
                                              "must_be_non_empty": True},
                                   "note": "对象仍可读（未做字段级断言）"})
-                else:
+                elif first_list:
                     rules.append({"tool": name, "action": a["id"], "strength": "weak",
-                                  "then": {"tool": name, "action": first_list or ""},
+                                  "then": {"tool": name, "action": first_list},
                                   "expect": {"http_status": 200},
-                                  "note": "没有单条查询接口"})
+                                  "note": "没有单条查询接口，只确认列表仍可用"})
+                else:
+                    # 一个可回查的读动作都没有：如实标成不可验证。
+                    # 之前这里会产出 then.action="" 的规则——运行时永远匹配不上，
+                    # 等于「看起来有规则、实际什么都没验」，比没有规则更糟。
+                    skipped.append({"tool": name, "action": a["id"],
+                                    "reason": "该资源没有任何可回查的读接口"})
                 continue
 
             # ---------- POST ----------

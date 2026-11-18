@@ -224,7 +224,7 @@ rules:
     action: list
   expect:
     http_status: 200
-  note: 没有单条查询接口
+  note: 没有单条查询接口，只确认列表仍可用
 - tool: cicd_git_servers
   action: create_import-repos
   strength: weak
@@ -320,15 +320,6 @@ rules:
     must_be_non_empty: true
   note: 对象仍可读（未做字段级断言）
 - tool: cicd_k8s_cluster
-  action: connect
-  strength: weak
-  then:
-    tool: cicd_k8s_cluster
-    action: ''
-  expect:
-    http_status: 200
-  note: 没有子列表可回查
-- tool: cicd_k8s_cluster
   action: create
   strength: weak
   then:
@@ -390,15 +381,6 @@ rules:
   expect:
     http_status: 200
   note: 没有对应查询接口，只确认列表仍可用
-- tool: cicd_k8s_pods
-  action: exec
-  strength: weak
-  then:
-    tool: cicd_k8s_pods
-    action: ''
-  expect:
-    http_status: 200
-  note: 没有子列表可回查
 - tool: cicd_k8s_secrets
   action: update
   strength: weak
@@ -766,7 +748,7 @@ rules:
     action: list_routes
   expect:
     http_status: 200
-  note: 没有单条查询接口
+  note: 没有单条查询接口，只确认列表仍可用
 - tool: gateway_admin
   action: disable
   strength: strong
@@ -1129,17 +1111,17 @@ rules:
     from_body: role_name
   note: 回查列表里是否出现 role_name（字段名已用真实数据核对）
 - tool: rbac_roles
-  action: update
-  strength: strong
+  action: update_one
+  strength: weak
   then:
     tool: rbac_roles
     action: get_one
     params_from: path
   expect:
     http_status: 200
-    json_path: data.role_name
-    equals_from_body: role_name
-  note: 回查 data.role_name 是否等于写入值
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
 - tool: rbac_roles
   action: create_components
   strength: weak
@@ -1173,6 +1155,18 @@ rules:
     http_status: 200
     must_be_non_empty: true
   note: 绑定类：子列表非空
+- tool: rbac_roles
+  action: update_repos
+  strength: weak
+  then:
+    tool: rbac_roles
+    action: get_repos
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 对象仍可读（未做字段级断言）
 - tool: rbac_roles
   action: create_users
   strength: weak
@@ -1238,35 +1232,6 @@ rules:
     http_status: 200
     must_be_non_empty: false
   note: 删除绑定：子列表仍可读（未做精确断言）
-- tool: rbac_user_organizations
-  action: create
-  strength: weak
-  then:
-    tool: rbac_user_organizations
-    action: ''
-  expect:
-    http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
-- tool: rbac_user_organizations
-  action: update
-  strength: weak
-  then:
-    tool: rbac_user_organizations
-    action: ''
-  expect:
-    http_status: 200
-  note: 没有单条查询接口
-- tool: rbac_user_organizations
-  action: delete
-  strength: weak
-  then:
-    tool: rbac_user_organizations
-    action: ''
-  expect:
-    http_status: 200
-  note: 没有对应查询接口，只确认列表仍可用
 - tool: rbac_users
   action: create_users
   strength: strong
@@ -1347,9 +1312,30 @@ rules:
     must_be_non_empty: false
   note: 删除绑定：子列表仍可读（未做精确断言）
 unverifiable:
+- tool: cicd_k8s_cluster
+  action: connect
+  reason: 建立连接是瞬时动作，集群状态没有字段可断言
+- tool: cicd_k8s_hpas
+  action: update
+  reason: 该资源没有任何可回查的读接口
+- tool: cicd_k8s_pods
+  action: exec
+  reason: 在 Pod 里执行命令，效果只在命令输出里，接口没有可回查的状态
 - tool: cicd_linux_machines
   action: connect
   reason: 建立连接是瞬时动作，机器状态没有字段可断言
 - tool: cicd_servers
   action: exec
   reason: 在容器里执行命令，效果只在命令输出里，接口没有可回查的状态
+- tool: rbac_user_organizations
+  action: create
+  reason: 读接口要 user_id、写接口把 user_id 放 body，现有规则引擎只能把 path 参数传给回查动作，无法拼出查询
+- tool: rbac_user_organizations
+  action: update
+  reason: 同上：按 user_org_id 写，但读接口按 user_id 查，参数不同源
+- tool: rbac_user_organizations
+  action: delete
+  reason: 同上：按 user_org_id 写，但读接口按 user_id 查，参数不同源
+- tool: rbac_users
+  action: create_password
+  reason: 改密码是只写不读的接口：没有任何读接口能证明新口令生效，唯一证据是拿新口令重新登录（会污染登录态），不适合自动验证

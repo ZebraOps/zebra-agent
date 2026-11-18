@@ -80,11 +80,9 @@ unit-test:
       tests/test_registry.py
       tests/test_titles.py
       tests/test_tool_focus.py
+      tests/test_verify_coverage.py
       tests/test_verify_rules.py
       tests/test_write_atomicity.py
 
-# 已知红灯（暂不进闸门，单独跟踪）：tests/test_verify_coverage.py
-#   4 个写操作没有验证规则：cicd_k8s_hpas.update / rbac_roles.update_one /
-#                            rbac_roles.update_repos / rbac_users.create_password
-#   1 条规则指向已改名的动作（rbac_roles.update → catalog 里叫 update_one）
-# 补完规则后再把它加进上面的 pytest 列表。
+# 验证规则覆盖率已进闸门（2026-11-18）：129 个写操作 = 120 条规则 + 9 条明确「不可验证」，
+# 未覆盖 0。新增写操作忘了配规则会当场红。

@@ -89,15 +89,6 @@ rules:
   expect:
     http_status: 200
   source: auto
-- tool: rbac_roles
-  action: update
-  then:
-    tool: rbac_roles
-    action: get_one
-    params_from: path
-  expect:
-    http_status: 200
-  source: auto
 - tool: rbac_users
   action: update_avatar
   then:

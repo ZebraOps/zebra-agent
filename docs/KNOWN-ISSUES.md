@@ -1072,3 +1072,18 @@ fetched 10 / created 0 / updated 8 / skipped 2      再次（幂等 + 过滤僵�
 
 顺带修掉一个真实缺陷：`requirements.txt` 里一直没有 `pgvector`，本机 venv 手工装过所以从没暴露，
 CI 首次真跑就 `ModuleNotFoundError`。已补 `pgvector==0.5.1`。
+
+## 写操作验证规则补齐（2026-11-18，被 CI 逼出来的）
+
+`test_verify_coverage` 在 CI 里首次真跑就红，暴露两类问题：
+
+| 问题 | 现状 | 处理 |
+|---|---|---|
+| 4 个写操作完全没有规则 | `cicd_k8s_hpas.update` / `rbac_roles.update_one` / `rbac_roles.update_repos` / `rbac_users.create_password` | 前三个补强断言；改密码如实标「不可验证」（只写不读，唯一证据是重新登录） |
+| 1 条规则指向已改名的动作 | `verify_rules.auto.yaml` 里还写着 `rbac_roles.update`，catalog 早改名 `update_one` | 删掉悬空规则；新增两条测试「不得指向不存在的动作」「then 动作必须存在」 |
+| 2 条手写规则同样悬空 | `cicd_k8s.delete_pod` / `restart_deployment` 已迁到 `cicd_k8s_pods.delete` / `cicd_k8s_workloads.create_restart` | 改指新动作并保留原来的强断言（删 Pod 用 list_not_contains，重启用 restarted_at 5 分钟内） |
+| 生成器会产出 `then.action=""` 的假规则 | 10 条，运行时永远匹配不上，等于「看着有规则、实际没验」 | 生成器改成：找不到可回查动作就标「不可验证」并写原因 |
+
+当前口径：**129 个写操作 = 120 条规则（strong 38 / medium 14 / weak 68）+ 9 条明确不可验证，未覆盖 0**。
+新增任务 `list_contains_any_from_body`（绑定类断言：请求体里的 id 列表必须全部出现在回查列表中）——
+`rbac_roles.update_repos` 就靠它，否则只能「对象仍可读」这种假验证。

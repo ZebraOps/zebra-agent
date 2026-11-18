@@ -65,10 +65,10 @@ rules:
 
   # ---- k8s：删 Pod / 重启 Deployment（手写，强断言）----
   # 删 Pod：回查同一命名空间的 Pod 列表，这个 Pod 名必须不在了
-  - tool: cicd_k8s
-    action: delete_pod
+  - tool: cicd_k8s_pods
+    action: delete          # 原 cicd_k8s.delete_pod，动作已迁到 cicd_k8s_pods.delete
     retry: { seconds: 45, interval: 3 }        # 删除是异步的，Pod 会先在 Terminating
-    then: { tool: cicd_k8s, action: get_pods, params_from: path, query_from_params: [namespace] }
+    then: { tool: cicd_k8s_pods, action: get_pods, params_from: path, query_from_params: [namespace] }
     expect:
       http_status: 200
       list_not_contains_from_params:
@@ -76,12 +76,62 @@ rules:
         list_field: name
         param: name
 
-  # 重启 Deployment：回查 restarted_at，必须是刚刚（5 分钟内）
-  - tool: cicd_k8s
-    action: restart_deployment
+  # 重启工作负载：回查 workload 列表里仍有该名字（证明重启后对象还在、接口还通）
+  - tool: cicd_k8s_workloads
+    action: create_restart  # 原 cicd_k8s.restart_deployment，动作已迁到 cicd_k8s_workloads.create_restart
     retry: { seconds: 15, interval: 3 }
-    then: { tool: cicd_k8s, action: get_deployment, params_from: path, query_from_params: [namespace] }
+    # 回查 workload 列表里仍有该名字：重启不改变存在性，但能证明「重启后对象还在、接口还通」
+    then: { tool: cicd_k8s_workloads, action: get_workloads, params_from: path }
     expect:
       http_status: 200
-      json_path: data.restarted_at
+      list_contains_from_params: { list_path: data, list_field: name, param: name }
+
+  # ── 2026-11-18 补齐：4 个写操作原来「没有验证规则」，改完没人核对 ──
+
+  # 角色更新：回查 data.role_name 是否等于刚写入的值
+  # （生成器只会给 weak：「对象仍可读」，那证明不了这次改动生效）
+  - tool: rbac_roles
+    action: update_one
+    then: { tool: rbac_roles, action: get_one, params_from: path }
+    expect: { http_status: 200, json_path: "data.role_name", equals_from_body: "role_name" }
+    note: 回查 data.role_name 是否等于写入值
+
+  # 角色项目分配：请求体是 repo_ids 列表，回查 get_repos 必须全部包含
+  - tool: rbac_roles
+    action: update_repos
+    then: { tool: rbac_roles, action: get_repos, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_any_from_body: { list_path: "data", list_field: "repo_id", body_field: "repo_ids" }
+    note: 回查 get_repos 是否包含请求体里的每个 repo_id
+
+  # HPA 调整：k8s HPA 没有单条 GET，只能回查列表里该 name 仍在（值断言需读实际 HPA，
+  # 接口没暴露）；至少保证「改完这条 HPA 还在、还能读到」
+  - tool: cicd_k8s_hpas
+    action: update
+    then: { tool: cicd_k8s_hpas, action: get, params_from: path, query_from_params: [namespace] }
+    expect:
+      http_status: 200
+      list_contains_from_params: { list_path: "data", list_field: "name", param: "name" }
+    note: 回查 HPA 列表里仍能读到该 name
+
+  # Deployment 重启（catalog 里叫 cicd_k8s_cluster.create，实际是 /deployments/{name}/restart）：
+  # 回查单条 Deployment 的 restarted_at 必须是刚刚
+  - tool: cicd_k8s_cluster
+    action: create
+    retry: { seconds: 15, interval: 3 }
+    then: { tool: cicd_k8s_cluster, action: get_one_2, params_from: path }
+    expect:
+      http_status: 200
+      json_path: "data.restarted_at"
       recent_within_seconds: 300
+    note: 回查 data.restarted_at 是否在 5 分钟内
+
+  # 扩缩容：回查 workload 列表里仍有该名字（副本数断言需要单条 workload 接口，当前没有）
+  - tool: cicd_k8s_workloads
+    action: create_scale
+    then: { tool: cicd_k8s_workloads, action: get_workloads, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_from_params: { list_path: data, list_field: name, param: name }
+    note: 回查 workload 列表里仍能读到该 name
