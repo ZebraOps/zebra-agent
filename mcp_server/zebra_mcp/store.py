@@ -206,8 +206,8 @@ class Store:
             return []
         with self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                """SELECT id, created_at, tool, args->>'action' AS action, approval_id,
-                          approved_by
+                """SELECT id, created_at, tool, args->>'action' AS action, args,
+                          approval_id, approved_by
                    FROM agent_tool_call
                    WHERE exec_state = 'inflight'
                      AND created_at < now() - (%s || ' minutes')::interval

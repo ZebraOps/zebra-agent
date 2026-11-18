@@ -76,6 +76,30 @@ def run_live_verify() -> tuple[str, str]:
     return "❌", "活环境验证    " + (" / ".join(t.strip()[:80] for t in tail) or "失败")
 
 
+def run_reconcile() -> tuple[str, str]:
+    """写操作对账：把「执行完但没补结果」的写操作按 verify 规则核对掉。
+
+    为什么每天都要跑：这类行只会在进程被 kill / 网络断在写后那一刻产生，
+    它不会自己消失，而且**看起来像「一切正常」**——账上多一条 inflight，
+    只有对账才能把它收成 done 或 unknown。
+    """
+    if not os.environ.get("ADMIN_PASS"):
+        return "⏭", "写操作对账    跳过（没有 ADMIN_PASS）"
+    try:
+        p = subprocess.run([sys.executable, "-m", "mcp_server.zebra_mcp.reconcile_cli",
+                            "--password", os.environ["ADMIN_PASS"], "--minutes", "5"],
+                           cwd=AGENT, capture_output=True, text=True,
+                           encoding="utf-8", errors="ignore", timeout=240)
+    except subprocess.TimeoutExpired:
+        return "❌", "写操作对账    超时（>240s）"
+    out = (p.stdout or "") + (p.stderr or "")
+    if p.returncode == 0:
+        line = next((ln for ln in out.splitlines() if ln.startswith("✅")), "✅ 无待对账的写操作")
+        return "✅", "写操作对账    " + line.lstrip("✅ ").strip()[:80]
+    unknown = [ln for ln in out.splitlines() if ln.strip().startswith("⚠️")]
+    return "❌", "写操作对账    有 " + str(len(unknown)) + " 条需要人工核对（reconcile_cli --dry-run 看详情）"
+
+
 def main() -> int:
     load_secrets()
 
@@ -112,16 +136,25 @@ def main() -> int:
     elif live_state == "⏭":
         total += 1
 
+    rec_state, rec_line = run_reconcile()
+    if rec_state == "❌":
+        fails.append(rec_line)
+        total += 1
+    elif rec_state == "⏭":
+        total += 1
+
     if code == 0 and not fails:
         print(f"✅ ZebraOps 自检全绿（{ok_count}/{total} 项，{sec:.0f}s）")
         for ln in rows:
             print("   " + ln.split("  ")[0])
         print("   " + live_line)
+        print("   " + rec_line)
         return 0
 
     # 有失败：结论 + 失败项 + 该项的最后几行
     print(f"❌ ZebraOps 自检有 {len(fails)} 项失败（{ok_count}/{total} 通过，{sec:.0f}s）")
     print("   " + live_line)
+    print("   " + rec_line)
     print()
     for f in fails:
         print(f.replace("❌ ", "• ", 1))
