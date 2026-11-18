@@ -1143,3 +1143,48 @@ CI 首次真跑就 `ModuleNotFoundError`。已补 `pgvector==0.5.1`。
 **为什么改口令会让自检静默变红**：`check-all.py` 的权限矩阵与 `introspect_lists.py` 都把 `admin/admin` 写死。口令一换，08:00 自检红在「用户名或密码错误」，而真正要检的东西一个都没跑。现在统一从 `deploy/local/secrets.env` 读，**换口令只改这一个文件**。
 
 **weak 剩下的 35 条是什么**：11 条是部署操作（cancel/retry/rollback/reorder——异步任务，回查只能看到「已提交」）、10 条是创建接口但资源没有列表能回查、9 条是「对象仍可读」但请求体字段与详情字段对不上（configmaps/secrets/workloads 等 body 里没有身份字段）、5 条其余。要再降需要逐个接口设计可观测点，不是改生成器能解决的。
+
+## 历史登记项复验（2026-11-18，逐条查代码/库/接口）
+
+按「先复验再排期」的规矩，把挂着的条目重新过了一遍。**判定已修的直接从待办里划掉**。
+
+### 已修（从清单移除）
+
+| 原登记 | 复验证据 |
+|---|---|
+| 健康检查只校验状态码 | `deploy_health.go:229` 已实现 `ExpectedStatus` 区间与 `BodyContains`，失败信息带实际响应片段 |
+| 小马流式 `agent_llm_call` 不落 usage | `assistant/api.py:257` 流式路径里 `record_llm_call(...)`，并把 usage 事件回传前端 |
+| Pod 删除无确认 | `WorkloadDrawer.tsx:298` 有 Popconfirm（**仍缺**强制输入 Pod 名与批量删除） |
+| 备份无自动轮转 | 2026-11-18 新增 `backup-prune.sh` |
+| weak 规则 70 条 | 2026-11-18 降到 35 |
+
+### 仍存在（附证据）
+
+| # | 问题 | 证据 | 估时 |
+|---|---|---|---|
+| N1 | **`PUT /admin/routes/{id}` 传部分字段会把没传的字段清空** | 我把 `rewrite` 漏传后，`/rbac` 路由的 rewrite 被写成空串，全站 RBAC 接口 404（已手工恢复并重启网关）。同类 PUT 接口都应检查是否 `Save()` 全量覆盖 | 0.5 天 |
+| N2 | 数据库凭据字段明文 | `k8sClusterModel.Token` / `gitServerModel.Token` 均为 `gorm:"type:text"`，无加密层；列表接口不返回 token（只读不回显），但库里是明文 | 1 天 |
+| N3 | ConfigMap/Secret 编辑无回滚 | `k8sApi.go` 无 history/revision 相关代码 | 1 天 |
+| N4 | CronJob 看不到 Job 日志、不能手动触发/暂停 | 同上，无对应端点 | 0.5 天 |
+| N5 | HPA 只能调 min/max/cpu | `k8sScale.go` 仅 `MinReplicas/MaxReplicas/CPUTarget`，无自定义指标 | 1 天 |
+| N6 | 模板条件段不支持嵌套 `{{#IF}}` | `templateEngine.go:30` 单层正则 | 0.5 天 |
+| N7 | 参数模板历史有后端、无 UI | 后端有 `TemplateHistory` 模型与接口；`params.tsx` 无历史/回滚入口 | 0.5 天 |
+| N8 | 批量命令无 dry-run | `linuxMachinesApi.go` 无 `dry_run` 参数 | 0.5 天 |
+| N9 | 文档级去重缺失（G15） | `documents.py` 的 409 只用于「模型不一致」，同 title+content 重复 POST 仍建两条 | 0.5 天 |
+| N10 | 改集合 `chunk_size` 不重切（G18） | `collections.py:42` 只存字段，无重切逻辑 | 0.5 天 |
+| N11 | service 层无校验（C14） | `deploymentTemplateService.CreateDeploymentTemplate` 直接落库 | 0.5 天 |
+| N12 | Harbor 客户端无认证（C15） | `core/harbor.go` 无 Authorization 头 | 0.5 天 |
+| N13 | swagger.json 过期（W9） | `docs/swagger.json` 最后生成 10-29，之后路由有改动 | 0.2 天 |
+| N14 | seed 的 db 错误被忽略（W10） | `main.go:374-385` `Count`/`Create` 未检查 err | 0.2 天 |
+| N15 | 审计表未分区 | `pg_partitioned_table` 查询结果为 0 | 1 天 |
+| N16 | `query_history` 旧测试数据未清洗 | 990 条非测试行里含 11-16 那批压测数据（`is_test` 全为 false） | 0.5 天 |
+
+### 判定为「有意设计」，不再当缺陷排期
+
+- 权限为空 ⇒ 看不到任何项目/集合（默认拒绝）
+- MMR 默认关（实测开启后 Recall 100→98）
+- RAG `draft` 文档仍可检索（上传即生效是产品决定）
+
+### 未能验证
+
+- 「拒绝时 HTTP 仍 200 + body.code=403」：`tester01` 的口令不是 `tester01`，登录 400，无法构造越权请求。需要提供测试账号口令才能验。
