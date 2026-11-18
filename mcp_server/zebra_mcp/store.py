@@ -326,3 +326,76 @@ class Store:
                 (limit,),
             )
             return [dict(r) for r in cur.fetchall()]
+
+    # ---------- 审计回放（一次调用链的完整时序） ----------
+    def list_traces(self, *, limit: int = 20, offset: int = 0, q: str = "",
+                    status: str = "", since_days: int = 7,
+                    include_empty: bool = False) -> list[dict]:
+        """按 trace 汇总：有多少次工具调用、多少写、多少验证失败、几条 inflight。
+
+        为什么要汇总而不是让前端自己数：一次 trace 可能有上百条调用，
+        列表页只需要「这条链值不值得点进去看」，聚合 SQL 比拉全量再前端 reduce 便宜得多。
+        """
+        if not self.available:
+            return []
+        like = f"%{q}%" if q else None
+        with self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """SELECT t.trace_id, t.started_at, t.ended_at, t.agent_identity, t.status, t.goal,
+                          t.session_id, t.incident_id,
+                          count(c.id)                                        AS calls,
+                          count(c.id) FILTER (WHERE c.risk <> 'read')        AS writes,
+                          count(c.id) FILTER (WHERE c.verify_status = 'failed') AS verify_failed,
+                          count(c.id) FILTER (WHERE c.exec_state = 'inflight') AS inflight
+                   FROM agent_trace t
+                   LEFT JOIN agent_tool_call c ON c.trace_id = t.trace_id
+                   WHERE t.started_at > now() - make_interval(days => %s)
+                     -- 空 trace（只有 CLI 探针会产生）默认不显示：它们没有工具调用也没有模型调用，
+                     -- 混在列表里会把「真正发生过什么」冲淡
+                     AND (%s OR EXISTS (SELECT 1 FROM agent_tool_call c2 WHERE c2.trace_id = t.trace_id)
+                             OR EXISTS (SELECT 1 FROM agent_llm_call l2 WHERE l2.trace_id = t.trace_id))
+                     AND (%s = '' OR t.status = %s)
+                     AND (%s IS NULL OR t.agent_identity ILIKE %s OR coalesce(t.goal,'') ILIKE %s
+                          OR t.trace_id ILIKE %s)
+                   GROUP BY t.trace_id, t.started_at, t.ended_at, t.agent_identity,
+                            t.status, t.goal, t.session_id, t.incident_id
+                   ORDER BY t.started_at DESC NULLS LAST
+                   LIMIT %s OFFSET %s""",
+                (int(since_days), bool(include_empty), status, status, like, like, like, like,
+                 int(limit), int(offset)),
+            )
+            return [dict(r) for r in cur.fetchall()]
+
+    def trace_detail(self, trace_id: str) -> dict | None:
+        """一次 trace 的完整时序：trace 本体 + 工具调用 + 审批 + 模型调用。
+
+        故意分成四次查询而不是一个大 JOIN：agent_llm_call 与 agent_tool_call 之间没有
+        直接关系，硬 JOIN 会笛卡尔积放大，导致「一次对话显示成几十条重复步骤」。
+        """
+        if not self.available:
+            return None
+        with self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""SELECT trace_id, session_id, incident_id, actor_open_id, agent_identity,
+                                  goal, plan, model, prompt_version, status, started_at, ended_at
+                           FROM agent_trace WHERE trace_id = %s""", (trace_id,))
+            trace = cur.fetchone()
+            if not trace:
+                return None
+            cur.execute("""SELECT id, created_at, step_no, tool, perm, risk, args, dry_run,
+                                  approved_by, result, error, duration_ms, verify_status,
+                                  exec_state, approval_id, rollback_of, finished_at
+                           FROM agent_tool_call WHERE trace_id = %s ORDER BY step_no, id""", (trace_id,))
+            calls = [dict(r) for r in cur.fetchall()]
+            cur.execute("""SELECT id, created_at, model, prompt_tokens, completion_tokens, cost,
+                                  latency_ms, status, error
+                           FROM agent_llm_call WHERE trace_id = %s ORDER BY id""", (trace_id,))
+            llms = [dict(r) for r in cur.fetchall()]
+            approval_ids = [c["approval_id"] for c in calls if c.get("approval_id")]
+            approvals: list[dict] = []
+            if approval_ids:
+                cur.execute("""SELECT id, created_at, tool, action, perm, risk, args, status,
+                                      requested_by, decided_by, decided_at, executed_at,
+                                      result, error, rolled_back_at
+                               FROM agent_approval WHERE id = ANY(%s) ORDER BY id""", (approval_ids,))
+                approvals = [dict(r) for r in cur.fetchall()]
+        return {"trace": dict(trace), "calls": calls, "llm_calls": llms, "approvals": approvals}

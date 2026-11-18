@@ -406,3 +406,30 @@ def meta(_: Principal = Depends(require('agent:read'))) -> dict:
     return {"states": STATES,
             "transitions": {k: sorted(v) for k, v in TRANSITIONS.items()},
             "required": {k: list(v) for k, v in REQUIRED.items()}}
+
+# ---------------- 审计回放 ----------------
+@app.get("/api/audit/traces")
+def audit_traces(limit: int = 20, offset: int = 0, q: str = "", status: str = "",
+                 since_days: int = 7, include_empty: bool = False,
+                 _: Principal = Depends(require('agent:read'))) -> dict:
+    """一次调用链的清单：谁、什么时候、多少次工具调用、有没有验证失败/未结账的写。
+
+    列表只给汇总，详情进 /api/audit/traces/{id} —— 这是「先扫一眼再决定查哪条」的用法，
+    不是「把整张审计表拉到浏览器」。
+    """
+    items = store_for().list_traces(limit=max(1, min(limit, 100)), offset=max(0, offset),
+                                    q=q, status=status, since_days=max(1, min(since_days, 90)),
+                                    include_empty=include_empty)
+    # 统一信封：前端 axios 拦截器只认 {code,message,data}，裸 JSON 会被判成空数据
+    # （症状是页面「没有调用记录」但接口 200，很难看出是契约不一致）
+    return {"code": 200, "message": "Success",
+            "data": {"items": items, "limit": limit, "offset": offset}}
+
+
+@app.get("/api/audit/traces/{trace_id}")
+def audit_trace_detail(trace_id: str, _: Principal = Depends(require('agent:read'))):
+    detail = store_for().trace_detail(trace_id)
+    if detail is None:
+        raise HTTPException(404, f"trace {trace_id} 不存在")
+    return {"code": 200, "message": "Success", "data": detail}
+
