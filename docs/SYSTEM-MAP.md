@@ -3,12 +3,12 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-18 13:40
+- 生成时间：2026-11-18 14:12
 - 后端路由：**157** 条（ZebraCICD）
 - 权限点：**256** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
-- 菜单：**48** 个（RBAC menus）
-- 前端路由：**58** 条（routes.tsx）
+- 菜单：**49** 个（RBAC menus）
+- 前端路由：**61** 条（routes.tsx）
 
 ## 1. 菜单树
 
@@ -23,7 +23,7 @@
 | 基础设施 | `/infra` | - |
 | 网关配置 | `/gateway` | - |
 | 知识库 | `/knowledge` | - |
-| 平台设置 | `/settings` | - |
+| 平台治理 | `/governance` | - |
 | 组织管理 | `/org/dept` | 企业组织 |
 | 岗位管理 | `/org/job` | 企业组织 |
 | 职务管理 | `/org/positions` | 企业组织 |
@@ -56,12 +56,13 @@
 | 集群管理 | `/infra/k8s` | 基础设施 |
 | 节点管理 | `/infra/linux` | 基础设施 |
 | 开发语言 | `/infra/language` | 基础设施 |
-| 全局日志 | `/infra/logs` | 基础设施 |
 | 路由管理 | `/gateway/routes` | 网关配置 |
 | 白名单管理 | `/gateway/whitelist` | 网关配置 |
 | 知识检索 | `/knowledge/search` | 知识库 |
 | 文档管理 | `/knowledge/documents` | 知识库 |
 | 集合管理 | `/knowledge/collections` | 知识库 |
+| 全局日志 | `/governance/logs` | 平台治理 |
+| 平台设置 | `/governance/settings` | 平台治理 |
 
 ## 2. 接口清单（按分组）
 
@@ -311,10 +312,11 @@
 
 ## 4. 覆盖缺口
 
-- **5 条前端路由没有菜单入口**（只能靠 URL 直达）：
+- **6 条前端路由没有菜单入口**（只能靠 URL 直达）：
   - `/publish/projects`
   - `/publish/projects/:id`
   - `/publish/templates/params/:kind`
+  - `/infra/logs`
   - `/infra/k8s/:id`
   - `/infra/linux/:id`
 

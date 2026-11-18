@@ -1102,7 +1102,7 @@ CI 首次真跑就 `ModuleNotFoundError`。已补 `pgvector==0.5.1`。
 | 缺口 | 现状 | 影响 |
 |---|---|---|
 | 应用容器日志不做聚合 | Pod/容器日志仍要进工作负载/机器页逐个点开 | 「跨 Pod 搜一个报错」做不到；要做得上 Loki |
-| 不记请求体 | 只记路径与查询串 | 「他到底改了什么值」要看业务审计表（CICD 操作审计里有 detail） |
+| 请求体已记录但已脱敏 | 按键名脱敏 + 8000 字符上限 + 不记 multipart/二进制 | 看不到口令/token/证书；超大 body 只有字节数 |
 | 没有日志导出 | 只有分页查询 | 合规取证要人工翻页 |
 | 网关自身 stdout 日志不入库 | 只有 zap 文件 | 进程级报错（如 panic、连接池问题）仍要 `docker logs` |
 | 没有告警 | 只有页面和统计接口 | 5xx 突增不会主动通知（RAG 有体检 cron，网关还没有） |
@@ -1113,3 +1113,18 @@ CI 首次真跑就 `ModuleNotFoundError`。已补 `pgvector==0.5.1`。
 2. `retention` 的结构体字段名（Min/Max）与 SQL 别名（min_ts/max_ts）对不上，GORM Scan 静默留空。
 3. 审计里的 `path` 如果在 `c.Next()` 之后取，拿到的是**rewrite 之后的上游路径**（/api/roles），
    「谁调了哪个对外接口」直接答不出来——必须在进入中间件时先存一份原始路径。
+
+### 请求体审计的安全边界（2026-11-18）
+
+记录请求体让「改了什么」可查，但它同时把配置内容带进了日志表，所以：
+
+| 约束 | 实现 |
+|---|---|
+| 口令/密钥不落库 | 键名命中 `password\|token\|secret\|api_key\|authorization\|cookie\|private_key\|kubeconfig\|credential` 即 `[REDACTED]`，嵌套/数组递归 |
+| 空值不脱敏 | 否则审计里看到 `[REDACTED]` 会误以为真传了口令 |
+| 大包不入库 | >64KB 或 `multipart`/二进制只记字节数（防一次上传把网关内存吃光） |
+| 不还 body 会 502 | 中间件读完必须 `io.NopCloser` 重建，已有单测守着 |
+| 谁能看 | 功能点 `gateway logs read` 只授给管理员；**新增角色不要随手授**，它等于「能看配置内容」 |
+
+残留风险：脱敏是**按键名**判定，如果有人把敏感值放进叫 `remark` 或 `description` 的字段，会被完整记录。
+审计表不是保密数据的存放处——真正的密钥仍应留在 `deploy/local/stack.env` 或 KMS。
