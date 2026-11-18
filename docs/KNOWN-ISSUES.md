@@ -1216,9 +1216,9 @@ CI 首次真跑就 `ModuleNotFoundError`。已补 `pgvector==0.5.1`。
 | weak 规则 35 → 19 | ✅ 达 ≤20 目标 | 新增 23 条强断言（字段级回查 / 删除回查 404 / 绑定解绑 / ConfigMap 内容整体比对） |
 | 新规则活环境验证 | ✅ 第二批 6 条：5 通过、1 跳过（库里无云厂商） | `verify-rules-live2.py`：模板/组织/网关路由/ConfigMap 全部 verified |
 | 122 条规则全量活跑 | ⬜ 未做 | 约 11 条已真跑；其余要么会写脏数据，要么是异步任务 |
-| 写-记账事务化（outbox） | ⬜ 未做 | — |
-| 审计回放页 | ⬜ 未做 | — |
-| 事件自动推进 | ⬜ 未做 | — |
+| 写-记账事务化（outbox 对账） | ✅ `reconcile.py` + CLI + 每日自检 | 探针 inflight 行 → 回查 verified → 结为 done；二次运行无待办 |
+| 审计回放页 | ✅ `/governance/audit-replay` | 20 行列表 + 抽屉时间线；Playwright 实测无 JS 错误 |
+| 事件自动推进 | ✅ 写路径内 `advance_for_approval` | 探针 approval=240：awaiting_approval→acting→verifying→closed，closed_at 已落库 |
 
 两个新踩的坑（都已写进规则/脚本注释）：
 
