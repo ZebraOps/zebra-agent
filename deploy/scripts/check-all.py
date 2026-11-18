@@ -68,6 +68,9 @@ def main():
 
     # 3. antd 间距
     checks.append(run("antd 间距", [PY, "scripts/check-antd-spacing.py", "--strict"], cwd=ADMIN, timeout=120))
+    # 控件高度只能由 token 决定：CSS 里再钉一条，按钮和输入框必然差几个像素
+    # （2026-11-18 文档管理页「搜索框 38 / 搜索按钮 34」就是这么来的）
+    checks.append(run("控件高度", [PY, "scripts/check-control-height.py", "--strict"], cwd=ADMIN, timeout=60))
 
     # 4. 前端类型检查
     npx = "npx.cmd" if os.name == "nt" else "npx"
