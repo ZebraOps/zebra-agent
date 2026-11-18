@@ -72,3 +72,15 @@ python deploy/scripts/check-all.py --publish-fail  # + 失败路径（有副作�
 3. **E2E 依赖固定测试对象** —— 默认 app=3 / env=2（演示应用 + 开发环境），换环境要改参数。
 4. **失败路径只覆盖两种** —— 镜像拉不到、调度失败、PVC 未绑定还没测。
 5. **没有历史趋势** —— 每次跑完只有当前结论，没落库做回归曲线。
+
+## 写操作的验证规则（Verify）：静态 + 活环境两层
+
+| 层 | 命令 | 能证明什么 |
+|---|---|---|
+| 静态 | `pytest tests/test_verify_coverage.py tests/test_verify_rules.py -q` | 每个写操作要么有规则、要么明确标「不可验证」；规则不悬空；断言不是空壳 |
+| 活环境 | `python deploy/scripts/verify-rules-live.py --password ***` | 真写一次 → 用同一份 params/body 跑 `run_verify` → 判定 verified；末尾还会**反向自检**（故意传错值，必须判 failed） |
+
+为什么两层都要：静态测试在 `rbac_roles.update_repos` 上全绿，但规则把 `data` 当成对象列表，
+而接口实际返回 `{"data": {"repo_ids": [283]}}` —— 静态测试看不出这种错，真打一次接口立刻红。
+
+覆盖口径用 `python tools/gen_verify_all.py --check` 查，当前 **129 个写操作 = 122 条规则 + 7 条不可验证，未覆盖 0**。

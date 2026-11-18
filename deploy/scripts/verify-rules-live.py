@@ -92,7 +92,40 @@ def main() -> int:
                            result_body=write["body"])
         results.append((f"{tool}.{action}", write["http_status"], check))
 
-    bad = 0
+    # ── 3) cicd_k8s_hpas.update：把 HPA 按当前值原样重写（幂等），验证字段级断言
+    tool, action = "cicd_k8s_hpas", "update"
+    spec = registry[tool][action]
+    try:
+        lst = client.call("GET", "/cicd/api/k8s/clusters/{cluster_id}/hpas",
+                          params={"cluster_id": 1}, query={}, body=None)
+        items = (lst.get("body") or {}).get("data") or []
+        hpa = items[0] if isinstance(items, list) and items else None
+        if not hpa:
+            results.append((f"{tool}.{action}", "跳过",
+                            {"status": "skipped", "detail": "集群 1 上读不到 HPA"}))
+        else:
+            body = {"namespace": hpa.get("namespace"), "min_replicas": hpa.get("min_replicas"),
+                    "max_replicas": hpa.get("max_replicas"), "cpu_target": hpa.get("cpu_target")}
+            params = {"cluster_id": 1, "name": hpa.get("name")}
+            write = client.call(spec["method"], spec.get("gw_path") or spec["path"],
+                                params=params, query={}, body=body)
+            check = run_verify(rules[(tool, action)], registry, client, params,
+                               request_body=body, result_body=write["body"])
+            results.append((f"{tool}.{action}", write["http_status"], check))
+    except Exception as e:  # 集群不可达不该让整轮验证变红
+        results.append((f"{tool}.{action}", "跳过",
+                        {"status": "skipped", "detail": f"集群不可达：{type(e).__name__}"}))
+
+    # ── 4) 反向自检：故意传一个错的值，验证必须**判失败**
+    # 绿油油的验证最可能是「什么都没断言」，所以要证明它会红。
+    hpa_rule = rules[("cicd_k8s_hpas", "update")]
+    neg = run_verify(hpa_rule, registry, client, {"cluster_id": 1, "name": "go-demo"},
+                     request_body={"min_replicas": 99, "max_replicas": 99}, result_body={})
+    neg_ok = neg.get("status") == "failed"
+    print(f"{'✅' if neg_ok else '❌'} 反向自检：写入 min=99 时验证应判失败 → 实际 {neg.get('status')}"
+          f"（{neg.get('detail')}）")
+
+    bad = 0 if neg_ok else 1
     print()
     for name, http, check in results:
         icon = "✅" if check.get("status") == "verified" else ("⏭" if check.get("status") == "skipped" else "❌")

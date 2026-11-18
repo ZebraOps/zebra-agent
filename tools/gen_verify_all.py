@@ -84,6 +84,17 @@ def build() -> tuple[list[dict], list[dict]]:
         name = tool["name"]
         reads = [a for a in tool["actions"] if a["risk"] == "read"]
         by_shape = {norm(a.get("gw_path") or a["path"]): a for a in reads}
+
+        def parent_read(shape: str):
+            """写路径的父级列表读动作：PUT /hpas/{name} 的父级是 GET /hpas。
+
+            没有单条查询接口的资源（k8s HPA 这类）只能靠列表回查，
+            之前这里返回空 → 规则落到「不可验证」，其实列表是能查到的。
+            """
+            cands = [(sp, a) for sp, a in by_shape.items() if shape.startswith(sp + "/")]
+            if not cands:
+                return None
+            return max(cands, key=lambda x: len(x[0]))[1]
         lists = [a for a in reads if not a["params"]]
         first_list = lists[0]["id"] if lists else None
 
@@ -139,11 +150,12 @@ def build() -> tuple[list[dict], list[dict]]:
                                   "expect": {"http_status": 200, "json_path": "data",
                                              "must_be_non_empty": True},
                                   "note": "对象仍可读（未做字段级断言）"})
-                elif first_list:
+                elif parent_read(shape) or first_list:
+                    tgt = parent_read(shape) or {"id": first_list}
                     rules.append({"tool": name, "action": a["id"], "strength": "weak",
-                                  "then": {"tool": name, "action": first_list},
+                                  "then": {"tool": name, "action": tgt["id"], "params_from": "path"},
                                   "expect": {"http_status": 200},
-                                  "note": "没有单条查询接口，只确认列表仍可用"})
+                                  "note": "没有单条查询接口，回查父级列表仍可用"})
                 else:
                     # 一个可回查的读动作都没有：如实标成不可验证。
                     # 之前这里会产出 then.action="" 的规则——运行时永远匹配不上，

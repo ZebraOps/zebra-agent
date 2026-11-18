@@ -222,9 +222,10 @@ rules:
   then:
     tool: cicd_git_servers
     action: list
+    params_from: path
   expect:
     http_status: 200
-  note: 没有单条查询接口，只确认列表仍可用
+  note: 没有单条查询接口，回查父级列表仍可用
 - tool: cicd_git_servers
   action: create_import-repos
   strength: weak
@@ -372,6 +373,16 @@ rules:
     json_path: data
     must_be_non_empty: true
   note: 对象仍可读（未做字段级断言）
+- tool: cicd_k8s_hpas
+  action: update
+  strength: weak
+  then:
+    tool: cicd_k8s_hpas
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+  note: 没有单条查询接口，回查父级列表仍可用
 - tool: cicd_k8s_pods
   action: delete
   strength: weak
@@ -746,9 +757,10 @@ rules:
   then:
     tool: gateway_admin
     action: list_routes
+    params_from: path
   expect:
     http_status: 200
-  note: 没有单条查询接口，只确认列表仍可用
+  note: 没有单条查询接口，回查父级列表仍可用
 - tool: gateway_admin
   action: disable
   strength: strong
@@ -1326,9 +1338,6 @@ unverifiable:
 - tool: cicd_k8s_cluster
   action: connect
   reason: 建立连接是瞬时动作，集群状态没有字段可断言
-- tool: cicd_k8s_hpas
-  action: update
-  reason: 该资源没有任何可回查的读接口
 - tool: cicd_k8s_pods
   action: exec
   reason: 在 Pod 里执行命令，效果只在命令输出里，接口没有可回查的状态
