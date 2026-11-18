@@ -539,6 +539,17 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
                                   exec_state="done" if ok else "failed")
             except Exception as exc:                  # noqa: BLE001
                 result["_audit_warning"] = f"写已执行但补记结果失败：{exc}；行 {call_id} 仍为 inflight"
+            # 写完就按事实推进关联事件：awaiting_approval → acting → verifying → closed。
+            # 放在这里而不是让调用方记得调 /auto-advance —— 漏调的代价是事件永远停在
+            # 「等待审批」，而实际早就执行完了。
+            if approval_id:
+                try:
+                    from .incidents import advance_for_approval
+                    adv = advance_for_approval(store, approval_id, actor=approved_by or "agent")
+                    result["_incident"] = adv
+                except Exception as exc:              # noqa: BLE001
+                    # 事件推进失败不影响写结果，但要在返回里留痕
+                    result["_incident"] = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
         else:
             store.log_call(
                 tool=tool["name"], action=action, perm=spec["perm"], risk=spec["risk"],

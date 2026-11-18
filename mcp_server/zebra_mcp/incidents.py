@@ -145,3 +145,54 @@ class Incidents:
                 """SELECT id, created_at, title, severity, state, actor FROM agent_incident
                    WHERE state NOT IN ('closed','aborted') ORDER BY created_at DESC LIMIT %s""", (limit,))
             return [dict(r) for r in cur.fetchall()]
+
+
+def advance_for_approval(store, approval_id: int, *, actor: str) -> dict:
+    """写操作完成后，按**事实**推进关联事件（awaiting_approval → acting → verifying → closed）。
+
+    为什么由系统推而不是让模型自己调：
+    - acting 必须指向真实的 tool_call、closed 必须基于 verified —— 这些是数据事实，
+      模型自报「我推进了」既不可信也不可审计；
+    - 放在写路径里（写完就推）才不会有「忘了调 auto-advance」的漏。
+
+    返回 {"ok": bool, "steps": [...], "reason": 可选}，任何异常都由调用方降级处理
+    （事件推进失败不能让写操作本身背上失败）。
+    """
+    with store._conn.cursor() as cur:
+        cur.execute("""SELECT id, state FROM agent_incident
+                       WHERE approval_id = %s ORDER BY id DESC LIMIT 1""", (approval_id,))
+        row = cur.fetchone()
+        if not row:
+            return {"ok": False, "reason": "no_incident", "steps": []}
+        incident_id, state = int(row[0]), row[1]
+
+        cur.execute("""SELECT id, verify_status, result FROM agent_tool_call
+                       WHERE approval_id = %s AND dry_run = false
+                         AND COALESCE(args->>'action','') NOT LIKE 'rollback:%%'
+                       ORDER BY id DESC LIMIT 1""", (approval_id,))
+        tc = cur.fetchone()
+
+    steps: list[str] = []
+    if not tc:
+        return {"ok": False, "reason": "no_tool_call", "incident_id": incident_id, "steps": steps}
+    tool_call_id, verify_status, verify_result = int(tc[0]), tc[1], tc[2]
+    inc = Incidents(store)
+
+    if state == "awaiting_approval":
+        inc.advance(incident_id, "acting", actor=actor,
+                    note="审批已通过，写操作已执行（自动推进）",
+                    approval_id=approval_id, tool_call_ids=[tool_call_id])
+        steps.append("awaiting_approval→acting")
+        state = "acting"
+
+    if state == "acting":
+        if verify_status == "verified":
+            inc.advance(incident_id, "verifying", actor=actor, note="回查验证通过（自动推进）",
+                        verify_result=verify_result if isinstance(verify_result, dict) else {"status": "verified"})
+            steps.append("acting→verifying")
+            inc.advance(incident_id, "closed", actor=actor, note="验证通过，事件关闭（自动推进）")
+            steps.append("verifying→closed")
+        else:
+            steps.append(f"停在 acting：验证状态 {verify_status or '未验证'}，不自动关闭")
+
+    return {"ok": True, "incident_id": incident_id, "steps": steps, "verify_status": verify_status}

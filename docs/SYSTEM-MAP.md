@@ -3,12 +3,12 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-18 14:12
+- 生成时间：2026-11-18 23:49
 - 后端路由：**157** 条（ZebraCICD）
-- 权限点：**256** 个（RBAC functions）
+- 权限点：**257** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
-- 菜单：**49** 个（RBAC menus）
-- 前端路由：**61** 条（routes.tsx）
+- 菜单：**50** 个（RBAC menus）
+- 前端路由：**62** 条（routes.tsx）
 
 ## 1. 菜单树
 
@@ -63,6 +63,7 @@
 | 集合管理 | `/knowledge/collections` | 知识库 |
 | 全局日志 | `/governance/logs` | 平台治理 |
 | 平台设置 | `/governance/settings` | 平台治理 |
+| 审计回放 | `/governance/audit-replay` | 平台治理 |
 
 ## 2. 接口清单（按分组）
 
