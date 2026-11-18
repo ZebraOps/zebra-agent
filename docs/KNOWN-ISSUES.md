@@ -1188,3 +1188,21 @@ CI 首次真跑就 `ModuleNotFoundError`。已补 `pgvector==0.5.1`。
 ### 未能验证
 
 - 「拒绝时 HTTP 仍 200 + body.code=403」：`tester01` 的口令不是 `tester01`，登录 400，无法构造越权请求。需要提供测试账号口令才能验。
+
+## 复验后修复（2026-11-18 晚，按复验排序执行）
+
+| 编号 | 处理 | 验证方式 |
+|---|---|---|
+| N1 | **已修**：`PUT /admin/routes/{id}` 改指针入参，只更新传了的字段 | 实测：不带 rewrite 的 PUT 后 rewrite 仍是 `/api`；显式传 `""` 才清空 |
+| N2 | **已修**：凭据字段 AES-256-GCM（K8s 证书/私钥、Git token、SSH 口令/私钥、镜像仓库口令、云密钥） | 6 行历史数据已加密（`enc:v1:` 前缀）；加密后集群仍能列 Pod（1 个 Running） |
+| N16 | **已修**：968 条评测/压测问答标 `is_test=true`，真实问答剩 22 条 | 质量接口 `queries` 从 990 → 22 |
+| N11 | **已修**：部署模板校验下沉到 service（原只在 handler） | `go build` + service 单测通过 |
+| N12 | **已修**：Harbor 客户端支持 BasicAuth（RoundTripper 统一注入） | `cfg.HarborUser/HarborPassword`，本地匿名仓库不受影响 |
+| N13 | **已修**：`swag init` 重生成，184KB → 218KB / 47 paths | 文件时间戳 11-18 22:16 |
+| N14 | **已修**：seed 的 Count/Create 错误不再被忽略 | 计数失败时跳过导入并报错，不再重复导两份 |
+| N15 | **不做**：`agent_tool_call` 只有 1657 行 / 832 kB | 分区对 1.6k 行无收益，且要改主键为复合键；等百万行再说 |
+| 新发现 | **已修**：`/admin/logs/summary` 的 `err_4xx`/`err_5xx` 恒为 0（结构体字段与 SQL 别名不匹配，GORM Scan 静默留零值） | 修复前后对比：接口 0/0 vs 库里 7/2 → 修复后 7/2 一致；`statuses`/`top_paths` 同步恢复 |
+| N5 | **已做**：网关 5xx 告警 `deploy/scripts/log-alert.py` + 30 分钟 cron（`--quiet`，正常静默） | 造 6 条 500 → 告警文案与退出码 1；清理后静默 |
+
+仍未做：全局日志 CSV 导出（原计划第 2 项，被 N1/N2 顶到后面）。
+

@@ -76,6 +76,8 @@ services:
     environment:
       ZEBRA_APP_PORT: "4123"
       ZEBRA_APP_DATABASEURL: postgres://zebra:${PG_PASSWORD}@zebra-pg:5432/zebra_cicd?sslmode=disable
+      # 凭据字段加密（K8s token / Git token / SSH 私钥 / 镜像仓库口令）
+      ZEBRA_FIELD_KEY: ${ZEBRA_FIELD_KEY}
       ZEBRA_APP_GITLABURL: ${GITLAB_URL}
       ZEBRA_APP_GITLABTOKEN: ${GITLAB_TOKEN}
       ZEBRA_APP_JENKINSURL: http://zebra-jenkins:8080/
