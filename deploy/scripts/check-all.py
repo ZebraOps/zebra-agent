@@ -88,6 +88,10 @@ def main():
     # 7. 权限矩阵（接口层，不打界面）
     checks.append(run("权限矩阵", [PY, "deploy/scripts/verify-perm-all.py", "--no-ui"], cwd=AGENT, timeout=600))
 
+    # 验证器自身的反向自检：证明每种断言「能红」。
+    # 不做这一步的话，一条恒真的断言和一条好断言在报告里看起来一模一样。
+    checks.append(run("验证器反向自检", [PY, "deploy/scripts/verify-selfcheck-negative.py"], cwd=AGENT, timeout=120))
+
     if not args.fast:
         checks.append(run("CICD 单测", ["go", "test", "./internal/...", "-count=1"], cwd=CICD, timeout=900))
         checks.append(run("Gateway 单测", ["go", "test", "./...", "-count=1"], cwd=GATEWAY, timeout=900))

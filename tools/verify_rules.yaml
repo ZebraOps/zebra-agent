@@ -266,3 +266,177 @@ rules:
         match_field: "ID"
         match_from_param: "id"
         fields: ["prefix", "target"]
+
+  # ── 2026-11-18 复验升级：把「对象仍可读」换成字段级断言 ──
+  # weak 规则大多是 must_be_non_empty（回查能读到对象就算过），它证明不了
+  # 「写进去的值真的生效了」。下面这些更新类都有单条查询接口，
+  # 直接把「写入的 name / org_name」和回查值对比。
+  - tool: cicd_templates
+    action: update_one
+    then: { tool: cicd_templates, action: get_one, params_from: path }
+    expect: { http_status: 200, json_path: data.name, equals_from_body: name }
+
+  - tool: cicd_templates
+    action: update_one_2
+    then: { tool: cicd_templates, action: get_one_2, params_from: path }
+    expect: { http_status: 200, json_path: data.name, equals_from_body: name }
+
+  - tool: cicd_vendors
+    action: update
+    then: { tool: cicd_vendors, action: get, params_from: path }
+    expect: { http_status: 200, json_path: data.name, equals_from_body: name }
+
+  - tool: rbac_organizations
+    action: update
+    then: { tool: rbac_organizations, action: get, params_from: path }
+    expect: { http_status: 200, json_path: data.org_name, equals_from_body: org_name }
+
+  - tool: cicd_k8s_cluster
+    action: update
+    then: { tool: cicd_k8s_cluster, action: get_one, params_from: path }
+    expect: { http_status: 200, json_path: data.name, equals_from_body: name }
+
+  # 删除类：删完再 GET 一次，期望 404。这比「回查列表能读」强得多——
+  # 后者在「删失败了但接口返回 200」时照样是绿的。
+  - tool: cicd_templates
+    action: delete_one
+    then: { tool: cicd_templates, action: get_one, params_from: path }
+    expect: { http_status: 404 }
+
+  - tool: cicd_templates
+    action: delete_one_3
+    then: { tool: cicd_templates, action: get_one_2, params_from: path }
+    expect: { http_status: 404 }
+
+  # ── 续：创建/删除类也换成「拿 id 回查」或「回查列表里必须没有」 ──
+  # 重新发布：新任务必须能用返回的 id 查到（证明任务真写库了，不只是接口 200）
+  - tool: cicd_deploys
+    action: create_redeploy
+    then: { tool: cicd_deploys, action: get_one, id_from_result: true, id_path: data.id }
+    expect: { http_status: 200, json_path: data.id, equals_from_result_id: data.id }
+
+  # 复制应用：新模板要能按新 id 查到
+  - tool: cicd_applications
+    action: create_copy
+    then: { tool: cicd_applications, action: get_one, id_from_result: true, id_path: data.id }
+    expect: { http_status: 200, json_path: data.id, equals_from_result_id: data.id }
+
+  # 注册集群：用返回的 id 回查集群本身
+  - tool: cicd_k8s_clusters
+    action: create_clusters
+    then: { tool: cicd_k8s_cluster, action: get_one, id_from_result: true, id_path: data.id }
+    expect: { http_status: 200, json_path: data.id, equals_from_result_id: data.id }
+
+  # 新建 Git 站点：回查列表里必须出现这个名字
+  - tool: cicd_git_servers
+    action: create_git-servers
+    then: { tool: cicd_git_servers, action: list }
+    expect: { http_status: 200, json_path: data, list_path: data, list_field: name, from_body: name }
+
+  # 角色改名：回查单条比对 role_name
+  - tool: rbac_roles
+    action: update_one
+    then: { tool: rbac_roles, action: get_one, params_from: path }
+    expect: { http_status: 200, json_path: data.role_name, equals_from_body: role_name }
+
+  # 路由更新：列表里按 prefix 定位，再比对 target（网关只有列表接口，没有单条 GET）
+  - tool: gateway_admin
+    action: update
+    then: { tool: gateway_admin, action: list_routes }
+    expect:
+      http_status: 200
+      list_item_equals_from_body:
+        list_path: data
+        match_field: prefix
+        match_from_body: prefix
+        fields: [target]
+
+  # 删除路由 / 白名单：回查列表里不能再出现该 id
+  - tool: gateway_admin
+    action: delete_one
+    then: { tool: gateway_admin, action: list_routes }
+    expect:
+      http_status: 200
+      list_not_contains_from_params:
+        list_path: data
+        list_field: id
+        param: id
+
+  - tool: gateway_admin
+    action: delete_one_2
+    then: { tool: gateway_admin, action: list_whitelists }
+    expect:
+      http_status: 200
+      list_not_contains_from_params:
+        list_path: data
+        list_field: id
+        param: id
+
+  # 部署模板解绑仓库：回查该模板的仓库列表里不能再有它
+  - tool: cicd_templates
+    action: delete_one_4
+    then: { tool: cicd_templates, action: get_repos, params_from: path }
+    expect:
+      http_status: 200
+      list_not_contains_from_params:
+        list_path: data
+        list_field: repo_id
+        param: repoId
+
+  # ── 续 2：绑定与取消 ──
+  # 部署模板绑仓库：回查该模板的仓库列表，必须出现刚绑的 repo_id
+  - tool: cicd_templates
+    action: create_one_2
+    then: { tool: cicd_templates, action: get_repos, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_from_params:
+        list_path: data
+        list_field: repo_id
+        param: repoId
+
+  # 岗位绑用户：回查该岗位的用户列表，必须出现这个 user_id
+  - tool: rbac_jobs
+    action: create_one
+    then: { tool: rbac_jobs, action: get_users, params_from: path }
+    expect:
+      http_status: 200
+      list_contains_from_params:
+        list_path: data
+        field: user_id
+        list_field: user_id
+        param: user_id
+
+  # 取消发布：回查任务状态必须变成 CANCELLED（字符串常量见 task_status.go）
+  - tool: cicd_deploys
+    action: create_cancel
+    then: { tool: cicd_deploys, action: get_one, params_from: path }
+    expect: { http_status: 200, json_path: data.status, equals: CANCELLED }
+
+  # 批量取消：回查批次
+  - tool: cicd_deploys
+    action: create_cancel_2
+    then: { tool: cicd_deploys, action: get_one_2, params_from: path }
+    expect: { http_status: 200, json_path: data, must_be_non_empty: true }
+
+  # ── 续 3：ConfigMap / Secret 的内容级断言 ──
+  # 这两个对象的 body 里没有 name（name 在路径上），但 body 的 data 就是整份内容，
+  # 而单条 GET 返回的 data 也是同一份内容——所以比 data 整体，而不是比「对象还在」。
+  # namespace 是查询参数（不在路径里），回查时必须带上，否则 GET 找不到对象
+  - tool: cicd_k8s_configmaps
+    action: update
+    then:
+      tool: cicd_k8s_configmaps
+      action: get_one
+      params_from: path
+      query_from_params: [namespace]
+    expect: { http_status: 200, json_path: data.data, equals_from_body: data }
+
+  - tool: cicd_k8s_secrets
+    action: update
+    then:
+      tool: cicd_k8s_secrets
+      action: get_one
+      params_from: path
+      query_from_params: [namespace]
+    expect: { http_status: 200, json_path: data.data, equals_from_body: data }

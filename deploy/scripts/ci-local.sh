@@ -56,7 +56,7 @@ run_rag() {
 }
 
 run_static() {
-  step "平台自检（8 项：系统地图 / 组件清单 / antd 间距 / tsc / 配置项一致性 / 表格用法 / 角色越权 / 权限矩阵）"
+  step "平台自检（10 项：系统地图 / 组件清单 / antd 间距 / 控件高度 / tsc / 配置项一致性 / 表格用法 / 角色越权 / 权限矩阵 / 验证器反向自检）"
   ( cd "$AGENT" && "$PY" deploy/scripts/check-all.py --fast 2>&1 | tail -12 )
   [ "${PIPESTATUS[0]}" -eq 0 ] || fail "平台自检未通过"
 }

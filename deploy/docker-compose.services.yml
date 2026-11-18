@@ -40,6 +40,9 @@ services:
       # 写保留期小于读保留期时程序会自动抬到相同值，避免「配置变更记录先消失」。
       ZEBRA_ACCESS_LOG_KEEP_DAYS: "30"
       ZEBRA_ACCESS_LOG_KEEP_DAYS_WRITE: "180"
+      # 过期日志先归档成 gzip JSONL 再删。删除不可恢复，
+      # 而超期的写操作记录（谁改了配置）正是最需要事后追溯的部分。
+      ZEBRA_ACCESS_LOG_ARCHIVE_DIR: /var/lib/zebra/access-log-archive
       ZEBRA_GW_APP_DATABASEURL: postgres://zebra:${PG_PASSWORD}@zebra-pg:5432/zebra_gateway?sslmode=disable
       # RBAC 改完权限后调 /__internal/purge-auth-cache 用的内部令牌
       ZEBRA_INTERNAL_TOKEN: ${ZEBRA_INTERNAL_TOKEN}
@@ -48,6 +51,9 @@ services:
       - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:4121:4121"
+    # 归档目录必须挂到宿主：容器重建就没了，等于归档白做
+    volumes:
+      - ${ZEBRA_ARCHIVE_HOST_DIR:-F:/backups/access-log}:/var/lib/zebra/access-log-archive
     networks:
       - infra
 
