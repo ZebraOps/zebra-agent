@@ -106,15 +106,19 @@ rules:
       list_contains_any_from_body: { list_path: "data.repo_ids", body_field: "repo_ids" }
     note: 回查 get_repos 是否包含请求体里的每个 repo_id
 
-  # HPA 调整：k8s HPA 没有单条 GET，只能回查列表里该 name 仍在（值断言需读实际 HPA，
-  # 接口没暴露）；至少保证「改完这条 HPA 还在、还能读到」
+  # HPA 调整：没有单条 GET，但列表里带 min_replicas / max_replicas / cpu_target，
+  # 所以在列表里按 name 定位后逐字段比对写入值 —— 这才证明「改的值真的生效」
   - tool: cicd_k8s_hpas
     action: update
     then: { tool: cicd_k8s_hpas, action: get, params_from: path, query_from_params: [namespace] }
     expect:
       http_status: 200
-      list_contains_from_params: { list_path: "data", list_field: "name", param: "name" }
-    note: 回查 HPA 列表里仍能读到该 name
+      list_item_equals_from_body:
+        list_path: "data"
+        match_field: "name"
+        match_from_param: "name"
+        fields: ["min_replicas", "max_replicas"]
+    note: 回查列表中该 HPA 的 min/max 副本数是否等于写入值
 
   # Deployment 重启（catalog 里叫 cicd_k8s_cluster.create，实际是 /deployments/{name}/restart）：
   # 回查单条 Deployment 的 restarted_at 必须是刚刚

@@ -216,6 +216,32 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
             ok = False
             reasons.append(f"{path}={got!r} 期望写入值 {want!r}")
 
+    # 更新类（列表里没有单条查询接口时）：在回查列表里按名字定位到那条，
+    # 再逐字段比对「写入值 == 回查值」。k8s HPA 就是这种：只有列表接口，
+    # 但列表里带 min_replicas / max_replicas，能真正验证「改的值生效了」。
+    spec = expect.get("list_item_equals_from_body")
+    if spec:
+        items = _dig(resp_body, spec.get("list_path") or "data")
+        match_field = spec.get("match_field")
+        match_val = (params or {}).get(spec.get("match_from_param") or match_field)
+        if match_val is None:
+            match_val = (request_body or {}).get(spec.get("match_from_body") or match_field)
+        item = None
+        if isinstance(items, list):
+            item = next((it for it in items
+                         if isinstance(it, dict) and str(it.get(match_field)) == str(match_val)), None)
+        if item is None:
+            ok = False
+            reasons.append(f"{spec.get('list_path')} 里找不到 {match_field}={match_val!r}")
+        else:
+            for field in spec.get("fields") or []:
+                want = (request_body or {}).get(field)
+                if want is None:
+                    continue
+                if str(item.get(field)) != str(want):
+                    ok = False
+                    reasons.append(f"{match_field}={match_val} 的 {field}={item.get(field)!r} 期望 {want!r}")
+
     # 绑定类：请求体传的是 id 列表（如 role 的 repo_ids），回查列表必须**全部**包含
     # 只比 path 参数不够用——分配类接口的 id 在 body 里，不在路径里。
     spec = expect.get("list_contains_any_from_body")
