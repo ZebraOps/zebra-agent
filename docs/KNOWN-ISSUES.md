@@ -1245,3 +1245,5 @@ CI 首次真跑就 `ModuleNotFoundError`。已补 `pgvector==0.5.1`。
 - 批量删除 Pod 在「全部命名空间」视图下只作用 default（UI 已写明，但仍是限制）。
 - CronJob 手动触发产生的 Job 不带 ownerReference，CronJob 被删后会留下孤儿 Job（已用 label 便于清理）。
 - 版本快照不清理：ConfigMap 改 1000 次就有 1000 份，暂未加保留策略。
+- **HPA 内存指标只能加、不能通过接口删**：要撤掉得 `kubectl patch` 手删 metrics[1]。
+  接口层面没有「删除某个指标」的语义（刻意的：删指标等于改变伸缩策略），需要时按运维手册走。
