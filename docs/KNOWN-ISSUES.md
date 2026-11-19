@@ -1247,3 +1247,14 @@ CI 首次真跑就 `ModuleNotFoundError`。已补 `pgvector==0.5.1`。
 - 版本快照不清理：ConfigMap 改 1000 次就有 1000 份，暂未加保留策略。
 - **HPA 内存指标只能加、不能通过接口删**：要撤掉得 `kubectl patch` 手删 metrics[1]。
   接口层面没有「删除某个指标」的语义（刻意的：删指标等于改变伸缩策略），需要时按运维手册走。
+
+## 批量活跑发现的接口健壮性问题（2026-11-19）
+
+`PUT /rbac/users/{user_id}` 用「详情读到的整份对象」回写时返回 **HTTP 500 服务器内部错误**。
+正常应该返回 400 并说明哪个字段不合法（例如 `superuser` 越权、`password` 空覆盖）。
+
+库里数据没被破坏（admin 的 password 仍是 60 位 bcrypt、status=0，登录复测 200），
+但这个 500 说明 handler 里有一段异常没有被转成业务错误。批量回写脚本因此把该动作标为失败。
+
+同类待查：`PUT /rbac/users/{user_id}/roles` 对非列表 body 返回 422（这条是对的），
+`PUT /rbac/users/me/avatar` 在回查时 `data.id` 为空——回查路径与写路径不同源。

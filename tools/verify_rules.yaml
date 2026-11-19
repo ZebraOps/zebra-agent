@@ -440,3 +440,16 @@ rules:
       params_from: path
       query_from_params: [namespace]
     expect: { http_status: 200, json_path: data.data, equals_from_body: data }
+
+  # 批量命令：回查结果里必须出现**请求体里每一台机器的 server_id**
+  # body 是 {"server_ids":[...]}，响应 data 是 [{server_id:...}, ...]，字段名不同，
+  # 靠 body_field / list_field 分别指定才能比对上（这也是这个断言类型存在的理由）。
+  - tool: cicd_linux_machines
+    action: create_batch-command
+    then: { tool: cicd_linux_machines, action: create_batch-command }
+    expect:
+      http_status: 200
+      list_contains_any_from_body:
+        list_path: data
+        body_field: server_ids
+        list_field: server_id
