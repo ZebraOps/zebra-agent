@@ -411,7 +411,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
 - tool: cicd_templates
   action: delete_one_3
   then:
@@ -419,7 +419,7 @@ rules:
     action: get_one_2
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
 - tool: cicd_deploys
   action: create_redeploy
   then:
@@ -566,10 +566,3 @@ rules:
     http_status: 200
     json_path: data.data
     equals_from_body: data
-- tool: cicd_linux_machines
-  action: create_batch-command
-  then:
-    tool: cicd_linux_machines
-    action: create_batch-command
-  expect:
-    http_status: 200

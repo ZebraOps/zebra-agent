@@ -113,7 +113,6 @@ LIVE_VERIFIED = {
     "cicd_git_servers.create_import-repos",
     "cicd_git_servers.create_sync-repos",
     "cicd_git_servers.delete",
-    "cicd_linux_machines.create_batch-command",
     "cicd_linux_machines.create_linux-machines",
     "cicd_linux_machines.create_one",
     "cicd_linux_machines.delete",

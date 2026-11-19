@@ -67,7 +67,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_applications
   action: delete_one_2
@@ -77,7 +77,7 @@ rules:
     action: get_one_2
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_deploys
   action: create_deploys
@@ -203,7 +203,7 @@ rules:
     action: get
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_git_servers
   action: create_git-servers
@@ -306,7 +306,7 @@ rules:
     action: get
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_k8s_cluster
   action: update
@@ -337,7 +337,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_k8s_clusters
   action: create_clusters
@@ -467,7 +467,7 @@ rules:
     action: get
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_linux_machines
   action: create_linux-machines
@@ -504,17 +504,6 @@ rules:
     http_status: 200
   note: 没有子列表可回查
 - tool: cicd_linux_machines
-  action: create_batch-command
-  strength: weak
-  then:
-    tool: cicd_linux_machines
-    action: list
-  expect:
-    http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
-- tool: cicd_linux_machines
   action: delete
   strength: strong
   then:
@@ -522,7 +511,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_param_templates
   action: create
@@ -557,7 +546,7 @@ rules:
     action: get
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_repos
   action: create
@@ -592,7 +581,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_templates
   action: create_build
@@ -666,7 +655,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_templates
   action: delete_one_2
@@ -690,7 +679,7 @@ rules:
     action: get_one_2
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: cicd_vendors
   action: create
@@ -725,7 +714,7 @@ rules:
     action: get
     params_from: path
   expect:
-    body_code: 404
+    http_status: 404
   note: 删除后回查，期望 404
 - tool: gateway_admin
   action: create_routes
@@ -1341,3 +1330,7 @@ unverifiable:
 - tool: cicd_templates
   action: delete_one_4
   reason: 同上：部署模板详情不返回已绑服务列表，解绑后无处确认，只能相信接口返回
+- tool: cicd_linux_machines
+  action: create_batch-command
+  reason: 批量命令需要在真实 Linux 机器上执行；没有机器时接口会以 400 拒绝（两段式确认拿不到目标）。改成真 4xx 之后才暴露出来：之前它一直是「HTTP
+    200 + code 400」被当成成功，属于假绿。

@@ -1341,3 +1341,30 @@ assign → 列表出现 `tester01` → 解绑 → 列表为空。
   规则写的是 `data`，永远匹配不上。
 - `rbac_user_organizations.create`：生成器产出了一条 `then.action=""` 的悬空规则，
   和手写规则重复且必然失败 —— 删掉悬空的，保留手写的那条。
+
+## 第 6 项：CICD 错误码统一成真 HTTP 状态（2026-11-19 晚）
+
+`types.Error` 原来一律 `HTTP 200 + body.code`。影响不只是「不优雅」：
+
+- 网关的 4xx/5xx 统计**恒为 0**，5xx 告警永远静默
+- 监控看不到错误率，出事只能靠人肉发现
+- 验证规则只能写 `body_code` 兜底，等于绕开了传输层
+
+改法：378 个调用点传的都是标准 `http.StatusXxx`，所以只改 `types.Error` 一处 ——
+`code` 在 400–599 之间就原样做 HTTP 状态码。保留 `ZEBRA_LEGACY_ERROR_STATUS=1` 回滚开关。
+
+实测：
+
+```
+GET /cicd/api/languages/999999        HTTP 404  body.code 404
+GET /cicd/api/templates/build/999999  HTTP 404  body.code 404
+GET /cicd/api/environments/999999     HTTP 404  body.code 404
+GET /cicd/api/languages               HTTP 200  body.code 200
+```
+
+**顺带抓出一条假绿的规则**：`cicd_linux_machines.create_batch-command` 在没有机器时返回
+400，以前是「HTTP 200 + code 400」被当成成功，规则一直绿着。改成真 4xx 后立刻失败，
+已改为不可验证（批量命令必须在真实机器上才谈得上验证）。
+
+前端冒烟（Playwright，11 项）：登录、项目管理、参数模板、集群列表、工作负载/定时任务/
+配置与存储/自动伸缩四个 tab、节点管理 —— 全部正常渲染，无 JS 报错。
