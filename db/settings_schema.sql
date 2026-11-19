@@ -104,6 +104,8 @@ INSERT INTO platform_config (key, group_key, label, value, default_value, value_
    '生产环境发布需要另一个人批准；超过这个时间未处理则自动拒绝（任务落为已取消，可重新发起）。', false),
   ('cicd.notify.feishu_webhook', '通知', '飞书机器人 Webhook', NULL, '', 'text', false,
    '发布到终态（成功/失败/取消）时推一条消息。填飞书群自定义机器人的完整 URL；留空 = 不推送。', false),
+  ('cicd.notify.feishu_secret', '通知', '飞书签名密钥', NULL, '', 'text', true,
+   '机器人若开启了「签名校验」，把密钥填这里；留空表示未开启。签名错时飞书返回 HTTP 200 + code 19021，页面「测试通知」能当场暴露。', false),
   ('cicd.notify.on_finish', '通知', '发布结束推送', NULL, 'true', 'bool', false,
    '关闭后即使配了 webhook 也不推送（临时静音用）。', false),
   ('rbac.password.min_length', '权限与会话', '密码最短长度', NULL, '6', 'int', false,

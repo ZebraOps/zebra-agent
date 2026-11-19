@@ -3,8 +3,8 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-19 20:55
-- 后端路由：**175** 条（ZebraCICD）
+- 生成时间：2026-11-19 23:00
+- 后端路由：**176** 条（ZebraCICD）
 - 权限点：**257** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
 - 菜单：**50** 个（RBAC menus）
@@ -227,6 +227,7 @@
 | 基础设施 | GET | `/cicd/api/linux-machines/{id}/terminal` | ✅ |
 | 基础设施 | POST | `/cicd/api/linux-machines/{id}/upload` | ✅ |
 | 基础设施 | GET | `/cicd/api/meta/routes` | ✅ |
+| 基础设施 | POST | `/cicd/api/notify/test` | ❌ |
 | 基础设施 | POST | `/cicd/api/param-templates` | ✅ |
 | 基础设施 | GET | `/cicd/api/param-templates` | ✅ |
 | 基础设施 | GET | `/cicd/api/param-templates/{id}` | ✅ |
@@ -331,7 +332,7 @@
 
 ## 4. 覆盖缺口
 
-- **18 条路由没有对应权限点**（普通用户访问会被拒）：
+- **19 条路由没有对应权限点**（普通用户访问会被拒）：
   - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/suspend`
   - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/trigger`
   - `POST /cicd/api/k8s/clusters/{id}/configmaps/versions/{vid}/restore`
@@ -340,6 +341,7 @@
   - `POST /cicd/api/deploys/{id}/reject`
   - `POST /cicd/api/deploys/{id}/approve`
   - `POST /cicd/api/param-templates/{id}/history/{historyId}/restore`
+  - `POST /cicd/api/notify/test`
   - `GET /cicd/api/k8s/clusters/{id}/configmaps/{name}/versions`
   - `GET /cicd/api/k8s/clusters/{id}/secrets/{name}/versions`
   - `GET /cicd/api/k8s/clusters/{id}/jobs/{job}/logs`
