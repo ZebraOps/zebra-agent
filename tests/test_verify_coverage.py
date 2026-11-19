@@ -55,7 +55,10 @@ def test_strong_rules_assert_something_concrete():
                     or "list_item_equals_from_body" in expect
                     or "list_item_equals_from_body" in expect
                     or "list_not_contains_from_params" in expect
-                    or "equals_from_result_id" in expect)
+                    or "equals_from_result_id" in expect
+                    # CICD 的「不存在」走 HTTP 200 + body.code=404，
+                    # 删除类规则的 body_code 就是它的 404 等价物
+                    or "body_code" in expect)
         assert concrete, f"{r['tool']}.{r['action']} 标 strong 却没有具体断言：{expect}"
 
 

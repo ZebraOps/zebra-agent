@@ -67,7 +67,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_applications
   action: delete_one_2
@@ -77,7 +77,7 @@ rules:
     action: get_one_2
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_deploys
   action: create_deploys
@@ -203,7 +203,7 @@ rules:
     action: get
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_git_servers
   action: create_git-servers
@@ -306,7 +306,7 @@ rules:
     action: get
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_k8s_cluster
   action: update
@@ -337,7 +337,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_k8s_clusters
   action: create_clusters
@@ -467,7 +467,7 @@ rules:
     action: get
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_linux_machines
   action: create_linux-machines
@@ -522,7 +522,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_param_templates
   action: create
@@ -557,7 +557,7 @@ rules:
     action: get
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_repos
   action: create
@@ -592,7 +592,7 @@ rules:
     action: get_one
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_templates
   action: create_build
@@ -624,11 +624,14 @@ rules:
   strength: weak
   then:
     tool: cicd_templates
-    action: list_build
+    action: get_one
+    params_from: path
   expect:
     http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
+    list_contains_from_params:
+      list_path: data.repos
+      list_field: id
+      param: repoId
   note: 没有可回查的列表/详情，只断言响应里有 id
 - tool: cicd_templates
   action: create_deployment
@@ -656,17 +659,6 @@ rules:
     must_be_non_empty: true
   note: 对象仍可读（未做字段级断言）
 - tool: cicd_templates
-  action: create_one_2
-  strength: weak
-  then:
-    tool: cicd_templates
-    action: list_build
-  expect:
-    http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
-- tool: cicd_templates
   action: delete_one
   strength: strong
   then:
@@ -674,16 +666,21 @@ rules:
     action: get_one
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: cicd_templates
   action: delete_one_2
   strength: weak
   then:
     tool: cicd_templates
-    action: list_build
+    action: get_one
+    params_from: path
   expect:
     http_status: 200
+    list_not_contains_from_params:
+      list_path: data.repos
+      list_field: id
+      param: repoId
   note: 没有对应查询接口，只确认列表仍可用
 - tool: cicd_templates
   action: delete_one_3
@@ -693,17 +690,8 @@ rules:
     action: get_one_2
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
-- tool: cicd_templates
-  action: delete_one_4
-  strength: weak
-  then:
-    tool: cicd_templates
-    action: list_build
-  expect:
-    http_status: 200
-  note: 没有对应查询接口，只确认列表仍可用
 - tool: cicd_vendors
   action: create
   strength: medium
@@ -737,7 +725,7 @@ rules:
     action: get
     params_from: path
   expect:
-    http_status: 404
+    body_code: 404
   note: 删除后回查，期望 404
 - tool: gateway_admin
   action: create_routes
@@ -872,13 +860,14 @@ rules:
   strength: strong
   then:
     tool: rbac_functions
-    action: list
+    action: get
+    id_from_result: true
+    id_path: data.func_id
   expect:
     http_status: 200
-    list_path: data.records
-    list_field: func_name
-    from_body: func_name
-  note: 回查列表里是否出现 func_name（字段名已用真实数据核对）
+    json_path: data.func_name
+    equals_from_body: func_name
+  note: 按刚创建的 func_id 精确回查（列表固定 100 条且不排序，新对象不在第一页）
 - tool: rbac_functions
   action: sync
   strength: weak
@@ -1259,13 +1248,14 @@ rules:
   strength: strong
   then:
     tool: rbac_users
-    action: list
+    action: get_one
+    id_from_result: true
+    id_path: data.user_id
   expect:
     http_status: 200
-    list_path: data.records
-    list_field: username
-    from_body: username
-  note: 回查列表里是否出现 username（字段名已用真实数据核对）
+    json_path: data.username
+    equals_from_body: username
+  note: 按刚创建的 user_id 精确回查（列表固定 100 条，新用户不在第一页）
 - tool: rbac_users
   action: update_avatar
   strength: weak
@@ -1356,3 +1346,9 @@ unverifiable:
 - tool: rbac_users
   action: create_password
   reason: 改密码是只写不读的接口：没有任何读接口能证明新口令生效，唯一证据是拿新口令重新登录（会污染登录态），不适合自动验证
+- tool: cicd_templates
+  action: create_one_2
+  reason: 部署模板绑服务：写操作只返回一句话，模板详情不返回 reps 列表（构建模板有 repos 字段，部署模板没有），没有可回查的状态
+- tool: cicd_templates
+  action: delete_one_4
+  reason: 同上：部署模板详情不返回已绑服务列表，解绑后无处确认，只能相信接口返回

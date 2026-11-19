@@ -61,6 +61,13 @@ def main() -> int:
     passed.append(check("http_status 反向：回查 500 必须红", {"http_status": 200}, {"code": 200},
                         want="failed", status=500))
 
+    # 1b) body_code —— CICD 的「不存在」是 HTTP 200 + body.code=404，
+    #     只看 http_status 的删除类规则在这类服务上永远不可能通过
+    passed.append(check("body_code 正向：200+code404 判不存在",
+                        {"body_code": 404}, {"code": 404}, status=200))
+    passed.append(check("body_code 反向：对象还在（code=200）必须红",
+                        {"body_code": 404}, {"code": 200}, want="failed", status=200))
+
     # 2) json_path + equals
     passed.append(check("json_path+equals 正向", {"json_path": "data.status", "equals": "disabled"},
                         {"data": {"status": "disabled"}}))

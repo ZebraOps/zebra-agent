@@ -94,7 +94,10 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
     """执行一条验证：按规则回查，返回 {status, detail}。
 
     expect 支持：
-      http_status: 200                  —— 回查的状态码
+      http_status: 200                  —— 回查的 HTTP 状态码
+      body_code: 404                    —— 回查体里 code 字段。CICD 服务的「不存在」走
+                                           HTTP 200 + body.code=404，只看 http_status 的
+                                           删除类规则在这类服务上永远不可能通过
       json_path + equals                —— 回查结果里某字段固定等于某值
       json_path + equals_from_body      —— 回查结果里某字段等于**这次请求体**里的同名值
                                            （写操作最常用的写法：写入什么就验证什么）
@@ -160,6 +163,12 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
         reasons.append(f"http_status={res['http_status']} 期望 {expect['http_status']}")
 
     resp_body = res.get("body") or {}
+
+    if "body_code" in expect:
+        actual = resp_body.get("code")
+        if actual != expect["body_code"]:
+            ok = False
+            reasons.append(f"body.code={actual} 期望 {expect['body_code']}")
     def _dig(obj, path):
         target = obj
         for part in str(path or "").split("."):
@@ -322,6 +331,10 @@ def run_verify(rule: dict, registry: dict, client: GatewayClient, params: dict,
         if not spec:
             continue
         items = _dig(resp_body, spec.get("list_path") or "data")
+        # 解绑后详情里的 repos 是 null（不是 []）。要求「不包含」时 null 就是空，
+        # 判失败会让正确的解绑永远无法通过
+        if items is None and not want_present:
+            items = []
         if not isinstance(items, list):
             ok = False
             reasons.append(f"{spec.get('list_path')} 不是列表")
