@@ -460,10 +460,10 @@ rules:
     action: list
   expect:
     http_status: 200
-    json_path: data
-    list_path: data
+    list_path: data.records
     list_field: name
     from_body: name
+  note: 回查列表里必须出现刚建的 Git 服务（列表是分页结构 data.records）
 - tool: rbac_roles
   action: update_one
   then:

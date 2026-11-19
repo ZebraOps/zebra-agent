@@ -107,6 +107,21 @@ LIVE_VERIFIED = {
     "rbac_users.create_users",
     "rbac_users.delete_one",
     "rbac_users.delete_roles",
+    "cicd_applications.create_applications",
+    "cicd_applications.delete_one_2",
+    "cicd_git_servers.create_git-servers",
+    "cicd_git_servers.create_import-repos",
+    "cicd_git_servers.create_sync-repos",
+    "cicd_git_servers.delete",
+    "cicd_linux_machines.create_batch-command",
+    "cicd_linux_machines.create_linux-machines",
+    "cicd_linux_machines.create_one",
+    "cicd_linux_machines.delete",
+    "cicd_repos.create",
+    "cicd_repos.delete",
+    "cicd_vendors.create",
+    "cicd_vendors.delete",
+    "rbac_user_organizations.create",
 }
 
 FETCH_PREFIX = ("list", "get")

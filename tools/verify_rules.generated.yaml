@@ -1232,17 +1232,6 @@ rules:
     http_status: 200
     must_be_non_empty: false
   note: 删除绑定：子列表仍可读（未做精确断言）
-- tool: rbac_user_organizations
-  action: create
-  strength: weak
-  then:
-    tool: rbac_user_organizations
-    action: ''
-  expect:
-    http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
 - tool: rbac_users
   action: create_users
   strength: strong

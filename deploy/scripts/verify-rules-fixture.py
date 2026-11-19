@@ -49,6 +49,20 @@ def first_child_id(client, acts):
     return None
 
 
+def build_ctx(client, registry, recipe) -> dict | None:
+    """按配方的 needs 取真实 id；取不到就返回 None（这条规则跳过，不硬造）。"""
+    ctx = {}
+    for tool_name, field in getattr(recipe, "needs", ()) or ():
+        acts = registry.get(tool_name) or {}
+        if not acts:
+            return None
+        cid = first_child_id(client, acts)
+        if cid is None:
+            return None
+        ctx[field] = cid
+    return ctx
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:4121")
@@ -137,7 +151,11 @@ def main() -> int:
             if (tool, action) in fx.BINDINGS:
                 parent_name, child_tool, body_field, _cid_field = fx.BINDINGS[(tool, action)]
                 parent_recipe = fx.RECIPES[parent_name]
-                r, oid = fx.create(c, registry, parent_recipe, tag)
+                pctx = build_ctx(c, registry, parent_recipe)
+                if pctx is None:
+                    print(f"⏭ {tool}.{action:22s} 取不到依赖对象的 id，跳过")
+                    continue
+                r, oid = fx.create(c, registry, parent_recipe, tag, pctx)
                 if oid is None:
                     print(f"❌ {tool}.{action:22s} 造父对象失败 HTTP {r.get('http_status')} "
                           f"{str(r.get('body'))[:90]}")
@@ -168,7 +186,11 @@ def main() -> int:
                              params=params, query={}, body=body)
                 recipe = parent_recipe
             elif action.startswith("delete"):
-                r, oid = fx.create(c, registry, recipe, tag)
+                dctx = build_ctx(c, registry, recipe)
+                if dctx is None:
+                    print(f"⏭ {tool}.{action:22s} 取不到依赖对象的 id，跳过")
+                    continue
+                r, oid = fx.create(c, registry, recipe, tag, dctx)
                 if oid is None:
                     print(f"❌ {tool}.{action:22s} 造夹具失败 HTTP {r.get('http_status')} "
                           f"{str(r.get('body'))[:90]}")
@@ -181,7 +203,11 @@ def main() -> int:
                              params=params, query={}, body=None)
                 body = {}
             else:
-                body = recipe.body(tag)
+                cctx = build_ctx(c, registry, recipe)
+                if cctx is None:
+                    print(f"⏭ {tool}.{action:22s} 取不到依赖对象的 id，跳过")
+                    continue
+                body = recipe.body(tag, cctx)
                 res = c.call(spec["method"], spec.get("gw_path") or spec["path"],
                              params={}, query={}, body=body)
                 oid = recipe.extract_id((res.get("body") or {}).get("data"))
