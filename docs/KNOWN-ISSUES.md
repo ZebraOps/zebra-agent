@@ -1299,3 +1299,23 @@ assign → 列表出现 `tester01` → 解绑 → 列表为空。
 - `rbac_users.update_one` 全量回写仍返回 500（应 400 并说明哪个字段非法）。
 - `rbac_functions` / `rbac_users` 的列表接口固定返回 100 条且不排序，
   新建对象不在第一页 —— 这两条创建类规则改成「按新 id 查详情」才能验证。
+
+## 待办清单推进（2026-11-19 下午）
+
+### 已修 + 实测
+
+| 项 | 现象 | 根因 | 实测证据 |
+|---|---|---|---|
+| 5 | `PUT /rbac/users/{id}` 全量回写 500 | 详情里 `role_ids: null`，`set(None)` 抛 TypeError | 改指针语义（null=不改/[]=清空）后 PUT 200，回写后 role_ids 仍为 null、username 未变 |
+| 9 | 版本快照无上限 | 没写清理 | 同一 ConfigMap 连改 25 次 → `/versions` 只返回 20 条，最老的被删 |
+| 10a | 跨命名空间批量删 Pod 只作用 default | 空 namespace 被默认成 `"default"` | 不写 namespace → `code 400 未指定命名空间`；支持 `<ns>/<name>` 逐条指定 |
+| 10b | 手动触发的 Job 是孤儿 | 没设 ownerReference | `kubectl get job -o jsonpath '{.metadata.ownerReferences}'` 已指向 CronJob（controller: true） |
+| 10c | HPA 内存指标只能加不能删 | 更新逻辑里只 set 不 remove | `memory_target: 75` → 集群出现 memory；`0` → 集群只剩 cpu |
+
+### 还没做
+
+- **6）CICD「不存在」返回 HTTP 200 + body.code=404**：现在是让规则迁就它（`body_code` 断言）。
+  要统一成真 404，前端所有判错逻辑都要跟着改，属于跨服务语义统一，要单独排期。
+- **7）23 条还没配方的造数据规则**：能安全造的要逐类加配方；K8s 集群 / Linux 节点 / Git 仓库
+  不造假对象（假集群连不上），保持「不可验证」。
+- **8）weak 18 条**：剩下的是部署异步任务和只有写响应没有回查字段的，降不了，得改接口。
