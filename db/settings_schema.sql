@@ -100,6 +100,8 @@ INSERT INTO platform_config (key, group_key, label, value, default_value, value_
    '一次批量发布最多包含多少个应用。超过直接拒绝并提示拆批——串行执行时大批次会长时间占住队列。', false),
   ('cicd.task.stale_timeout_minutes', '发布策略', '僵死任务判定（分钟）', NULL, '40', 'int', false,
    '非终态任务超过这个时间没有推进，就被标记为失败（worker 重启/崩溃留下的僵尸）。必须大于单个任务最长构建时间。', true),
+  ('cicd.approval.timeout_minutes', '发布策略', '生产审批有效期（分钟）', NULL, '30', 'int', false,
+   '生产环境发布需要另一个人批准；超过这个时间未处理则自动拒绝（任务落为已取消，可重新发起）。', false),
   ('cicd.notify.feishu_webhook', '通知', '飞书机器人 Webhook', NULL, '', 'text', false,
    '发布到终态（成功/失败/取消）时推一条消息。填飞书群自定义机器人的完整 URL；留空 = 不推送。', false),
   ('cicd.notify.on_finish', '通知', '发布结束推送', NULL, 'true', 'bool', false,

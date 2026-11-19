@@ -3,8 +3,8 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-19 18:28
-- 后端路由：**171** 条（ZebraCICD）
+- 生成时间：2026-11-19 20:55
+- 后端路由：**175** 条（ZebraCICD）
 - 权限点：**257** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
 - 菜单：**50** 个（RBAC menus）
@@ -93,12 +93,15 @@
 | 发布中心 | GET | `/cicd/api/deploys/preflight` | ✅ |
 | 发布中心 | POST | `/cicd/api/deploys/preview` | ✅ |
 | 发布中心 | GET | `/cicd/api/deploys/{id}` | ✅ |
+| 发布中心 | GET | `/cicd/api/deploys/{id}/approval` | ❌ |
+| 发布中心 | POST | `/cicd/api/deploys/{id}/approve` | ❌ |
 | 发布中心 | POST | `/cicd/api/deploys/{id}/cancel` | ✅ |
 | 发布中心 | GET | `/cicd/api/deploys/{id}/diff` | ❌ |
 | 发布中心 | GET | `/cicd/api/deploys/{id}/events` | ✅ |
 | 发布中心 | GET | `/cicd/api/deploys/{id}/logs` | ✅ |
 | 发布中心 | GET | `/cicd/api/deploys/{id}/previous-success` | ✅ |
 | 发布中心 | POST | `/cicd/api/deploys/{id}/redeploy` | ✅ |
+| 发布中心 | POST | `/cicd/api/deploys/{id}/reject` | ❌ |
 | 发布中心 | POST | `/cicd/api/deploys/{id}/rollback` | ✅ |
 | 发布中心 | GET | `/cicd/api/deploys/{id}/versions` | ✅ |
 | 发布中心 | POST | `/cicd/api/repos` | ✅ |
@@ -127,6 +130,7 @@
 | 发布中心 | GET | `/cicd/api/templates/deployment/{id}/repos` | ✅ |
 | 发布中心 | POST | `/cicd/api/templates/deployment/{id}/repos/{repoId}` | ✅ |
 | 发布中心 | DELETE | `/cicd/api/templates/deployment/{id}/repos/{repoId}` | ✅ |
+| 基础设施 | GET | `/cicd/api/approvals` | ❌ |
 | 基础设施 | GET | `/cicd/api/audit-logs` | ✅ |
 | 基础设施 | GET | `/cicd/api/audit-logs/actions` | ✅ |
 | 基础设施 | GET | `/cicd/api/authz/capabilities` | ✅ |
@@ -327,20 +331,24 @@
 
 ## 4. 覆盖缺口
 
-- **14 条路由没有对应权限点**（普通用户访问会被拒）：
+- **18 条路由没有对应权限点**（普通用户访问会被拒）：
   - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/suspend`
   - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/trigger`
   - `POST /cicd/api/k8s/clusters/{id}/configmaps/versions/{vid}/restore`
   - `POST /cicd/api/k8s/clusters/{id}/pods/batch-delete`
   - `POST /cicd/api/k8s/clusters/{id}/secrets/versions/{vid}/restore`
+  - `POST /cicd/api/deploys/{id}/reject`
+  - `POST /cicd/api/deploys/{id}/approve`
   - `POST /cicd/api/param-templates/{id}/history/{historyId}/restore`
   - `GET /cicd/api/k8s/clusters/{id}/configmaps/{name}/versions`
   - `GET /cicd/api/k8s/clusters/{id}/secrets/{name}/versions`
   - `GET /cicd/api/k8s/clusters/{id}/jobs/{job}/logs`
   - `GET /cicd/api/deploys/{id}/diff`
+  - `GET /cicd/api/deploys/{id}/approval`
   - `GET /cicd/api/deploy-operations`
   - `GET /cicd/api/deploy-operations/task/{task_id}`
   - `GET /cicd/api/deploy-operations/batch/{batch_id}`
+  - `GET /cicd/api/approvals`
   - `GET /cicd/api/param-templates/{id}/history`
 - **6 条前端路由没有菜单入口**（只能靠 URL 直达）：
   - `/publish/projects`
