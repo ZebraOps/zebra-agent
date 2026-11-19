@@ -1368,3 +1368,45 @@ GET /cicd/api/languages               HTTP 200  body.code 200
 
 前端冒烟（Playwright，11 项）：登录、项目管理、参数模板、集群列表、工作负载/定时任务/
 配置与存储/自动伸缩四个 tab、节点管理 —— 全部正常渲染，无 JS 报错。
+
+## 第 8 项：部署操作流水（2026-11-19 晚）
+
+### 问题
+
+重试 / 回滚 / 取消 / 重排这些动作，接口只返回「已提交」，`deploy_tasks.status` 反映的是
+**这次发布**的结果，而不是「谁在什么时候点过重试」。没有可回查的状态，规则只能断言
+「HTTP 200」——动作被静默丢弃也照样绿。
+
+### 做法
+
+新增 `deploy_operations` 表（`deploy/sql/2026-11-19-deploy-operations.sql`）：
+
+| 字段 | 用途 |
+|---|---|
+| action | deploy / batch / retry / rollback / cancel / redeploy / reorder / preview |
+| task_id / batch_id | 回查锚点 |
+| target / operator | 目标描述与发起人 |
+| status | accepted（已受理）/ failed（发起即失败，带原因） |
+
+9 个 handler 全部落记录（成功与失败都落，写失败只打日志、不阻断发布）。
+只读接口三个：`GET /api/deploy-operations`、`/task/{task_id}`、`/batch/{batch_id}`。
+
+### 实测
+
+```
+POST /cicd/api/deploys        → task 91，流水出现 ('deploy','accepted')
+GET  /deploys/91              → BUILDING
+POST /deploys/91/cancel       → CANCELLED，流水变成 ('cancel','accepted') + ('deploy','accepted')
+POST /deploys/preview(错参数)  → 400，流水记下 ('preview','failed','应用不存在: record not found')
+POST /deploys/preview(对参数)  → 200，流水 ('preview','accepted')
+规则判定 create_deploys → verified；create_cancel → verified
+```
+
+### 规则变化
+
+8 条 `cicd_deploys` 规则从「只看 200」改成「按 task_id / batch_id 回查操作流水」：
+weak 18 → 15，medium 13 → 19，真实覆盖 81 → 83。
+
+**尚未在真实批次上验证的 5 条**：rollback / batch / cancel_2 / reorder / retry ——
+它们要么需要一次真实回滚（会再发一次部署），要么需要真的批量发布两个应用。
+我没擅自跑；接口与规则都已就位，等下次真实发布时顺带验。

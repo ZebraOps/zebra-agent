@@ -1,6 +1,6 @@
 # 自动抽取（extract_routes.py），勿手改；改名/新增路由请重跑
 routes:
-  # ---- rbac: 83 条 ----
+  # ---- rbac: 87 条 ----
   - {svc: rbac, method: GET, path: "/api/authorization", perm: "rbac:authorization:list", risk: "read", action: "list", source: "app/api/v1/endpoints/authorization.py"}
   - {svc: rbac, method: GET, path: "/api/components", perm: "rbac:components:list", risk: "read", action: "list", source: "app/api/v1/endpoints/components.py"}
   - {svc: rbac, method: POST, path: "/api/components", perm: "rbac:components:create", risk: "write", action: "create", source: "app/api/v1/endpoints/components.py"}
@@ -53,6 +53,8 @@ routes:
   - {svc: rbac, method: DELETE, path: "/api/roles/{role_id}", perm: "rbac:roles:delete", risk: "destructive", action: "delete", source: "app/api/v1/endpoints/roles.py"}
   - {svc: rbac, method: GET, path: "/api/roles/{role_id}", perm: "rbac:roles:get", risk: "read", action: "get", source: "app/api/v1/endpoints/roles.py"}
   - {svc: rbac, method: PUT, path: "/api/roles/{role_id}", perm: "rbac:roles:update", risk: "write", action: "update", source: "app/api/v1/endpoints/roles.py"}
+  - {svc: rbac, method: GET, path: "/api/roles/{role_id}/collections", perm: "rbac:roles:collections:get", risk: "read", action: "get", source: "app/api/v1/endpoints/roles.py"}
+  - {svc: rbac, method: PUT, path: "/api/roles/{role_id}/collections", perm: "rbac:roles:collections:update", risk: "write", action: "update", source: "app/api/v1/endpoints/roles.py"}
   - {svc: rbac, method: DELETE, path: "/api/roles/{role_id}/components", perm: "rbac:roles:components:delete", risk: "destructive", action: "delete", source: "app/api/v1/endpoints/roles.py"}
   - {svc: rbac, method: GET, path: "/api/roles/{role_id}/components", perm: "rbac:roles:components:get", risk: "read", action: "get", source: "app/api/v1/endpoints/roles.py"}
   - {svc: rbac, method: POST, path: "/api/roles/{role_id}/components", perm: "rbac:roles:components:create", risk: "write", action: "create", source: "app/api/v1/endpoints/roles.py"}
@@ -79,12 +81,14 @@ routes:
   - {svc: rbac, method: DELETE, path: "/api/users/{user_id}", perm: "rbac:users:delete", risk: "destructive", action: "delete", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: GET, path: "/api/users/{user_id}", perm: "rbac:users:get", risk: "read", action: "get", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: PUT, path: "/api/users/{user_id}", perm: "rbac:users:update", risk: "write", action: "update", source: "app/api/v1/endpoints/users.py"}
+  - {svc: rbac, method: GET, path: "/api/users/{user_id}/grants", perm: "rbac:users:grants:get", risk: "read", action: "get", source: "app/api/v1/endpoints/users.py"}
+  - {svc: rbac, method: PUT, path: "/api/users/{user_id}/grants", perm: "rbac:users:grants:update", risk: "write", action: "update", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: GET, path: "/api/users/{user_id}/job", perm: "rbac:users:job:get", risk: "read", action: "get", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: DELETE, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:delete", risk: "destructive", action: "delete", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: GET, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:get", risk: "read", action: "get", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: POST, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:create", risk: "write", action: "create", source: "app/api/v1/endpoints/users.py"}
   - {svc: rbac, method: PUT, path: "/api/users/{user_id}/roles", perm: "rbac:users:roles:update", risk: "write", action: "update", source: "app/api/v1/endpoints/users.py"}
-  # ---- cicd: 158 条 ----
+  # ---- cicd: 171 条 ----
   - {svc: cicd, method: GET, path: "/api/application/template", perm: "cicd:application:template:list", risk: "read", action: "list", source: "internal/api/applicationApi.go"}
   - {svc: cicd, method: POST, path: "/api/application/template", perm: "cicd:application:template:create", risk: "write", action: "create", source: "internal/api/applicationApi.go"}
   - {svc: cicd, method: DELETE, path: "/api/application/template/:id", perm: "cicd:application:template:delete", risk: "destructive", action: "delete", source: "internal/api/applicationApi.go"}
@@ -100,6 +104,9 @@ routes:
   - {svc: cicd, method: PUT, path: "/api/applications/:id", perm: "cicd:applications:update", risk: "write", action: "update", source: "internal/api/applicationApi.go"}
   - {svc: cicd, method: GET, path: "/api/audit-logs", perm: "cicd:audit_logs:list", risk: "read", action: "list", source: "internal/api/auditApi.go"}
   - {svc: cicd, method: GET, path: "/api/audit-logs/actions", perm: "cicd:audit_logs:actions:list", risk: "read", action: "list", source: "internal/api/auditApi.go"}
+  - {svc: cicd, method: GET, path: "/api/deploy-operations", perm: "cicd:deploy_operations:list", risk: "read", action: "list", source: "internal/api/deployApi.go"}
+  - {svc: cicd, method: GET, path: "/api/deploy-operations/batch/:batch_id", perm: "cicd:deploy_operations:batch:get", risk: "read", action: "get", source: "internal/api/deployApi.go"}
+  - {svc: cicd, method: GET, path: "/api/deploy-operations/task/:task_id", perm: "cicd:deploy_operations:task:get", risk: "read", action: "get", source: "internal/api/deployApi.go"}
   - {svc: cicd, method: GET, path: "/api/deploys", perm: "cicd:deploys:list", risk: "read", action: "list", source: "internal/api/deployApi.go"}
   - {svc: cicd, method: POST, path: "/api/deploys", perm: "cicd:deploys:create", risk: "write", action: "create", source: "internal/api/deployApi.go"}
   - {svc: cicd, method: GET, path: "/api/deploys/:id", perm: "cicd:deploys:get", risk: "read", action: "get", source: "internal/api/deployApi.go"}
@@ -147,8 +154,12 @@ routes:
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/configmaps", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/configmaps/:name", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: PUT, path: "/api/k8s/clusters/:id/configmaps/:name", perm: "cicd:k8s:clusters:update", risk: "write", action: "update", source: "internal/api/k8sApi.go"}
+  - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/configmaps/:name/versions", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
+  - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/configmaps/versions/:vid/restore", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/connect", perm: "cicd:k8s:clusters:connect", risk: "write", action: "connect", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/cronjobs", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
+  - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/cronjobs/:name/suspend", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
+  - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/cronjobs/:name/trigger", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/deployments/:name", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/deployments/:name/restart", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/diagnose-context", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
@@ -156,6 +167,7 @@ routes:
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/hpas", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: PUT, path: "/api/k8s/clusters/:id/hpas/:name", perm: "cicd:k8s:clusters:update", risk: "write", action: "update", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/jobs", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
+  - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/jobs/:job/logs", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/namespaces", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/nodes", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/overview", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
@@ -167,10 +179,13 @@ routes:
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/pods/:pod/logs", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/pods/:pod/terminal", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/pods/:pod/upload", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
+  - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/pods/batch-delete", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/pvcs", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/secrets", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/secrets/:name", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: PUT, path: "/api/k8s/clusters/:id/secrets/:name", perm: "cicd:k8s:clusters:update", risk: "write", action: "update", source: "internal/api/k8sApi.go"}
+  - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/secrets/:name/versions", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
+  - {svc: cicd, method: POST, path: "/api/k8s/clusters/:id/secrets/versions/:vid/restore", perm: "cicd:k8s:clusters:create", risk: "write", action: "create", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/workloads", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/workloads/:kind/:name/pods", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
   - {svc: cicd, method: GET, path: "/api/k8s/clusters/:id/workloads/:kind/:name/resources", perm: "cicd:k8s:clusters:get", risk: "read", action: "get", source: "internal/api/k8sApi.go"}
@@ -204,6 +219,8 @@ routes:
   - {svc: cicd, method: DELETE, path: "/api/param-templates/:id", perm: "cicd:param_templates:delete", risk: "destructive", action: "delete", source: "internal/api/paramTemplateApi.go"}
   - {svc: cicd, method: GET, path: "/api/param-templates/:id", perm: "cicd:param_templates:get", risk: "read", action: "get", source: "internal/api/paramTemplateApi.go"}
   - {svc: cicd, method: PUT, path: "/api/param-templates/:id", perm: "cicd:param_templates:update", risk: "write", action: "update", source: "internal/api/paramTemplateApi.go"}
+  - {svc: cicd, method: GET, path: "/api/param-templates/:id/history", perm: "cicd:param_templates:history:get", risk: "read", action: "get", source: "internal/api/paramTemplateApi.go"}
+  - {svc: cicd, method: POST, path: "/api/param-templates/:id/history/:historyId/restore", perm: "cicd:param_templates:history:create", risk: "write", action: "create", source: "internal/api/paramTemplateApi.go"}
   - {svc: cicd, method: GET, path: "/api/repos", perm: "cicd:repos:list", risk: "read", action: "list", source: "internal/api/repoApi.go"}
   - {svc: cicd, method: POST, path: "/api/repos", perm: "cicd:repos:create", risk: "write", action: "create", source: "internal/api/repoApi.go"}
   - {svc: cicd, method: DELETE, path: "/api/repos/:id", perm: "cicd:repos:delete", risk: "destructive", action: "delete", source: "internal/api/repoApi.go"}
@@ -243,7 +260,12 @@ routes:
   - {svc: cicd, method: GET, path: "/docs/swagger.json", perm: "cicd:docs:swagger.json:list", risk: "read", action: "list", source: "internal/api/docs.go"}
   - {svc: cicd, method: GET, path: "/health", perm: "cicd:root:list", risk: "read", action: "list", source: "internal/api/healthApi.go"}
   - {svc: cicd, method: GET, path: "/swagger/*any", perm: "cicd:swagger:*any:list", risk: "read", action: "list", source: "internal/api/docs.go"}
-  # ---- gateway: 12 条 ----
+  # ---- gateway: 17 条 ----
+  - {svc: gateway, method: POST, path: "/__internal/purge-auth-cache", perm: "gateway:__internal:purge_auth_cache:create", risk: "write", action: "create", source: "main.go"}
+  - {svc: gateway, method: GET, path: "/admin/logs", perm: "gateway:admin:logs:list", risk: "read", action: "list", source: "main.go"}
+  - {svc: gateway, method: GET, path: "/admin/logs/export", perm: "gateway:admin:logs:list", risk: "read", action: "list", source: "main.go"}
+  - {svc: gateway, method: GET, path: "/admin/logs/retention", perm: "gateway:admin:logs:list", risk: "read", action: "list", source: "main.go"}
+  - {svc: gateway, method: GET, path: "/admin/logs/summary", perm: "gateway:admin:logs:list", risk: "read", action: "list", source: "main.go"}
   - {svc: gateway, method: GET, path: "/admin/routes", perm: "gateway:admin:routes:list", risk: "read", action: "list", source: "main.go"}
   - {svc: gateway, method: POST, path: "/admin/routes", perm: "gateway:admin:routes:create", risk: "write", action: "create", source: "main.go"}
   - {svc: gateway, method: DELETE, path: "/admin/routes/:id", perm: "gateway:admin:routes:delete", risk: "destructive", action: "delete", source: "main.go"}

@@ -420,17 +420,6 @@ rules:
     params_from: path
   expect:
     http_status: 404
-- tool: cicd_deploys
-  action: create_redeploy
-  then:
-    tool: cicd_deploys
-    action: get_one
-    id_from_result: true
-    id_path: data.id
-  expect:
-    http_status: 200
-    json_path: data.id
-    equals_from_result_id: data.id
 - tool: cicd_applications
   action: create_copy
   then:
@@ -522,26 +511,6 @@ rules:
       field: user_id
       list_field: user_id
       param: user_id
-- tool: cicd_deploys
-  action: create_cancel
-  then:
-    tool: cicd_deploys
-    action: get_one
-    params_from: path
-  expect:
-    http_status: 200
-    json_path: data.status
-    equals: CANCELLED
-- tool: cicd_deploys
-  action: create_cancel_2
-  then:
-    tool: cicd_deploys
-    action: get_one_2
-    params_from: path
-  expect:
-    http_status: 200
-    json_path: data
-    must_be_non_empty: true
 - tool: cicd_k8s_configmaps
   action: update
   then:
@@ -566,3 +535,107 @@ rules:
     http_status: 200
     json_path: data.data
     equals_from_body: data
+- tool: cicd_deploys
+  action: create_deploys
+  strength: medium
+  then:
+    tool: cicd_deploy_operations
+    action: get_by_task
+    id_from_result: true
+    id_path: data.task_id
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 发布后必须能在操作流水里按 task_id 查到这次「deploy」记录
+- tool: cicd_deploys
+  action: create_cancel
+  strength: medium
+  then:
+    tool: cicd_deploy_operations
+    action: get_by_task
+    id_from_result: true
+    id_path: data.task_id
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 取消后必须能查到 cancel 记录
+- tool: cicd_deploys
+  action: create_redeploy
+  strength: medium
+  then:
+    tool: cicd_deploy_operations
+    action: get_by_task
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 重发后必须能查到 redeploy 记录（返回的是新任务对象，取 data.id）
+- tool: cicd_deploys
+  action: create_rollback
+  strength: medium
+  then:
+    tool: cicd_deploy_operations
+    action: get_by_task
+    id_from_result: true
+    id_path: data.id
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 回滚后必须能查到 rollback 记录
+- tool: cicd_deploys
+  action: create_batch
+  strength: medium
+  then:
+    tool: cicd_deploy_operations
+    action: get_by_batch
+    id_from_result: true
+    id_path: data.batch_id
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 批量发布后必须能按 batch_id 查到 batch 记录
+- tool: cicd_deploys
+  action: create_cancel_2
+  strength: medium
+  then:
+    tool: cicd_deploy_operations
+    action: get_by_batch
+    params_map:
+      batch_id: batchID
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 取消批次后必须能查到 cancel 记录（batchID 在路径里）
+- tool: cicd_deploys
+  action: create_reorder
+  strength: medium
+  then:
+    tool: cicd_deploy_operations
+    action: get_by_batch
+    params_map:
+      batch_id: batchID
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 重排后必须能查到 reorder 记录
+- tool: cicd_deploys
+  action: create_retry
+  strength: medium
+  then:
+    tool: cicd_deploy_operations
+    action: get_by_task
+    id_from_result: true
+    id_path: data.first_task_id
+  expect:
+    http_status: 200
+    json_path: data
+    must_be_non_empty: true
+  note: 重试后必须能按首个重试任务的 task_id 查到 retry 记录

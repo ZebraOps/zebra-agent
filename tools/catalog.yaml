@@ -32,8 +32,9 @@ tools:
   service: cicd
   resource: applications
   risk_max: destructive
-  description: cicd 的 applications：支持 create_applications, create_copy, create_template, delete_one, delete_one_2, get_history,
-    get_one, get_one_2, list_applications, list_environment, list_template, update_one, update_one_2
+  description: cicd 的 applications：支持 create_applications, create_copy, create_template,
+    delete_one, delete_one_2, get_history, get_one, get_one_2, list_applications,
+    list_environment, list_template, update_one, update_one_2
   actions:
   - action: list
     method: GET
@@ -173,8 +174,9 @@ tools:
   service: cicd
   resource: deploys
   risk_max: write
-  description: cicd 的 deploys：支持 create_batch, create_cancel, create_cancel_2, create_deploys, create_preview, create_redeploy,
-    create_reorder, create_retry, create_rollback, get_events, get_logs, get_one, get_one_2, get_previous-success, get_versions,
+  description: cicd 的 deploys：支持 create_batch, create_cancel, create_cancel_2, create_deploys,
+    create_preview, create_redeploy, create_reorder, create_retry, create_rollback,
+    get_events, get_logs, get_one, get_one_2, get_previous-success, get_versions,
     list_deploys, list_git-refs, list_preflight
   actions:
   - action: list
@@ -386,8 +388,8 @@ tools:
   service: cicd
   resource: git_servers
   risk_max: destructive
-  description: cicd 的 git_servers：支持 create_git-servers, create_import-repos, create_sync-repos, delete, get_project, get_projects,
-    get_refs, list, test_test, test_test_2, update
+  description: cicd 的 git_servers：支持 create_git-servers, create_import-repos, create_sync-repos,
+    delete, get_project, get_projects, get_refs, list, test_test, test_test_2, update
   actions:
   - action: list
     method: GET
@@ -538,7 +540,8 @@ tools:
   service: cicd
   resource: k8s_cluster
   risk_max: destructive
-  description: cicd 的 k8s_cluster：支持 connect, create, delete, get_one, get_one_2, update
+  description: cicd 的 k8s_cluster：支持 connect, create, delete, get_one, get_one_2,
+    update
   actions:
   - action: get
     method: GET
@@ -600,7 +603,8 @@ tools:
   service: cicd
   resource: k8s_clusters
   risk_max: write
-  description: cicd 的 k8s_clusters：支持 create_clusters, create_parse-kubeconfig, list_clusters, list_health
+  description: cicd 的 k8s_clusters：支持 create_clusters, create_parse-kubeconfig, list_clusters,
+    list_health
   actions:
   - action: list
     method: GET
@@ -909,7 +913,8 @@ tools:
   service: cicd
   resource: k8s_workloads
   risk_max: write
-  description: cicd 的 k8s_workloads：支持 create_restart, create_scale, get_pods, get_resources, get_workloads, update
+  description: cicd 的 k8s_workloads：支持 create_restart, create_scale, get_pods, get_resources,
+    get_workloads, update
   actions:
   - action: get
     method: GET
@@ -1028,8 +1033,8 @@ tools:
   service: cicd
   resource: linux_machines
   risk_max: destructive
-  description: cicd 的 linux_machines：支持 connect, create_batch-command, create_linux-machines, create_one, delete, get_containers,
-    get_logs, get_metrics, get_one, list, update
+  description: cicd 的 linux_machines：支持 connect, create_batch-command, create_linux-machines,
+    create_one, delete, get_containers, get_logs, get_metrics, get_one, list, update
   actions:
   - action: list
     method: GET
@@ -1183,8 +1188,8 @@ tools:
   service: cicd
   resource: repos
   risk_max: destructive
-  description: cicd 的 repos：支持 create, delete, get_detail, get_one, get_one_2, get_templates, list_departments, list_repos,
-    update
+  description: cicd 的 repos：支持 create, delete, get_detail, get_one, get_one_2, get_templates,
+    list_departments, list_repos, update
   actions:
   - action: list
     method: GET
@@ -1316,8 +1321,9 @@ tools:
   service: cicd
   resource: templates
   risk_max: destructive
-  description: cicd 的 templates：支持 create_build, create_deployment, create_one, create_one_2, delete_one, delete_one_2, delete_one_3,
-    delete_one_4, get_history, get_history_2, get_one, get_one_2, get_repos, list_build, list_deployment, update_one, update_one_2
+  description: cicd 的 templates：支持 create_build, create_deployment, create_one, create_one_2,
+    delete_one, delete_one_2, delete_one_3, delete_one_4, get_history, get_history_2,
+    get_one, get_one_2, get_repos, list_build, list_deployment, update_one, update_one_2
   actions:
   - action: list
     method: GET
@@ -1525,8 +1531,8 @@ tools:
   service: gateway
   resource: admin
   risk_max: destructive
-  description: gateway 的 admin：支持 create_routes, create_whitelists, delete_one, delete_one_2, disable, enable, list_routes,
-    list_whitelists, reload, update
+  description: gateway 的 admin：支持 create_routes, create_whitelists, delete_one, delete_one_2,
+    disable, enable, list_routes, list_whitelists, reload, update
   actions:
   - action: list
     method: GET
@@ -1794,7 +1800,8 @@ tools:
   service: rbac
   resource: jobs
   risk_max: destructive
-  description: rbac 的 jobs：支持 create_jobs, create_one, delete_one, delete_one_2, get_one, get_users, list, update
+  description: rbac 的 jobs：支持 create_jobs, create_one, delete_one, delete_one_2, get_one,
+    get_users, list, update
   actions:
   - action: list
     method: GET
@@ -1936,7 +1943,8 @@ tools:
   service: rbac
   resource: organizations
   risk_max: destructive
-  description: rbac 的 organizations：支持 create, delete, get, list_organizations, list_tree, update
+  description: rbac 的 organizations：支持 create, delete, get, list_organizations, list_tree,
+    update
   actions:
   - action: list
     method: GET
@@ -2042,8 +2050,9 @@ tools:
   service: rbac
   resource: roles
   risk_max: destructive
-  description: rbac 的 roles：支持 create_components, create_functions, create_menus, create_roles, create_users, delete_components,
-    delete_functions, delete_menus, delete_one, delete_users, get_components, get_functions, get_menus, get_one, get_repos,
+  description: rbac 的 roles：支持 create_components, create_functions, create_menus,
+    create_roles, create_users, delete_components, delete_functions, delete_menus,
+    delete_one, delete_users, get_components, get_functions, get_menus, get_one, get_repos,
     get_users, list, update_one, update_repos
   actions:
   - action: list
@@ -2274,8 +2283,8 @@ tools:
   service: rbac
   resource: users
   risk_max: destructive
-  description: rbac 的 users：支持 create_password, create_roles, create_users, delete_one, delete_roles, get_job, get_one, get_roles,
-    list, update_avatar, update_one, update_roles
+  description: rbac 的 users：支持 create_password, create_roles, create_users, delete_one,
+    delete_roles, get_job, get_one, get_roles, list, update_avatar, update_one, update_roles
   actions:
   - action: list
     method: GET
@@ -2381,3 +2390,35 @@ tools:
     params:
     - user_id
     id: delete_roles
+- name: cicd_deploy_operations
+  service: cicd
+  resource: deploy_operations
+  risk_max: read
+  description: cicd 的 deploy_operations（部署类动作的操作流水）：支持 list, get_by_batch, get_by_task
+  actions:
+  - action: list
+    method: GET
+    path: /api/deploy-operations
+    gw_path: /cicd/api/deploy-operations
+    perm: cicd:deploy_operations:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/deploy-operations/batch/{batch_id}
+    gw_path: /cicd/api/deploy-operations/batch/{batch_id}
+    perm: cicd:deploy_operations:batch:get
+    risk: read
+    params:
+    - batch_id
+    id: get_by_batch
+  - action: get
+    method: GET
+    path: /api/deploy-operations/task/{task_id}
+    gw_path: /cicd/api/deploy-operations/task/{task_id}
+    perm: cicd:deploy_operations:task:get
+    risk: read
+    params:
+    - task_id
+    id: get_by_task
