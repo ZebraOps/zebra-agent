@@ -38,6 +38,12 @@ import yaml  # noqa: E402
 # 已确认在真实环境跑通过的规则（工具.动作）。
 # 这份清单只允许「真的跑过」的人加——它是事实记录，不是愿望清单。
 LIVE_VERIFIED = {
+    "cicd_deploys.create_batch",
+    "cicd_deploys.create_cancel_2",
+    "cicd_deploys.create_reorder",
+    "cicd_deploys.create_retry",
+    "cicd_deploys.create_rollback",
+    
     # 2026-11-19：部署操作流水落地后，用真实发布/取消验证
     "cicd_deploys.create_cancel",
     # 2026-11-19：部署操作流水落地后，用真实发布/取消验证

@@ -1407,6 +1407,20 @@ POST /deploys/preview(对参数)  → 200，流水 ('preview','accepted')
 8 条 `cicd_deploys` 规则从「只看 200」改成「按 task_id / batch_id 回查操作流水」：
 weak 18 → 15，medium 13 → 19，真实覆盖 81 → 83。
 
-**尚未在真实批次上验证的 5 条**：rollback / batch / cancel_2 / reorder / retry ——
-它们要么需要一次真实回滚（会再发一次部署），要么需要真的批量发布两个应用。
-我没擅自跑；接口与规则都已就位，等下次真实发布时顺带验。
+**5 条已在真实批次上验完**（2026-11-19 晚，dev 环境 + 两个 demo 应用）：
+
+```
+批量发布 2 个应用  → batch_id=be76d068711bcc672, tasks=[95,96]   ✅ create_batch
+取消整批           → cancelled 2                                ✅ create_cancel_2
+重排               → ok                                         ✅ create_reorder
+重试从序号 1        → retried 2, first=96                        ✅ create_retry
+回滚 task 90       → 新任务 97，流水 ('rollback','accepted','来源任务 90')  ✅ create_rollback
+```
+
+过程中修了两个真问题：
+
+1. **回滚记录挂错了对象**：原来记在被回滚的旧任务上（task 90），
+   结果按「本次回滚产出的任务」回查时永远是空。改成记在新任务（97）上。
+2. **重排只在批次非执行状态可用**：接口对执行中的批次返回 400
+   「批次正在执行中，不能调整顺序」。所以正确顺序是「先取消、再重排」——
+   这不是 bug，但文档里没写，验证脚本第一版就踩了。
