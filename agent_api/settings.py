@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from .auth import Principal, require
 
 ROOT = Path(__file__).resolve().parents[1]
-GROUP_ORDER = ["模型与向量", "检索与答案", "入库与切片", "发布策略", "权限与会话", "功能开关"]
+GROUP_ORDER = ["模型与向量", "检索与答案", "入库与切片", "发布策略", "权限与会话", "功能开关", "通知"]
 
 # 分组内的展示顺序：常用的排前面。按 key 字母序排会把「最大回答长度」排在「相似度阈值」前面，
 # 用户找阈值要往下翻 —— 顺序也是信息。
@@ -130,7 +130,15 @@ def list_items(group: str | None = None) -> dict:
         version = cur.fetchone()[0]
     if group:
         rows = [r for r in rows if r["group_key"] == group]
-    groups = [g for g in GROUP_ORDER if any(r["group_key"] == g for r in rows)]
+    # 未知分组不能再被静默丢掉：只按固定顺序过滤时，新加的分组（例如「通知」）
+    # 库里明明有行、页面上却整组消失，用户以为配置没生效。固定的排前面，其余按出现顺序追加。
+    seen = []
+    for r in rows:
+        g = r["group_key"]
+        if g in GROUP_ORDER or g in seen:
+            continue
+        seen.append(g)
+    groups = [g for g in GROUP_ORDER if any(r["group_key"] == g for r in rows)] + seen
     return {
         "version": version,
         "groups": [{"name": g, "items": [_row_out(r) for r in rows if r["group_key"] == g]} for g in groups],
