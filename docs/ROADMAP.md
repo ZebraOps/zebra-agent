@@ -155,3 +155,15 @@ mcp_fs-ext__list_directory → [FILE] AI-NATIVE.md … [DIR] superpowers
 | ConfigMap/Secret 无回滚 | ✅ 平台侧快照 + 回滚 | 实测改→回滚→内容回到 v1；binaryData 写入回读一致 |
 | 参数模板历史无 UI | ✅ 历史 + 回滚（含快照表） | 实测 1→2 条（回滚前保存） |
 | imagePullPolicy = IfNotPresent | ✅ 改为 Always | 4 个模板已迁移，seed 同步 |
+
+## 2026-11-19 二档收尾：发布治理三件（通知 / 快照差异 / 生产审批）
+
+| 能力 | 实现 | 实测证据 |
+|---|---|---|
+| 发布结果推飞书 | `notifier.go`；webhook 与开关走平台配置，空 = 不发 | task 104 真实构建失败 → 群里收到带「原因：Jenkins构建失败或超时」的消息 |
+| 发布前快照 + 内容级差异 | `deploy_release_snapshots` + `GET /api/deploys/{id}/diff` | task 99 首次 3 created；task 100 仅 1 updated（Deployment 镜像 diff-a→diff-b），未变的 Service/HPA 不进差异 |
+| 生产发布审批闸门 | `deploy_approvals` + `PENDING_APPROVAL` + 超时 sweeper | 自己批自己 400；换人批 → SUCCESS；超时 30s 内落 CANCELLED；拒绝带原因 |
+
+**审批期间不入队的理由**：若进了队列，任务既占资源，又会和「同应用同环境互斥」叠加，一次没人审批就把整个环境锁死。
+
+**超时必须真的改状态**：只在前端标「已过期」会让任务永久停在 PENDING_APPROVAL，而它又在互斥列表里 —— 环境从此发不出任何东西。sweeper 每分钟扫一次是硬要求，不是优化。
