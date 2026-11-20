@@ -31,7 +31,7 @@
 | D2 变更关联 | **已实现** | `app/correlate.py`，只读 `zebra_cicd.deploy_tasks`，关联失败不阻断入库 |
 | D3 推送路由 | **已实现** | `app/notify.py` + `app/escalate.py`，分级路由 / 静默 / P0 未确认升级 |
 | 网关通路 | **已接** | `service_routes` + `whitelist_routes`（库驱动，30s 热重载） |
-| 后台告警页面 | 未做 | 下一步：ZebraAdmin 菜单 + 列表/确认/静默 |
+| 后台告警页面 | **已完成（2026-11-21）** | ZebraAdmin `/alerts`：列表 + 详情 + 确认 + 静默 + 30s 刷新 |
 | 值班表 / 排班升级 | 未做 | 现在升级=同通道再推一次，不是推给下一层人 |
 | 真实告警源联调 | 未做 | 需要一个 Alertmanager 地址灌真实流量 |
 
