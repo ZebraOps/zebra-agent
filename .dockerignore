@@ -1,0 +1,18 @@
+# 演示栈构建上下文瘦身（.git / 日志 / 素材不进镜像）
+.git
+.gitignore
+logs
+assets
+docs
+design
+eval
+tests
+__pycache__
+**/__pycache__
+*.pyc
+.venv
+.venv-*
+node_modules
+deploy/ci
+deploy/jenkins
+deploy/demo/web/dist
