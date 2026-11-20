@@ -23,6 +23,20 @@
 
 ---
 
+## 0. 实施进度（滚动更新）
+
+| 能力 | 状态 | 落点 |
+|---|---|---|
+| D1 告警接入 | **已实现（2026-11-21）** | `ZebraAlert` 仓库 `app/normalize.py`，三来源归一化 + 指纹去重落库 |
+| D2 变更关联 | **已实现** | `app/correlate.py`，只读 `zebra_cicd.deploy_tasks`，关联失败不阻断入库 |
+| D3 推送路由 | **已实现** | `app/notify.py` + `app/escalate.py`，分级路由 / 静默 / P0 未确认升级 |
+| 网关通路 | **已接** | `service_routes` + `whitelist_routes`（库驱动，30s 热重载） |
+| 后台告警页面 | 未做 | 下一步：ZebraAdmin 菜单 + 列表/确认/静默 |
+| 值班表 / 排班升级 | 未做 | 现在升级=同通道再推一次，不是推给下一层人 |
+| 真实告警源联调 | 未做 | 需要一个 Alertmanager 地址灌真实流量 |
+
+验收证据：`ZebraAlert/docs/evidence/acceptance-2026-11-21.txt`（16 项 HTTP 断言全过 + 9 项单测 + 飞书真实送达）。
+
 ## 1. 现状体检
 
 评分口径：1 = 没有，3 = 能用但不成体系，5 = 可对外承诺并有度量。
