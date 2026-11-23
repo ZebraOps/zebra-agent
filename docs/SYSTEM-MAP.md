@@ -3,31 +3,29 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-19 23:00
+- 生成时间：2026-11-23 08:31
 - 后端路由：**176** 条（ZebraCICD）
-- 权限点：**257** 个（RBAC functions）
+- 权限点：**295** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
-- 菜单：**50** 个（RBAC menus）
-- 前端路由：**62** 条（routes.tsx）
+- 菜单：**60** 个（RBAC menus）
+- 前端路由：**68** 条（routes.tsx）
 
 ## 1. 菜单树
 
 | 菜单 | 路径 | 父级 |
 |---|---|---|
 | 权限管理 | `-` | - |
-| 首页 | `/home` | - |
-| 企业组织 | `/org` | - |
+| 总览 | `/home` | - |
+| 告警处置 | `/alerting` | - |
 | 智能运维 | `/agent` | - |
-| 菜单权限 | `/permission` | - |
+| 知识库 | `/knowledge` | - |
 | 发布中心 | `/publish` | - |
 | 基础设施 | `/infra` | - |
-| 网关配置 | `/gateway` | - |
-| 知识库 | `/knowledge` | - |
-| 平台治理 | `/governance` | - |
-| 组织管理 | `/org/dept` | 企业组织 |
-| 岗位管理 | `/org/job` | 企业组织 |
-| 职务管理 | `/org/positions` | 企业组织 |
-| 用户管理 | `/org/users` | 企业组织 |
+| 平台管理 | `/platform` | - |
+| 用户管理 | `/org/users` | 组织管理 |
+| 部门管理 | `/org/dept` | 组织管理 |
+| 职务管理 | `/org/positions` | 组织管理 |
+| 岗位管理 | `/org/job` | 组织管理 |
 | 事件中心 | `/agent/console` | 智能运维 |
 | 审批中心 | `/agent/approvals` | 智能运维 |
 | 系统架构 | `/agent/topology` | 智能运维 |
@@ -36,34 +34,46 @@
 | 记忆管理 | `/agent/memory` | 智能运维 |
 | MCP 服务器 | `/agent/mcp` | 智能运维 |
 | 角色授权 | `/permission/author` | 菜单权限 |
-| 组件管理 | `/permission/component` | 菜单权限 |
-| 功能管理 | `/permission/functions` | 菜单权限 |
-| 分组管理 | `/permission/groups` | 菜单权限 |
-| 菜单管理 | `/permission/menus` | 菜单权限 |
 | 角色管理 | `/permission/roles` | 菜单权限 |
-| 构建任务 | `/publish/tasks` | 发布中心 |
-| 项目管理 | `/publish/project` | 发布中心 |
-| 模板配置 | `/publish/templates` | 发布中心 |
-| 环境列表 | `/publish/config/env` | 发布中心 |
+| 功能管理 | `/permission/functions` | 菜单权限 |
+| 菜单管理 | `/permission/menus` | 菜单权限 |
+| 分组管理 | `/permission/groups` | 菜单权限 |
+| 组件管理 | `/permission/component` | 菜单权限 |
+| 发布任务 | `/publish/tasks` | 发布中心 |
+| 项目管理 | `/publish/projects` | 发布中心 |
+| 环境配置 | `/publish/config/env` | 发布中心 |
+| 发布模板 | `/publish/templates` | 发布中心 |
 | 项目列表 | `/publish/repos` | 项目管理 |
 | 应用管理 | `/publish/applications` | 项目管理 |
-| 构建模板 | `/publish/templates/build` | 模板配置 |
-| 部署模板 | `/publish/templates/deployment` | 模板配置 |
+| 构建模板 | `/publish/templates/build` | 发布模板 |
+| 部署模板 | `/publish/templates/deployment` | 发布模板 |
+| 构建参数 | `/publish/templates/params/build` | 发布模板 |
+| 部署参数 | `/publish/templates/params/deployment` | 发布模板 |
+| 容器集群 | `/infra/k8s` | 基础设施 |
+| 主机管理 | `/infra/linux` | 基础设施 |
 | 代码仓库 | `/infra/git` | 基础设施 |
-| 操作审计 | `/infra/audit` | 基础设施 |
 | 镜像仓库 | `/infra/registry` | 基础设施 |
-| 云服务商 | `/infra/vendor` | 基础设施 |
-| 集群管理 | `/infra/k8s` | 基础设施 |
-| 节点管理 | `/infra/linux` | 基础设施 |
-| 开发语言 | `/infra/language` | 基础设施 |
+| 云厂商 | `/infra/vendor` | 基础设施 |
+| 语言环境 | `/infra/language` | 基础设施 |
+| 操作审计 | `/infra/audit` | 基础设施 |
 | 路由管理 | `/gateway/routes` | 网关配置 |
-| 白名单管理 | `/gateway/whitelist` | 网关配置 |
+| 白名单 | `/gateway/whitelist` | 网关配置 |
 | 知识检索 | `/knowledge/search` | 知识库 |
 | 文档管理 | `/knowledge/documents` | 知识库 |
 | 集合管理 | `/knowledge/collections` | 知识库 |
-| 全局日志 | `/governance/logs` | 平台治理 |
-| 平台设置 | `/governance/settings` | 平台治理 |
+| 请求日志 | `/governance/logs` | 平台治理 |
 | 审计回放 | `/governance/audit-replay` | 平台治理 |
+| 治理配置 | `/governance/settings` | 平台治理 |
+| 组织管理 | `/org` | 平台管理 |
+| 菜单权限 | `/permission` | 平台管理 |
+| 网关配置 | `/gateway` | 平台管理 |
+| 平台治理 | `/governance` | 平台管理 |
+| 平台设置 | `/settings` | 平台管理 |
+| 告警中心 | `/alerts` | 告警处置 |
+| 处置预案 | `/playbooks` | 告警处置 |
+| 任务调度 | `/jobs` | 告警处置 |
+| 接入映射 | `/mappings` | 告警处置 |
+| 通知路由 | `/notification` | 告警处置 |
 
 ## 2. 接口清单（按分组）
 
@@ -352,9 +362,15 @@
   - `GET /cicd/api/deploy-operations/batch/{batch_id}`
   - `GET /cicd/api/approvals`
   - `GET /cicd/api/param-templates/{id}/history`
+- **5 个菜单没有前端路由**（点了会 404）：
+  - `/org`
+  - `/permission`
+  - `/gateway`
+  - `/publish/templates/params/build`
+  - `/publish/templates/params/deployment`
 - **6 条前端路由没有菜单入口**（只能靠 URL 直达）：
-  - `/publish/projects`
   - `/publish/projects/:id`
+  - `/publish/project`
   - `/publish/templates/params/:kind`
   - `/infra/logs`
   - `/infra/k8s/:id`

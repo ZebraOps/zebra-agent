@@ -22,6 +22,7 @@ CHECK_ALL = os.path.join(AGENT, "deploy", "scripts", "check-all.py")
 LIVE_VERIFY = os.path.join(AGENT, "deploy", "scripts", "verify-rules-live.py")
 BASE = os.environ.get("BASE", "http://127.0.0.1:4120")
 SECRETS = os.path.join(AGENT, "deploy", "local", "secrets.env")
+STACK_ENV = os.path.join(AGENT, "deploy", "local", "stack.env")
 
 
 def load_secrets() -> None:
@@ -32,14 +33,20 @@ def load_secrets() -> None:
     口令只存在这个 gitignored 文件里，脚本不写死——写死会在换口令那天
     让 08:00 自检静默变红（11-18 那次就是这么红的）。
     """
-    if not os.path.exists(SECRETS):
-        return
-    for line in open(SECRETS, encoding="utf-8"):
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    # stack.env 里是 PG_PORT / PG_SERVER / PG_PASSWORD 这些"连得上"的前提，
+    # secrets.env 里是登录口令。两个都要，顺序不能反——少了 stack.env，
+    # 对账那一步会去连默认的 5432（本机 PG 发布在 15432），报「PG 不可用」。
+    for path in (STACK_ENV, SECRETS):
+        if not os.path.exists(path):
             continue
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip())
+        for line in open(path, encoding="utf-8"):
+            line = line.strip()
+            if line.startswith("export "):
+                line = line[len("export "):]
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
 def stack_alive() -> bool:
@@ -97,7 +104,12 @@ def run_reconcile() -> tuple[str, str]:
         line = next((ln for ln in out.splitlines() if ln.startswith("✅")), "✅ 无待对账的写操作")
         return "✅", "写操作对账    " + line.lstrip("✅ ").strip()[:80]
     unknown = [ln for ln in out.splitlines() if ln.strip().startswith("⚠️")]
-    return "❌", "写操作对账    有 " + str(len(unknown)) + " 条需要人工核对（reconcile_cli --dry-run 看详情）"
+    if unknown:
+        return "❌", "写操作对账    有 " + str(len(unknown)) + " 条需要人工核对（reconcile_cli --dry-run 看详情）"
+    # 没有 ⚠️ 却以非 0 退出 = 它根本没跑起来（连不上库/登录失败），
+    # 这种情况以前被报成「有 0 条需要人工核对」，等于把故障说成"没事"。
+    reason = next((ln.strip() for ln in reversed(out.splitlines()) if ln.strip()), "退出码 " + str(p.returncode))
+    return "❌", "写操作对账    对账脚本没跑起来：" + reason[:90]
 
 
 def main() -> int:
