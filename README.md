@@ -287,6 +287,19 @@ python deploy/scripts/check-all.py --fast     # 8 项，约 20 秒
 python deploy/scripts/check-all.py            # 加单测与界面断言
 python deploy/scripts/check-all.py --publish  # 额外真跑「发布→回滚」（约 1 分钟）
 
+# 每日自检（cron 用的也是这一条链路）：
+python deploy/scripts/daily-check.py          # = check-all --e2e + 活环境验证 + 写操作对账
+```
+
+三条口径提醒（2026-11-23 踩过）：
+
+1. **`daily-check.py` 会加载 `deploy/local/stack.env` 再加载 `secrets.env`**。缺前者，写操作对账会去连
+   默认的 5432（本机 PG 发布在 15432），报「PG 不可用」——以前这句还被误报成「有 0 条需要人工核对」。
+2. **前端类型检查的准绳是 `npx tsc -b`**，不是 `tsc --noEmit`：后者漏过 `filters: false`、
+   `StepFormValues` 缺字段两处，导致每日自检连续变红。
+3. **用户名单 500 会连坐三个自检项**（权限矩阵 / 关键路径 / 页面体检），排查顺序是先看
+   `GET /rbac/users` 是否 200，再看具体检查项。
+
 八项分别是：系统地图一致性、组件清单登记、antd 间距、前端 tsc、配置项一致性、
 表格用法、**角色越权**（非管理员不得持有审计/凭据类读权限，放行名单见
 `deploy/scripts/role-exposure-allow.txt`）、权限矩阵。
