@@ -72,6 +72,9 @@ def main():
     # （2026-11-18 文档管理页「搜索框 38 / 搜索按钮 34」就是这么来的）
     checks.append(run("控件高度", [PY, "scripts/check-control-height.py", "--strict"], cwd=ADMIN, timeout=60))
 
+    # 边缘路由覆盖：公网入口 nginx 漏一个前缀，页面就「能打开但没数据」（2026-11-23 /alert 事故）
+    checks.append(run("边缘路由覆盖", [PY, "deploy/scripts/check-edge-routes.py"], cwd=AGENT, timeout=60))
+
     # 4. 前端类型检查
     npx = "npx.cmd" if os.name == "nt" else "npx"
     checks.append(run("前端 tsc", [npx, "tsc", "-b", "--pretty", "false"], cwd=ADMIN, timeout=600))
