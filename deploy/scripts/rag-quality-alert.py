@@ -14,18 +14,45 @@ from __future__ import annotations
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 
 BASE = os.environ.get("ZEBRA_API", "http://127.0.0.1:4120").rstrip("/")
+AGENT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SECRETS = os.path.join(AGENT, "deploy", "local", "secrets.env")
 MIN_QUERIES = 5          # 少于这个数不判（单次拒答就会让比率 100%，属于噪声）
 MAX_REFUSED_RATE = 0.25
 MIN_TOP_SCORE = 0.50
 MAX_P95_RATIO = 2.0
 
 
+def _load_secrets() -> None:
+    """把 deploy/local/secrets.env 的 ADMIN_USER / ADMIN_PASS 灌进环境变量。
+
+    为什么必须读文件：脚本是 cron 里无人值守跑的，环境变量没人导出；
+    而 admin 口令 2026-11-23 起改成了 admin123，写死默认 admin 就会在
+    换口令那天 400「用户名或密码错误」——那天就是这么红的。
+    口令只存在这个 gitignored 文件里，脚本不落盘。
+    """
+    if not os.path.exists(SECRETS):
+        return
+    for line in open(SECRETS, encoding="utf-8"):
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[len("export "):]
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
 def login() -> str:
-    body = json.dumps({"username": os.environ.get("ZEBRA_USER", "admin"),
-                       "password": os.environ.get("ZEBRA_PASS", "admin")}).encode()
+    _load_secrets()
+    user = os.environ.get("ZEBRA_USER") or os.environ.get("ADMIN_USER") or "admin"
+    pwd = os.environ.get("ZEBRA_PASS") or os.environ.get("ADMIN_PASS")
+    if not pwd:
+        raise SystemExit("❌ 没有可用口令：deploy/local/secrets.env 缺 ADMIN_PASS，环境变量也没给")
+    body = json.dumps({"username": user, "password": pwd}).encode()
     req = urllib.request.Request(BASE + "/rbac/login/access-token", data=body,
                                  headers={"Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
@@ -73,4 +100,18 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # 无人值守跑的时候，traceback 不是人看的东西：压成一行「❌ 原因」，cron 才报得准
+    try:
+        sys.exit(main())
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = json.loads(e.read().decode()).get("message") or ""
+        except Exception:  # noqa: BLE001
+            pass
+        print(f"❌ 接口报错 HTTP {e.code} {e.reason}" + (f"：{detail}" if detail else "")
+              + f"（{BASE}）")
+        sys.exit(2)
+    except urllib.error.URLError as e:
+        print(f"❌ 服务连不上 {BASE}：{e.reason}")
+        sys.exit(2)
