@@ -23,19 +23,23 @@
 
 ---
 
-## 0. 实施进度（滚动更新）
+## 0. 实施进度（滚动更新，2026-11-24）
 
 | 能力 | 状态 | 落点 |
 |---|---|---|
-| D1 告警接入 | **已实现（2026-11-21）** | `ZebraAlert` 仓库 `app/normalize.py`，三来源归一化 + 指纹去重落库 |
-| D2 变更关联 | **已实现** | `app/correlate.py`，只读 `zebra_cicd.deploy_tasks`，关联失败不阻断入库 |
-| D3 推送路由 | **已实现** | `app/notify.py` + `app/escalate.py`，分级路由 / 静默 / P0 未确认升级 |
-| 网关通路 | **已接** | `service_routes` + `whitelist_routes`（库驱动，30s 热重载） |
-| 后台告警页面 | **已完成（2026-11-21）** | ZebraAdmin `/alerts`：列表 + 详情 + 确认 + 静默 + 30s 刷新 |
-| 值班表 / 排班升级 | 未做 | 现在升级=同通道再推一次，不是推给下一层人 |
+| D1 告警接入 | **已实现（11-21）** | `ZebraAlert` `app/normalize.py`，三来源归一化 + 指纹去重 |
+| D2 变更关联 | **已实现** | `app/correlate.py` 只读 `zebra_cicd.deploy_tasks`；拓扑影响面 `app/topology.py`（快照） |
+| D3 推送路由 | **已实现** | `app/notify.py` + `app/routing.py`：通道 / 路由 / 值班三层，命中即停 |
+| D4 预案库 | **已实现** | `app/playbooks.py`：匹配 + 点火 + 审批回调闭环 |
+| D5 半自动自愈 | **已实现** | ZebraJob 编排（步骤重试 / 条件 / 审批 / 风险定档 / 审批路由） |
+| D6 闭环度量 | **已实现** | `GET /alert/api/metrics`（MTTA/MTTR/噪声/短命/被抑制）+ 通道健康度 |
+| 值班表 | **已实现（11-23）** | 日/周/月周期、日历改班、改班通知、冲突 409、@ 到人、工作日/节假日 |
+| 批量处置 | **已实现（11-23）** | `ack-batch` / `silence-batch`（≤200），页面多选 |
+| 步骤级重试 | **已实现（11-24）** | 只重试瞬时故障；验证失败不重放 |
+| 审批按业务域路由 | **已实现（11-24）** | `job_approval_rules` + 建单快照 + 试算；不做超管绕过 |
 | 真实告警源联调 | 未做 | 需要一个 Alertmanager 地址灌真实流量 |
-
-验收证据：`ZebraAlert/docs/evidence/acceptance-2026-11-21.txt`（16 项 HTTP 断言全过 + 9 项单测 + 飞书真实送达）。
+| 演示栈拓扑影响面 | 未做 | demo 里没有服务账号调 `agent_api /api/topology`，影响面一直是空 |
+| 事件簇聚合（L4） | 未做 | 父压子已有；「一次故障合并成一个事件」没有 |
 
 ## 1. 现状体检
 
