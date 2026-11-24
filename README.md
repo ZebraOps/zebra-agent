@@ -1,5 +1,7 @@
 # ZebraAgent
 
+[English](./README.en.md) | 中文
+
 ZebraOps 的 **AI Native 层**：受治理的 MCP 工具面 + Incident 状态机 + 知识库 RAG + 运维助手「小马」。
 
 核心主张：不做「让模型直接操作生产」，而是先让 **工具可授权、动作可验证、决策可回放**，再谈自愈。
