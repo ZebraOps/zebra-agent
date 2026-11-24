@@ -232,6 +232,11 @@ function Resolve-Python([string[]]$candidates) {
 
 $PyRbac  = Join-Path $Root 'ZebraRBAC/.venv/Scripts/python.exe'
 $PyRag   = Join-Path $Root 'ZebraRAG/.venv/Scripts/python.exe'
+$PyOps   = Resolve-Python @(
+  'F:/code/.venv-mcp/Scripts/python.exe',
+  (Join-Path $Root 'ZebraAlert/.venv/Scripts/python.exe'),
+  (Join-Path $Agent '.venv/Scripts/python.exe')
+)
 $PyAgent = Resolve-Python @(
   (Join-Path $Agent '.venv-agent/Scripts/python.exe'),
   'F:/code/.venv-mcp/Scripts/python.exe',
@@ -245,7 +250,20 @@ $pyServices = @(
   @{ Key = 'xiaoma';    Name = 'Xiaoma';    Port = 4126; Py = $PyAgent; WorkDir = $Agent;                        Mod = 'assistant.api:app'; PgDb = 'zebra_cicd' },
   # 本地模型桩：RAG 的 embedding / LLM 都指向 4199（stack.env 里配的）。
   # 它不是业务服务但是知识库链路的硬依赖：不起它，检索会拿到 502 并给出「答案生成失败」。
-  @{ Key = 'stub';      Name = 'StubModel'; Port = 4199; Py = $PyAgent; WorkDir = $Agent;                        Script = 'tools/stub_model_server.py'; PgDb = 'zebra_cicd' }
+  @{ Key = 'stub';      Name = 'StubModel'; Port = 4199; Py = $PyAgent; WorkDir = $Agent;                        Script = 'tools/stub_model_server.py'; PgDb = 'zebra_cicd' },
+  # 告警与调度：2026-11-24 重启电脑后发现这两个不在自启清单里，
+  # 表现是「平台能登录，但告警页 502、任务调度 502」——手工起过很多次，这里补上。
+  @{ Key = 'alert';     Name = 'ZebraAlert'; Port = 4127; Py = $PyOps; WorkDir = (Join-Path $Root 'ZebraAlert'); Mod = 'app.main:app'; PgDb = 'zebra_alert';
+     Env = @("ZEBRA_ALERT_DSN=postgresql://$($env:PG_USER):$($env:PG_PASSWORD)@$($env:PG_SERVER)/zebra_alert",
+             "ZEBRA_ALERT_CICD_DSN=postgresql://$($env:PG_USER):$($env:PG_PASSWORD)@$($env:PG_SERVER)/zebra_cicd",
+             "ZEBRA_ALERT_JOB_URL=http://127.0.0.1:4128",
+             "ZEBRA_ALERT_INTERNAL_SCHED=0") },
+  @{ Key = 'job_a';     Name = 'ZebraJob-A'; Port = 4128; Py = $PyOps; WorkDir = (Join-Path $Root 'ZebraJob');   Mod = 'app.main:app'; PgDb = 'zebra_job';
+     Env = @("ZEBRA_JOB_NAME=job-a", "ZEBRA_JOB_AUTOINIT=1",
+             "ZEBRA_JOB_CALLBACK_URL=http://127.0.0.1:4127/alert/api/ingest/job_failure") },
+  @{ Key = 'job_b';     Name = 'ZebraJob-B'; Port = 4129; Py = $PyOps; WorkDir = (Join-Path $Root 'ZebraJob');   Mod = 'app.main:app'; PgDb = 'zebra_job';
+     Env = @("ZEBRA_JOB_NAME=job-b", "ZEBRA_JOB_AUTOINIT=0",
+             "ZEBRA_JOB_CALLBACK_URL=http://127.0.0.1:4127/alert/api/ingest/job_failure") }
 )
 
 foreach ($svc in $pyServices) {
@@ -258,8 +276,9 @@ foreach ($svc in $pyServices) {
   # 里 PG 还是 5432、也没有任何模型变量，双击它等于用错的地址和错的模型起服务。
   if ($py -and (Test-Path $py)) {
     try {
+      $svcEnv = if ($svc.ContainsKey('Env')) { $svc.Env } else { @() }
       $null = New-Launcher -key $svc.Key -workDir $svc.WorkDir `
-        -envLines ($stackEnvLines + @("PG_DB=$($svc.PgDb)")) -exe $py -argList $svcArgs
+        -envLines ($stackEnvLines + @("PG_DB=$($svc.PgDb)") + $svcEnv) -exe $py -argList $svcArgs
     } catch {
       Write-Log "  ! $($svc.Name)：启动器写入失败：$($_.Exception.Message)"
     }
@@ -277,8 +296,9 @@ foreach ($svc in $pyServices) {
   $workDir = $svc.WorkDir
   Write-Log "→ 启动 $($svc.Name)（无窗口：$(Split-Path -Leaf $py) $($svcArgs -join ' ')）"
   try {
+    $svcEnv = if ($svc.ContainsKey('Env')) { $svc.Env } else { @() }
     $null = Start-ServiceProcess -Key $svc.Key -WorkDir $workDir `
-      -EnvLines ($stackEnvLines + @("PG_DB=$($svc.PgDb)")) -Exe $py -ArgList $svcArgs
+      -EnvLines ($stackEnvLines + @("PG_DB=$($svc.PgDb)") + $svcEnv) -Exe $py -ArgList $svcArgs
   } catch {
     Write-Log "  ! $($svc.Name) 启动失败：$($_.Exception.Message)"
   }
@@ -315,7 +335,52 @@ if (-not $SkipFrontend) {
   }
 }
 
-# ── 4. 汇总 ──
+# ── 4. 官网 ZebraWeb（5173）+ Cloudflare 隧道 ──
+# 为什么放这里：公网入口是 cloudflared → 边缘 nginx(18080) → 上游服务；
+# 重启后隧道不起，站点就是「本机全绿、外网打不开」——这种状态最难自己发现。
+if (-not $SkipFrontend) {
+  Write-Log '── 官网 ZebraWeb ──'
+  if (Test-Port 5173) {
+    Write-Log '· ZebraWeb 已在 5173 运行，跳过'
+    Add-Result 'ZebraWeb' 5173 $true
+  } else {
+    $webDir = Join-Path $Root 'ZebraWeb'
+    $nodeBin = (Get-Command node -ErrorAction SilentlyContinue).Source
+    $viteBin = Join-Path $webDir 'node_modules/vite/bin/vite.js'
+    if (-not $nodeBin -or -not (Test-Path $viteBin)) {
+      Write-Log "  ! ZebraWeb：找不到 node 或 vite（$viteBin）"
+      Add-Result 'ZebraWeb' 5173 $false
+    } else {
+      Write-Log "→ 启动 ZebraWeb（无窗口：$nodeBin vite --port 5173）"
+      try {
+        $null = Start-ServiceProcess -Key 'zebra-web' -WorkDir $webDir `
+          -EnvLines @() -Exe $nodeBin -ArgList @($viteBin, '--port', '5173', '--host', '127.0.0.1')
+      } catch {
+        Write-Log "  ! ZebraWeb 启动失败：$($_.Exception.Message)"
+      }
+      Add-Result 'ZebraWeb' 5173 (Wait-Port 5173 'ZebraWeb' 60)
+    }
+  }
+}
+
+Write-Log '── Cloudflare 隧道 ──'
+$cfBin = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+$cfCfg = Join-Path $HOME '.cloudflared/config.yml'
+if (Get-Process cloudflared -ErrorAction SilentlyContinue) {
+  Write-Log '· cloudflared 已在运行，跳过'
+} elseif (-not $cfBin -or -not (Test-Path $cfCfg)) {
+  Write-Log "  ! 找不到 cloudflared 或配置（$cfCfg）——公网入口不会起来"
+} else {
+  Write-Log "→ 启动 cloudflared（无窗口：tunnel run）"
+  try {
+    $null = Start-ServiceProcess -Key 'cloudflared' -WorkDir $Agent `
+      -EnvLines @() -Exe $cfBin -ArgList @('tunnel', '--config', $cfCfg, 'run')
+  } catch {
+    Write-Log "  ! cloudflared 启动失败：$($_.Exception.Message)"
+  }
+}
+
+# ── 5. 汇总 ──
 Write-Log '========================================'
 Write-Log '启动结果：'
 $bad = 0
