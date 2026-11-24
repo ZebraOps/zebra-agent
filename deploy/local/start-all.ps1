@@ -259,10 +259,12 @@ $pyServices = @(
              "ZEBRA_ALERT_JOB_URL=http://127.0.0.1:4128",
              "ZEBRA_ALERT_INTERNAL_SCHED=0") },
   @{ Key = 'job_a';     Name = 'ZebraJob-A'; Port = 4128; Py = $PyOps; WorkDir = (Join-Path $Root 'ZebraJob');   Mod = 'app.main:app'; PgDb = 'zebra_job';
-     Env = @("ZEBRA_JOB_NAME=job-a", "ZEBRA_JOB_AUTOINIT=1",
+     Env = @("ZEBRA_JOB_DSN=postgresql://$($env:PG_USER):$($env:PG_PASSWORD)@$($env:PG_SERVER)/zebra_job",
+             "ZEBRA_JOB_NAME=job-a", "ZEBRA_JOB_AUTOINIT=1",
              "ZEBRA_JOB_CALLBACK_URL=http://127.0.0.1:4127/alert/api/ingest/job_failure") },
   @{ Key = 'job_b';     Name = 'ZebraJob-B'; Port = 4129; Py = $PyOps; WorkDir = (Join-Path $Root 'ZebraJob');   Mod = 'app.main:app'; PgDb = 'zebra_job';
-     Env = @("ZEBRA_JOB_NAME=job-b", "ZEBRA_JOB_AUTOINIT=0",
+     Env = @("ZEBRA_JOB_DSN=postgresql://$($env:PG_USER):$($env:PG_PASSWORD)@$($env:PG_SERVER)/zebra_job",
+             "ZEBRA_JOB_NAME=job-b", "ZEBRA_JOB_AUTOINIT=0",
              "ZEBRA_JOB_CALLBACK_URL=http://127.0.0.1:4127/alert/api/ingest/job_failure") }
 )
 
