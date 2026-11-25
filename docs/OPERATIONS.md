@@ -4,7 +4,28 @@
 
 ## 1. 启动顺序
 
-顺序不是随意的——网关要连 RBAC，小马要连网关和 PG。
+> **一条命令起全套（含重启电脑后）**
+>
+> ```bash
+> powershell -NoProfile -ExecutionPolicy Bypass -File F:/code/ZebraAgent/deploy/local/start-hidden.ps1
+> ```
+>
+> 用 `Start-Process` 另起进程组（与调用终端解耦），拉起 Docker 容器 + 13 个宿主服务
+> （RBAC 4122 / RAG 4124 / agent_api 4125 / 小马 4126 / stub 4199 / **ZebraAlert 4127** /
+> **ZebraJob-A 4128** / **ZebraJob-B 4129** / ZebraAdmin 4120 / **ZebraWeb 5173**）**和 Cloudflare 隧道**。
+> 幂等：已在跑的服务跳过；日志 `logs/boot-YYYYMMDD.log`，末行 `有 0 个服务没起来` 即全绿。
+>
+> **开机自启** = 计划任务 `ZebraOps-LocalStack`（用户登录后延迟 60s 触发，失败重试 3 次 × 2 分钟）：
+>
+> ```powershell
+> schtasks /run /tn ZebraOps-LocalStack                 # 手动触发一次
+> Get-ScheduledTaskInfo -TaskName ZebraOps-LocalStack   # 上次结果，0 = 成功
+> ```
+>
+> 为什么挂在「登录后」而不是「开机时」：Docker Desktop 与用户会话绑定，开机时它还没起来，
+> 脚本会等到超时并报 PG 不可用；60s 是留给 Docker 的时间。
+
+
 
 > **入口只有一层**：`zebra-edge`（nginx 容器，`127.0.0.1:18080`）托管前端构建产物、反代全部 API，
 > 并做登录限速与安全头。其余服务只绑回环或只在 docker 内网，公网入口仅 Cloudflare Tunnel。
