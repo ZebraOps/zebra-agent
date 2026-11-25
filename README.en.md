@@ -392,3 +392,7 @@ Private GitLab (ZebraOps group):
 | [zebra-cicd](https://gitlab.com/zebra-ops/zebra-cicd) | release / K8s |
 | [zebra-rag](https://gitlab.com/zebra-ops/zebra-rag) | knowledge base |
 | [zebra-agent](https://gitlab.com/zebra-ops/zebra-agent) | this repo |
+
+## 📄 License
+
+[Apache-2.0](./LICENSE) — attribution notices in [NOTICE](./NOTICE).

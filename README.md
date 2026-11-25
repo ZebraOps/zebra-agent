@@ -392,3 +392,7 @@ python deploy/scripts/check-settings-keys.py  # 配置项一致性
 | [zebra-cicd](https://gitlab.com/zebra-ops/zebra-cicd) | 发布 / K8s |
 | [zebra-rag](https://gitlab.com/zebra-ops/zebra-rag) | 知识库 |
 | [zebra-agent](https://gitlab.com/zebra-ops/zebra-agent) | 本仓库 |
+
+## 📄 License
+
+[Apache-2.0](./LICENSE)，署名见 [NOTICE](./NOTICE)。
