@@ -7,19 +7,19 @@ ZebraOps 的 **AI Native 层**：受治理的 MCP 工具面 + Incident 状态机
 核心主张：不做「让模型直接操作生产」，而是先让 **工具可授权、动作可验证、决策可回放**，再谈自愈。
 
 > 想直接看跑起来的样子：项目介绍 + 一条命令起的演示栈已独立到
-> **`F:/code/zebraops/ZebraDemo`**（`bash demo/up.sh`）。本仓库只放服务实现。
+> **`../zebra-ops`（ZebraOps 演示栈仓库）**（`bash demo/up.sh`）。本仓库只放服务实现。
 
-## 三个目标（当前实现程度）
+## 🎯 三个目标（当前实现程度）
 
 | 目标 | 现状 |
 |---|---|
 | 整个平台 AI Native，可接不同模型 | ✅ 模型存 DB（Fernet 密文），`/agent/models` 可切；默认 `deepseek-flash`，实测跑通 `glm-5.2`（百炼兼容模式）与本地桩 `stub-1` |
-| 全局可召唤运维助手小马 | ✅ 侧边抽屉全局可用，按用户隔离会话；工具面 43 个、240 个动作 |
+| 全局可召唤运维助手小马 | ✅ 侧边抽屉全局可用，按用户隔离会话；工具面 43 个、237 个动作 |
 | 可管理 skill / MCP / 模型 / 配置 | ✅ 能力管理（skill + 工具白名单）、外部 MCP 登记、模型管理、平台配置中心 `/settings` |
 
 路线：**全部本地跑通，再上传线上**。
 
-## 它解决什么问题
+## ❓ 它解决什么问题
 
 传统运维 AI 的两种失败方式：
 
@@ -28,7 +28,7 @@ ZebraOps 的 **AI Native 层**：受治理的 MCP 工具面 + Incident 状态机
 
 ZebraAgent 的做法是：模型只能通过**登记过的工具**动手，每个写操作都套 **dry-run → 人工审批 → 执行 → Verify → 可回滚**，每一步落 `trace_id` 审计；授权用**发起人**的权限（on-behalf-of JWT），模型永远不会比操作它的人权限更大。
 
-## 在平台中的位置
+## 🧭 在平台中的位置
 
 ```
               ┌──────────────────────────────┐
@@ -51,7 +51,7 @@ ZebraAdmin ──▶│ 小马 (assistant :4126)        │
               └───────────────────────────────┘        └────────────────────┘
 ```
 
-## 目录结构
+## 📁 目录结构
 
 ```
 ZebraAgent/
@@ -69,12 +69,12 @@ ZebraAgent/
 │   ├── scripts/              # check-all / kb-eval / kb_corpus / check-settings-keys / gen-system-map …
 │   └── docker-compose.*.yml  # infra / services
 ├── eval/                 # 小马评测集
-├── tests/                # pytest（106 用例）
+├── tests/                # pytest（单测，部分需 JWT_SECRET 等环境变量）
 ├── skills/               # 技能示例（技能正文以 DB 为准）
 └── docs/                 # SYSTEM-MAP.md / KNOWN-ISSUES.md / superpowers/specs/*
 ```
 
-## 五条地基约束（任何代码不得绕过）
+## 🚧 五条地基约束（任何代码不得绕过）
 
 1. **agent 不直连数据库、不直连 K8s** —— 一切动作必须是一次工具调用。
 2. **授权在 Gateway** —— 工具调用带 on-behalf-of JWT，用**发起人**权限求交集。
@@ -82,7 +82,7 @@ ZebraAgent/
 4. **每个决策落 trace 与审计**（`trace_id` 贯穿 plan → tool → result → verify）。
 5. **审批必须人工** —— 没有 `approval_decide` 工具，否则等于自己批自己。
 
-## 快速开始（本地全栈）
+## 🚀 快速开始（本地全栈）
 
 ```powershell
 # 依赖：Docker Desktop、Python 3.11、kind（K8s 演练用）、Node 18+
@@ -94,7 +94,7 @@ docker compose -f deploy/docker-compose.services.yml up -d  # gateway / cicd
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/start-all.ps1
 
 # 3) 前端
-cd F:/code/zebraops/ZebraAdmin && npm run dev               # :4120
+cd ../zebra-admin && npm run dev               # :4120
 ```
 
 冷启动停止：`deploy/local/stop-all.ps1`。`start-all.ps1` 会等每个端口真的监听上再报成功，全程约 40–45 秒。
@@ -120,7 +120,7 @@ cd F:/code/zebraops/ZebraAdmin && npm run dev               # :4120
 
 > CICD 读平台配置要走 `host.docker.internal`（容器里的 `127.0.0.1:4125` 是它自己），`ZEBRA_INTERNAL_TOKEN` 必须写进 `deploy/.env`——compose 读该目录 `.env`，不读 `stack.env`；没注入时不报错，只会永远用默认值。
 
-## 知识库（RAG）
+## 📚 知识库（RAG）
 
 小马能查平台自己的 SOP / 故障复盘，而不是靠模型记忆编：
 
@@ -195,7 +195,7 @@ GET  /api/search                        # 召回调试：只检索不调 LLM，�
 
 > 前端**不能用 axios 读流**（它不做流式读取），必须 `fetch + ReadableStream` 手工解 SSE。
 
-## 平台配置中心（`/settings`）
+## ⚙️ 平台配置中心（`/settings`）
 
 散在各微服务里的控制开关统一到 `platform_config`（**23 项 / 6 组**），改完 **30 秒热生效**，不用改配置文件、不用重启。
 
@@ -219,7 +219,7 @@ GET  /api/search                        # 召回调试：只检索不调 LLM，�
 
 `deploy/scripts/check-settings-keys.py` 做**双向**校验：「库里有行但没人读」「代码读了但库里没行」都会失败。
 
-## 工具面（43 个 / 240 个动作）
+## 🧰 工具面（43 个 / 237 个动作）
 
 | 来源 | 数量 | 说明 |
 |---|---|---|
@@ -227,7 +227,7 @@ GET  /api/search                        # 召回调试：只检索不调 LLM，�
 | 手工登记 | 4 | `incident_list` / `incident_open` / `incident_advance` / `approval_list`（知识库 3 个工具另由初始化脚本登记） |
 | 外部 MCP | 动态 | 登记后按 `mcp_<server>__<tool>` 前缀挂进来 |
 
-风险分布（`risk_max`）：**15 个纯只读**、7 个含写动作、24 个含 destructive 动作。
+风险分布（`risk_max`）：**13 个纯只读**、6 个含写动作、24 个含 destructive 动作。
 
 **边界**：`approval_decide` 不存在（审批是人）；destructive 动作不下发给模型；控制面写工具不允许从外部 MCP 再挂一份绕过 `allow_write`；`feature.agent.write_enabled=false` 时工具面直接裁到只读（前端勾「允许写」也不生效）。
 
@@ -237,7 +237,7 @@ GET  /api/search                        # 召回调试：只检索不调 LLM，�
 后端加了接口但没走这三步，模型就永远看不到它（表现为「让小马查 ConfigMap，它说没有这个能力」）：
 
 ```bash
-python scripts/extract_routes.py F:/code/zebraops contracts/routes_actual.yaml
+python scripts/extract_routes.py ../zebra-ops contracts/routes_actual.yaml
 python tools/gen_catalog.py                     # 生成 catalog.yaml
 curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Bearer ***"
 ```
@@ -248,7 +248,7 @@ curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Beare
 2. **模型用不了的接口不要暴露**：`/terminal`（WebSocket）、`/download`（tar 流）、`/upload`（multipart）在 `EXCLUDE_PATH_SUBSTR` 里排除。
 3. **同步会清理过期工具**：改分组后旧工具行必须删掉，否则模型会同时看到新旧两套、选到不存在的路由。
 
-## 权限（四道门 + 默认拒绝）
+## 🔐 权限（四道门 + 默认拒绝）
 
 | 层 | 在哪 | 管什么 |
 |---|---|---|
@@ -260,9 +260,9 @@ curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Beare
 四层都过才执行。权限为空 = 看不到任何项目 / 集合（**默认拒绝**，与常见 PaaS 相反，有意为之）。
 网关授权缓存 TTL 300 秒：改角色 / 项目 / 功能点后要么等 5 分钟，要么重启网关。
 
-## 写操作验证
+## ✅ 写操作验证
 
-`tools/catalog.yaml` 现在有 **42 个工具 / 237 个动作**（108 read / 93 write / 36 destructive，即 **129 个非只读动作**）。
+`tools/catalog.yaml` 现在有 **43 个工具 / 237 个动作**（108 read / 93 write / 36 destructive，即 **129 个非只读动作**）。
 验证规则分三份文件，合并去重后 **126 条**：
 
 | 文件 | 条数 | 来源 |
@@ -282,7 +282,7 @@ curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Beare
 
 没写规则的动作会出现在 `v_unverified_writes` 视图里 —— **宁可让它显眼，也不要假装验证过了**。
 
-## 自检
+## 🩺 自检
 
 ```bash
 python deploy/scripts/check-all.py --fast     # 8 项，约 20 秒
@@ -293,19 +293,11 @@ python deploy/scripts/check-all.py --publish  # 额外真跑「发布→回滚�
 python deploy/scripts/daily-check.py          # = check-all --e2e + 活环境验证 + 写操作对账
 ```
 
-三条口径提醒（2026-11-23 踩过）：
+三个口径注意：
 
-1. **`daily-check.py` 会加载 `deploy/local/stack.env` 再加载 `secrets.env`**。缺前者，写操作对账会去连
-   默认的 5432（本机 PG 发布在 15432），报「PG 不可用」——以前这句还被误报成「有 0 条需要人工核对」。
-2. **前端类型检查的准绳是 `npx tsc -b`**，不是 `tsc --noEmit`：后者漏过 `filters: false`、
-   `StepFormValues` 缺字段两处，导致每日自检连续变红。
-3. **用户名单 500 会连坐三个自检项**（权限矩阵 / 关键路径 / 页面体检），排查顺序是先看
-   `GET /rbac/users` 是否 200，再看具体检查项。
-
-八项分别是：系统地图一致性、组件清单登记、antd 间距、前端 tsc、配置项一致性、
-表格用法、**角色越权**（非管理员不得持有审计/凭据类读权限，放行名单见
-`deploy/scripts/role-exposure-allow.txt`）、权限矩阵。
-```
+- **`daily-check.py` 先加载 `deploy/local/stack.env` 再加载 `secrets.env`**——缺前者，写操作对账会连默认 5432（本机 PG 在 15432）报「PG 不可用」。
+- **前端类型检查准绳是 `npx tsc -b`**，不是 `tsc --noEmit`（后者会漏类型错误）。
+- **用户名单 500 会连坐三个自检项**——排查先看 `GET /rbac/users` 是否 200。
 
 | 检查项 | 守什么 |
 |---|---|
@@ -317,11 +309,11 @@ python deploy/scripts/daily-check.py          # = check-all --e2e + 活环境验
 | 表格用法 | 统一 `ZProTable` 用法 |
 | 权限矩阵 | 每个接口的功能点权限断言 |
 
-## 测试
+## 🧪 测试
 
 ```bash
-cd F:/code/ZebraAgent
-F:/code/.venv-mcp/Scripts/python.exe -m pytest tests -q      # 106 passed
+# 从仓库根启动
+python -m pytest tests -q
 ```
 
 覆盖：能力裁剪、写入原子性（两阶段记账 + `v_orphan_writes` 对账）、验证规则覆盖、记忆软删 / 恢复、会话归属、标题生成拒绝「答案当标题」、事件状态机迁移等。
@@ -335,7 +327,7 @@ F:/code/.venv-mcp/Scripts/python.exe -m pytest tests -q      # 106 passed
 | ZebraGateway | 57 Test / 194 个用例（含子用例） | 测试内自注册假 sql 驱动 |
 | ZebraCICD | 59 Test / 245 个用例（含子用例） | DryRun + 必失败连接，不碰真集群 |
 
-## 常用命令
+## 🛠️ 常用命令
 
 ```bash
 python tools/extract_routes.py     # 重新抽取路由契约（源码改了就跑）
@@ -351,7 +343,7 @@ python deploy/scripts/kb-eval.py --run        # 跑 RAG 评测（64 用例）
 python deploy/scripts/check-settings-keys.py  # 配置项一致性
 ```
 
-## 外部 MCP 服务器
+## 🔌 外部 MCP 服务器
 
 `/agent/mcp` 页面登记 → 探测工具 → 启用，之后它的工具会进入小马的可用工具集：
 
@@ -362,13 +354,13 @@ python deploy/scripts/check-settings-keys.py  # 配置项一致性
 
 实测接入第三方 `@modelcontextprotocol/server-filesystem`（stdio）：探测 14 个工具，调用 `mcp_fs-ext__list_directory` 正常返回目录树。
 
-## 模型与计费
+## 💰 模型与计费
 
 - 模型配置在 `/agent/models`（DB 存 Fernet 密文，GET 只返回掩码，key 只写不读）。
 - 计费按**缓存命中 / 未命中 / 输出**三段计价 + 峰谷半价，实测 4218 prompt（3968 命中 / 250 未命中 / 85 输出）≈ ¥0.0013，比全按未命中省 6.6 倍。
 - RAG 与小马**共用同一把百炼 key**（地址归一化去掉 `/v1` 后相等才统一读 `platform_config`；不同源如 DeepSeek 仍用自己的）。
 
-## 已知限制
+## 📌 已知限制
 
 - **destructive 动作不暴露给模型**：写模式只放开 read / write。
 - **写-记账不是数据库事务**：已做两阶段 + 对账视图，中断窗口内仍可能「值改了、结果没补」。
@@ -379,16 +371,16 @@ python deploy/scripts/check-settings-keys.py  # 配置项一致性
 - **平台级资源不做项目隔离**：模板、环境、K8s 集群、Git 服务器、镜像仓库、审计日志全局可见（取决于功能点）。
 - **38 条 weak + 9 条未标强度**：接口通了不等于结果对了。
 - **真实模型行为分布缺评测**：多 tool_call、编造工具名、不按结果继续等缺统计。
-- **本仓库无 CI**：另外五个仓库已有 `.gitlab-ci.yml`，ZebraAgent 还没加。
+- **CI 覆盖有限**：`.gitlab-ci.yml` 只跑不需要活环境的单测子集（针对一次性 PostgreSQL），写操作 / RAG / 小马链路仍靠本地 `check-all.py` / `daily-check.py` 验证。
 - **本地模型桩不是真模型**：向量是词袋哈希，答案是把检索内容摘出来，只用来验证链路。
 
 更多逐条缺陷见 [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md)。
 
-## 凭据
+## 🔑 凭据
 
 `.env` / `deploy/local/stack.env` 不入库，仓库只保留 `*.example` 模板。任何 token、口令、模型 key 一律不得提交；读配置时只显示掩码尾号。
 
-## 相关仓库
+## 🔗 相关仓库
 
 私有 GitLab（ZebraOps 组）：
 

@@ -8,7 +8,7 @@ Governed tool surface and control plane for ZebraOps: MCP tools generated from t
 
 The premise is not "let the model operate production": make each operations action **authorizable, verifiable and replayable** first, and only then talk about autonomy.
 
-## Why AI-native
+## ❓ Why AI-native
 
 AI for operations fails one of two ways. It is given a superuser account — when it is right nobody can prove it, when it is wrong nobody can stop it. Or it only answers questions, leaving untouched the work that consumes an on-call engineer: change a config, restart a service, roll back a release.
 
@@ -20,16 +20,16 @@ Not a chat box bolted onto a monitoring platform:
 - The assistant holds **no database handle and no Kubernetes client**; its only capability is calling a registered tool.
 - Approval lives in a **separate service**, and there is deliberately no `approval_decide` tool — an agent that can approve its own writes is no approval at all.
 
-## What's inside
+## 🧰 What's inside
 
-- **Tool surface** (`mcp_server/zebra_mcp/`) — 43 tools generated from the route contract (240 actions: 111 read / 93 write / 36 destructive), plus hand-registered `incident_*`, `approval_list`, `rag_query`: 48 tool definitions. Registry, store, approvals, rollback.
+- **Tool surface** (`mcp_server/zebra_mcp/`) — 43 tools (237 actions: 108 read / 93 write / 36 destructive) — generated from the route contract plus hand-registered `incident_*`, `approval_list`, `rag_query`. Registry, store, approvals, rollback.
 - **Control plane** (`agent_api/`, 4125) — incident state machine, approval queue API, write reconciliation against `v_orphan_writes`, session resume, `/api/settings`.
 - **Assistant** (`assistant/`, 4126) — Xiaoma runtime: tool loop, context, sessions, memory, capability gating, model config, pricing, external MCP sessions.
 - **Docs** (`docs/`) — architecture, system map, known issues, AI-native design, roadmap, capability plan, runbook.
 
 Per-tool `risk_max` decides visibility: 13 read-only tools, 6 with write actions, 24 with destructive ones. Write mode exposes only `read` and `write`.
 
-## Architecture
+## 🧭 Architecture
 
 ```
                 ┌──────────────────────────┐
@@ -39,7 +39,7 @@ Per-tool `risk_max` decides visibility: 13 read-only tools, 6 with write actions
                             │ MCP (stdio)
                 ┌──────────────────────────┐      ┌─────────────────────┐
                 │ MCP server               │ ◀──▶ │ External MCP        │
-                │ 48 tools / 240 actions   │      │ stdio / http        │
+                │ 43 tools / 237 actions  │      │ stdio / http        │
                 │ read: direct             │      │ mcp_<server>__<x>   │
                 │ write: approval-gated    │      └─────────────────────┘
                 └───────────┬──────────────┘
@@ -56,7 +56,7 @@ Per-tool `risk_max` decides visibility: 13 read-only tools, 6 with write actions
 
 The assistant is a separate hop but reaches the **same destination**: every action ends at the gateway, where JWT check and permission decision happen once and produce one audit record. Writes take five steps (see [Safety model](#safety-model)).
 
-## Quick start (local full stack)
+## 🚀 Quick start (local full stack)
 
 Requirements: Docker Desktop, Python 3.11, `kind`, Node 18+.
 
@@ -70,7 +70,7 @@ docker compose -f deploy/docker-compose.services.yml up -d
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/start-all.ps1
 
 # 4) Front end
-cd F:/code/zebraops/ZebraAdmin && npm run dev      # :4120
+cd ../zebra-admin && npm run dev      # :4120
 ```
 
 `start-all.ps1` waits until every port listens before reporting success (~40–45 s); stop with `deploy/local/stop-all.ps1`. Ports: 4120–4126, 18080 edge, 15432 PostgreSQL, 4199 model stub.
@@ -78,14 +78,14 @@ cd F:/code/zebraops/ZebraAdmin && npm run dev      # :4120
 > `agent_api` must start **from the repository root** as `python -m uvicorn agent_api.app:app`. Running `app:app` from inside `agent_api/` fails with `attempted relative import with no known parent package`.
 
 ```bash
-python -m pytest tests -q                        # 115 tests collected
+python -m pytest tests -q                        # unit subset
 python deploy/scripts/check-all.py --fast        # 8 checks, ~20 s
 python deploy/scripts/daily-check.py             # e2e + live verification + write reconciliation
 ```
 
 CI (`.gitlab-ci.yml`) runs the subset needing no live stack, against a throwaway PostgreSQL.
 
-## Safety model
+## 🔐 Safety model
 
 **Four permission layers, default deny.** All four must pass: function point (`functions` plus gateway — without it the UI renders no button), project scope (`role_repos` / `user_grants`), knowledge collection (`role_collections`), and capability (`/agent/capabilities`, which tools the model can see; no binding means read-only tools only). Empty permission means no projects and no collections, the opposite of the usual PaaS default. Gateway decisions are cached for 300 s.
 
@@ -107,19 +107,19 @@ Current coverage, as reported by `python tools/gen_verify_all.py --check`: 129 n
 
 **Surface control.** `ZEBRA_ALLOW_WRITE` is off by default, and `feature.agent.write_enabled=false` in `platform_config` cuts the surface to read-only regardless of what a user ticks in the UI. Control-plane write tools cannot be re-mounted via an external MCP server to bypass `allow_write`.
 
-## Maintaining the catalog
+## 🔄 Maintaining the catalog
 
 `tools/catalog.yaml` decides what Xiaoma can call; it is generated from the contract snapshot, so a route added without regenerating is invisible to the model:
 
 ```bash
-python scripts/extract_routes.py F:/code/zebraops contracts/routes_actual.yaml
+python scripts/extract_routes.py ../zebra-ops contracts/routes_actual.yaml
 python tools/gen_catalog.py                       # regenerate catalog.yaml
 curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Bearer ***"
 ```
 
 Grouping is by resource (a coarse `cicd:k8s` prefix would put 35 actions in one tool and make selection unreliable), unusable endpoints are excluded (`/terminal`, tar-stream `/download`, multipart `/upload`), and sync prunes stale rows.
 
-## Known limitations
+## 📌 Known limitations
 
 Overstating verification is the failure mode this project exists to avoid:
 
@@ -134,10 +134,10 @@ Overstating verification is the failure mode this project exists to avoid:
 
 Detail: [`KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md), [`CAPABILITY-PLAN.md`](docs/CAPABILITY-PLAN.md).
 
-## Related repositories
+## 🔗 Related repositories
 
 Part of the ZebraOps platform, alongside the console, gateway, RBAC, CICD, RAG, alerting and job services. This repository is the agent layer: it calls the platform; it does not replace it.
 
-## License
+## 📄 License
 
 Apache License 2.0 — see [`LICENSE`](LICENSE). Attribution notices are in [`NOTICE`](NOTICE).
