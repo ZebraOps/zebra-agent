@@ -3,25 +3,27 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-11-24 11:42
+- 生成时间：2026-12-03 08:18
 - 后端路由：**176** 条（ZebraCICD）
-- 权限点：**313** 个（RBAC functions）
+- 权限点：**317** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
-- 菜单：**60** 个（RBAC menus）
-- 前端路由：**68** 条（routes.tsx）
+- 菜单：**62** 个（RBAC menus）
+- 前端路由：**69** 条（routes.tsx）
 
 ## 1. 菜单树
 
 | 菜单 | 路径 | 父级 |
 |---|---|---|
 | 权限管理 | `-` | - |
-| 总览 | `/home` | - |
+| 总览 | `-` | - |
 | 告警处置 | `/alerting` | - |
 | 智能运维 | `/agent` | - |
 | 知识库 | `/knowledge` | - |
 | 发布中心 | `/publish` | - |
 | 基础设施 | `/infra` | - |
 | 平台管理 | `/platform` | - |
+| 首页 | `/home` | 总览 |
+| 收藏夹 | `/favorites` | 总览 |
 | 用户管理 | `/org/users` | 组织管理 |
 | 部门管理 | `/org/dept` | 组织管理 |
 | 职务管理 | `/org/positions` | 组织管理 |
