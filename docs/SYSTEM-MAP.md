@@ -3,11 +3,11 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-12-03 08:18
+- 生成时间：2026-12-03 20:27
 - 后端路由：**176** 条（ZebraCICD）
 - 权限点：**317** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
-- 菜单：**62** 个（RBAC menus）
+- 菜单：**61** 个（RBAC menus）
 - 前端路由：**69** 条（routes.tsx）
 
 ## 1. 菜单树
@@ -65,7 +65,6 @@
 | 集合管理 | `/knowledge/collections` | 知识库 |
 | 请求日志 | `/governance/logs` | 平台治理 |
 | 审计回放 | `/governance/audit-replay` | 平台治理 |
-| 治理配置 | `/governance/settings` | 平台治理 |
 | 组织管理 | `/org` | 平台管理 |
 | 菜单权限 | `/permission` | 平台管理 |
 | 网关配置 | `/gateway` | 平台管理 |
@@ -370,11 +369,12 @@
   - `/gateway`
   - `/publish/templates/params/build`
   - `/publish/templates/params/deployment`
-- **6 条前端路由没有菜单入口**（只能靠 URL 直达）：
+- **7 条前端路由没有菜单入口**（只能靠 URL 直达）：
   - `/publish/projects/:id`
   - `/publish/project`
   - `/publish/templates/params/:kind`
   - `/infra/logs`
+  - `/governance/settings`
   - `/infra/k8s/:id`
   - `/infra/linux/:id`
 
