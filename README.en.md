@@ -10,20 +10,20 @@ Core premise: not "let the model operate production" — make each action **auth
 > **`../zebra-ops`** (the ZebraOps demo-stack repo, `bash demo/up.sh`). This repo holds only the service implementation.
 
 <!-- zebra-platform-map: identical in all 10 repos; change one, change them all -->
-> **One service of the ZebraOps platform.** Website <https://web.zops.org.cn> · Docs <https://web.zops.org.cn/docs.html> · One-command full demo: [ZebraDemo](https://gitlab.com/zebra-ops/zebraops)
+> **One service of the ZebraOps platform.** Website <https://web.zops.org.cn> · Docs <https://web.zops.org.cn/docs.html> · One-command full demo: [ZebraDemo](https://github.com/ZebraOps/zebraops)
 
 | Service | Responsibility | Port |
 | --- | --- | --- |
-| [ZebraGateway](https://gitlab.com/zebra-ops/zebra-gateway) | Single entry: JWT auth, dynamic routes, allowlist, access log | 4121 |
-| [ZebraRBAC](https://gitlab.com/zebra-ops/zebra-rbac) | Users, departments, roles, permission points, menu tree | 4122 |
-| [ZebraCICD](https://gitlab.com/zebra-ops/zebra-cicd) | Applications, builds, releases, K8s clusters and hosts | 4123 |
-| [ZebraRAG](https://gitlab.com/zebra-ops/zebra-rag) | Knowledge base, chunking, retrieval, evaluation | 4124 |
-| [**ZebraAgent**](https://gitlab.com/zebra-ops/zebra-agent) | Agent, MCP tool surface, XiaoMa assistant | 4125 |
-| [ZebraAlert](https://gitlab.com/zebra-ops/zebraalert) | Alert ingest, normalize, noise control, on-call, incidents | 4127 |
-| [ZebraJob](https://gitlab.com/zebra-ops/zebrajob) | Scheduler kernel, multi-step orchestration, approvals, retries | 4128 |
-| [ZebraAdmin](https://gitlab.com/zebra-ops/zebra-admin) | Web console (React, the only frontend) | 4120 |
-| [ZebraWeb](https://gitlab.com/zebra-ops/zebraweb) | Website (static single page, bilingual) | 5173 |
-| [ZebraDemo](https://gitlab.com/zebra-ops/zebraops) | Demo stack orchestration + project overview | 8080 |
+| [ZebraGateway](https://github.com/ZebraOps/zebra-gateway) | Single entry: JWT auth, dynamic routes, allowlist, access log | 4121 |
+| [ZebraRBAC](https://github.com/ZebraOps/zebra-rbac) | Users, departments, roles, permission points, menu tree | 4122 |
+| [ZebraCICD](https://github.com/ZebraOps/zebra-cicd) | Applications, builds, releases, K8s clusters and hosts | 4123 |
+| [ZebraRAG](https://github.com/ZebraOps/zebra-rag) | Knowledge base, chunking, retrieval, evaluation | 4124 |
+| [**ZebraAgent**](https://github.com/ZebraOps/zebra-agent) | Agent, MCP tool surface, XiaoMa assistant | 4125 |
+| [ZebraAlert](https://github.com/ZebraOps/zebraalert) | Alert ingest, normalize, noise control, on-call, incidents | 4127 |
+| [ZebraJob](https://github.com/ZebraOps/zebrajob) | Scheduler kernel, multi-step orchestration, approvals, retries | 4128 |
+| [ZebraAdmin](https://github.com/ZebraOps/zebra-admin) | Web console (React, the only frontend) | 4120 |
+| [ZebraWeb](https://github.com/ZebraOps/zebraweb) | Website (static single page, bilingual) | 5173 |
+| [ZebraDemo](https://github.com/ZebraOps/zebraops) | Demo stack orchestration + project overview | 8080 |
 
 ## 🎯 Three Goals (current state)
 
@@ -402,12 +402,12 @@ Private GitLab (ZebraOps group):
 
 | Repo | Role |
 |---|---|
-| [zebra-admin](https://gitlab.com/zebra-ops/zebra-admin) | frontend console |
-| [zebra-gateway](https://gitlab.com/zebra-ops/zebra-gateway) | gateway (auth + reverse proxy) |
-| [zebra-rbac](https://gitlab.com/zebra-ops/zebra-rbac) | identity & permissions |
-| [zebra-cicd](https://gitlab.com/zebra-ops/zebra-cicd) | release / K8s |
-| [zebra-rag](https://gitlab.com/zebra-ops/zebra-rag) | knowledge base |
-| [zebra-agent](https://gitlab.com/zebra-ops/zebra-agent) | this repo |
+| [zebra-admin](https://github.com/ZebraOps/zebra-admin) | frontend console |
+| [zebra-gateway](https://github.com/ZebraOps/zebra-gateway) | gateway (auth + reverse proxy) |
+| [zebra-rbac](https://github.com/ZebraOps/zebra-rbac) | identity & permissions |
+| [zebra-cicd](https://github.com/ZebraOps/zebra-cicd) | release / K8s |
+| [zebra-rag](https://github.com/ZebraOps/zebra-rag) | knowledge base |
+| [zebra-agent](https://github.com/ZebraOps/zebra-agent) | this repo |
 
 ## 📄 License
 

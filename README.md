@@ -10,20 +10,20 @@ ZebraOps 的 **AI Native 层**：受治理的 MCP 工具面 + Incident 状态机
 > **`../zebra-ops`（ZebraOps 演示栈仓库）**（`bash demo/up.sh`）。本仓库只放服务实现。
 
 <!-- zebra-platform-map: 各仓库同一份，改一处要跟着改其余 9 个 -->
-> **ZebraOps 平台的一个服务。** 官网 <https://web.zops.org.cn> · 系统文档 <https://web.zops.org.cn/docs.html> · 一条命令起全套演示见 [ZebraDemo](https://gitlab.com/zebra-ops/zebraops)
+> **ZebraOps 平台的一个服务。** 官网 <https://web.zops.org.cn> · 系统文档 <https://web.zops.org.cn/docs.html> · 一条命令起全套演示见 [ZebraDemo](https://github.com/ZebraOps/zebraops)
 
 | 服务 | 职责 | 端口 |
 | --- | --- | --- |
-| [ZebraGateway](https://gitlab.com/zebra-ops/zebra-gateway) | 唯一入口：JWT 认证、动态路由、白名单、访问日志 | 4121 |
-| [ZebraRBAC](https://gitlab.com/zebra-ops/zebra-rbac) | 用户 / 部门 / 角色 / 权限点 / 菜单树 | 4122 |
-| [ZebraCICD](https://gitlab.com/zebra-ops/zebra-cicd) | 应用、构建、发布、K8s 集群与主机 | 4123 |
-| [ZebraRAG](https://gitlab.com/zebra-ops/zebra-rag) | 知识库、切片、检索、评测 | 4124 |
-| [**ZebraAgent**](https://gitlab.com/zebra-ops/zebra-agent) | 智能体、MCP 工具面、小马助手 | 4125 |
-| [ZebraAlert](https://gitlab.com/zebra-ops/zebraalert) | 告警接入、归一、降噪、值班、事件 | 4127 |
-| [ZebraJob](https://gitlab.com/zebra-ops/zebrajob) | 调度内核、多步编排、审批、重试 | 4128 |
-| [ZebraAdmin](https://gitlab.com/zebra-ops/zebra-admin) | 控制台（React，唯一前端） | 4120 |
-| [ZebraWeb](https://gitlab.com/zebra-ops/zebraweb) | 官网（静态单页，双语） | 5173 |
-| [ZebraDemo](https://gitlab.com/zebra-ops/zebraops) | 演示栈编排 + 项目总览 | 8080 |
+| [ZebraGateway](https://github.com/ZebraOps/zebra-gateway) | 唯一入口：JWT 认证、动态路由、白名单、访问日志 | 4121 |
+| [ZebraRBAC](https://github.com/ZebraOps/zebra-rbac) | 用户 / 部门 / 角色 / 权限点 / 菜单树 | 4122 |
+| [ZebraCICD](https://github.com/ZebraOps/zebra-cicd) | 应用、构建、发布、K8s 集群与主机 | 4123 |
+| [ZebraRAG](https://github.com/ZebraOps/zebra-rag) | 知识库、切片、检索、评测 | 4124 |
+| [**ZebraAgent**](https://github.com/ZebraOps/zebra-agent) | 智能体、MCP 工具面、小马助手 | 4125 |
+| [ZebraAlert](https://github.com/ZebraOps/zebraalert) | 告警接入、归一、降噪、值班、事件 | 4127 |
+| [ZebraJob](https://github.com/ZebraOps/zebrajob) | 调度内核、多步编排、审批、重试 | 4128 |
+| [ZebraAdmin](https://github.com/ZebraOps/zebra-admin) | 控制台（React，唯一前端） | 4120 |
+| [ZebraWeb](https://github.com/ZebraOps/zebraweb) | 官网（静态单页，双语） | 5173 |
+| [ZebraDemo](https://github.com/ZebraOps/zebraops) | 演示栈编排 + 项目总览 | 8080 |
 
 ## 🎯 三个目标（当前实现程度）
 
@@ -402,12 +402,12 @@ python deploy/scripts/check-settings-keys.py  # 配置项一致性
 
 | 仓库 | 角色 |
 |---|---|
-| [zebra-admin](https://gitlab.com/zebra-ops/zebra-admin) | 前端控制台 |
-| [zebra-gateway](https://gitlab.com/zebra-ops/zebra-gateway) | 网关（鉴权 + 反代） |
-| [zebra-rbac](https://gitlab.com/zebra-ops/zebra-rbac) | 身份与权限 |
-| [zebra-cicd](https://gitlab.com/zebra-ops/zebra-cicd) | 发布 / K8s |
-| [zebra-rag](https://gitlab.com/zebra-ops/zebra-rag) | 知识库 |
-| [zebra-agent](https://gitlab.com/zebra-ops/zebra-agent) | 本仓库 |
+| [zebra-admin](https://github.com/ZebraOps/zebra-admin) | 前端控制台 |
+| [zebra-gateway](https://github.com/ZebraOps/zebra-gateway) | 网关（鉴权 + 反代） |
+| [zebra-rbac](https://github.com/ZebraOps/zebra-rbac) | 身份与权限 |
+| [zebra-cicd](https://github.com/ZebraOps/zebra-cicd) | 发布 / K8s |
+| [zebra-rag](https://github.com/ZebraOps/zebra-rag) | 知识库 |
+| [zebra-agent](https://github.com/ZebraOps/zebra-agent) | 本仓库 |
 
 ## 📄 License
 
