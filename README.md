@@ -30,7 +30,7 @@ ZebraOps 的 **AI Native 层**：受治理的 MCP 工具面 + Incident 状态机
 | 目标 | 现状 |
 |---|---|
 | 整个平台 AI Native，可接不同模型 | ✅ 模型存 DB（Fernet 密文），`/agent/models` 可切；默认 `deepseek-flash`，实测跑通 `glm-5.2`（百炼兼容模式）与本地桩 `stub-1` |
-| 全局可召唤运维助手小马 | ✅ 侧边抽屉全局可用，按用户隔离会话；工具面 43 个、237 个动作 |
+| 全局可召唤运维助手小马 | ✅ 侧边抽屉全局可用，按用户隔离会话；工具面 46 个、270 个动作 |
 | 可管理 skill / MCP / 模型 / 配置 | ✅ 能力管理（skill + 工具白名单）、外部 MCP 登记、模型管理、平台配置中心 `/settings` |
 
 路线：**全部本地跑通，再上传线上**。
@@ -53,7 +53,7 @@ ZebraAdmin ──▶│ 小马 (assistant :4126)        │
    Drawer)     └───────────┬──────────────────┘
                            │ MCP (stdio)
               ┌────────────▼──────────────────┐        ┌────────────────────┐
-              │ MCP server (43 tools / 237 act)│◀──────▶│ 外部 MCP 服务器      │
+              │ MCP server (46 tools / 270 act)│◀──────▶│ 外部 MCP 服务器      │
               │ 读工具直连 / 写工具走审批       │ 常驻会话 │ stdio / http        │
               └────────────┬──────────────────┘        │ 工具名 mcp_<srv>__x │
                            │ on-behalf-of JWT          └────────────────────┘
@@ -235,7 +235,7 @@ GET  /api/search                        # 召回调试：只检索不调 LLM，�
 
 `deploy/scripts/check-settings-keys.py` 做**双向**校验：「库里有行但没人读」「代码读了但库里没行」都会失败。
 
-## 🧰 工具面（43 个 / 237 个动作）
+## 🧰 工具面（46 个 / 270 个动作）
 
 | 来源 | 数量 | 说明 |
 |---|---|---|
@@ -278,7 +278,7 @@ curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Beare
 
 ## ✅ 写操作验证
 
-`tools/catalog.yaml` 现在有 **43 个工具 / 237 个动作**（108 read / 93 write / 36 destructive，即 **129 个非只读动作**）。
+`tools/catalog.yaml` 现在有 **46 个工具 / 270 个动作**（126 read / 107 write / 37 destructive，即 **144 个非只读动作**）。
 验证规则分三份文件，合并去重后 **126 条**：
 
 | 文件 | 条数 | 来源 |

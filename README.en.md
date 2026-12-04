@@ -30,7 +30,7 @@ Core premise: not "let the model operate production" — make each action **auth
 | Goal | Status |
 |---|---|
 | Whole platform AI-native, pluggable models | ✅ Models stored in DB (Fernet-encrypted), switchable via `/agent/models`; default `deepseek-flash`, verified `glm-5.2` (Bailian compat mode) and local stub `stub-1` |
-| Globally summonable ops assistant Xiaoma | ✅ Side-drawer available everywhere, sessions isolated per user; tool surface 43 tools / 237 actions |
+| Globally summonable ops assistant Xiaoma | ✅ Side-drawer available everywhere, sessions isolated per user; tool surface 46 tools / 270 actions |
 | Manage skills / MCP / models / config | ✅ Capability management (skill + tool allowlist), external MCP registry, model management, platform config centre `/settings` |
 
 Roadmap: **run everything locally first, then push online.**
@@ -53,7 +53,7 @@ ZebraAdmin ──▶│ Xiaoma (assistant :4126)      │
    Drawer)     └───────────┬──────────────────┘
                            │ MCP (stdio)
               ┌────────────▼──────────────────┐        ┌────────────────────┐
-              │ MCP server (43 tools / 237 act)│◀──────▶│ External MCP        │
+              │ MCP server (46 tools / 270 act)│◀──────▶│ External MCP        │
               │ read: direct / write: approval │ persist │ stdio / http       │
               └────────────┬──────────────────┘        │ mcp_<srv>__<tool>  │
                            │ on-behalf-of JWT          └────────────────────┘
@@ -235,7 +235,7 @@ Layering (**not all config belongs on the page**):
 
 `deploy/scripts/check-settings-keys.py` does **bidirectional** validation: "row in DB but nobody reads it" and "code reads it but no row in DB" both fail.
 
-## 🧰 Tool Surface (43 tools / 237 actions)
+## 🧰 Tool Surface (46 tools / 270 actions)
 
 | Source | Count | Notes |
 |---|---|---|
@@ -278,7 +278,7 @@ Gateway auth cache TTL is 300s: after changing roles / projects / function point
 
 ## ✅ Write Verification
 
-`tools/catalog.yaml` now has **43 tools / 237 actions** (108 read / 93 write / 36 destructive — **129 non-read-only actions**).
+`tools/catalog.yaml` now has **46 tools / 270 actions** (126 read / 107 write / 37 destructive — **144 non-read-only actions**).
 Verification rules live in three files, **126 after merge & dedup**:
 
 | File | Rules | Source |

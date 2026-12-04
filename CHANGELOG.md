@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Fixed
+- 契约快照补齐 12 条漏登记接口（favorites / approvals / notify），257 → **287 路由**
+- 工具目录重生成：**46 工具 / 270 动作**（126 read / 107 write / 37 destructive），
+  写操作 **144**（126 条验证规则 + 18 条明确不可验证，未覆盖 0）
+- `gen_catalog.py` 把 `/__internal` 排除出工具面——网关内部运维口不该给模型调用
+- `gen_verify_all.py` 不再产出 `then.action` 为空的假覆盖规则，改为「明确不可验证」
+- `verify_rules.yaml` 8 处 then 动作跟随 id 改名（`get_by_task` → `get_one_2`、`get_by_batch` → `get_one`）
+- `descriptions.zh.yaml` 修一处非法多行 YAML（`rbac_roles`，ScannerError 导致工具同步直接崩）
+
 ## [1.0.0] - 2026-11-30
 
 ### Added
