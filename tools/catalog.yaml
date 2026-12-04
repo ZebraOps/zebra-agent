@@ -12,6 +12,7 @@ rules:
   - GET /docs/swagger.json
   - GET /health
   - GET /swagger/*any
+  - POST /__internal/purge-auth-cache
   - POST /api/k8s/clusters/:id/pods/:pod/upload
   - POST /api/linux-machines/:id/upload
   - POST /api/login/access-token
@@ -19,22 +20,21 @@ rules:
   - POST /api/login/swagger-token
   risk_max: 取该工具所有动作中的最高风险
 stats:
-  routes_total: 253
-  routes_excluded: 16
-  routes_exposed: 237
-  tools: 42
-  actions: 237
-  read: 108
-  write: 93
-  destructive: 36
+  routes_total: 287
+  routes_excluded: 17
+  routes_exposed: 270
+  tools: 46
+  actions: 270
+  read: 126
+  write: 107
+  destructive: 37
 tools:
 - name: cicd_applications
   service: cicd
   resource: applications
   risk_max: destructive
-  description: cicd 的 applications：支持 create_applications, create_copy, create_template,
-    delete_one, delete_one_2, get_history, get_one, get_one_2, list_applications,
-    list_environment, list_template, update_one, update_one_2
+  description: cicd 的 applications：支持 create_applications, create_copy, create_template, delete_one, delete_one_2, get_history,
+    get_one, get_one_2, list_applications, list_environment, list_template, update_one, update_one_2
   actions:
   - action: list
     method: GET
@@ -148,6 +148,20 @@ tools:
     params:
     - id
     id: delete_one_2
+- name: cicd_approvals
+  service: cicd
+  resource: approvals
+  risk_max: read
+  description: cicd 的 approvals：支持 list
+  actions:
+  - action: list
+    method: GET
+    path: /api/approvals
+    gw_path: /cicd/api/approvals
+    perm: cicd:approvals:list
+    risk: read
+    params: []
+    id: list
 - name: cicd_audit_logs
   service: cicd
   resource: audit_logs
@@ -170,14 +184,45 @@ tools:
     risk: read
     params: []
     id: list_actions
+- name: cicd_deploy_operations
+  service: cicd
+  resource: deploy_operations
+  risk_max: read
+  description: cicd 的 deploy_operations：支持 get_one, get_one_2, list
+  actions:
+  - action: list
+    method: GET
+    path: /api/deploy-operations
+    gw_path: /cicd/api/deploy-operations
+    perm: cicd:deploy_operations:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /api/deploy-operations/batch/{batch_id}
+    gw_path: /cicd/api/deploy-operations/batch/{batch_id}
+    perm: cicd:deploy_operations:batch:get
+    risk: read
+    params:
+    - batch_id
+    id: get_one
+  - action: get
+    method: GET
+    path: /api/deploy-operations/task/{task_id}
+    gw_path: /cicd/api/deploy-operations/task/{task_id}
+    perm: cicd:deploy_operations:task:get
+    risk: read
+    params:
+    - task_id
+    id: get_one_2
 - name: cicd_deploys
   service: cicd
   resource: deploys
   risk_max: write
-  description: cicd 的 deploys：支持 create_batch, create_cancel, create_cancel_2, create_deploys,
-    create_preview, create_redeploy, create_reorder, create_retry, create_rollback,
-    get_events, get_logs, get_one, get_one_2, get_previous-success, get_versions,
-    list_deploys, list_git-refs, list_preflight
+  description: cicd 的 deploys：支持 create_approve, create_batch, create_cancel, create_cancel_2, create_deploys, create_preview,
+    create_redeploy, create_reject, create_reorder, create_retry, create_rollback, get_approval, get_events, get_logs, get_one,
+    get_one_2, get_previous-success, get_versions, list_deploys, list_git-refs, list_preflight
   actions:
   - action: list
     method: GET
@@ -196,6 +241,15 @@ tools:
     params:
     - id
     id: get_one
+  - action: get
+    method: GET
+    path: /api/deploys/{id}/approval
+    gw_path: /cicd/api/deploys/{id}/approval
+    perm: cicd:deploys:approval:get
+    risk: read
+    params:
+    - id
+    id: get_approval
   - action: get
     method: GET
     path: /api/deploys/{id}/events
@@ -267,6 +321,15 @@ tools:
     id: create_deploys
   - action: create
     method: POST
+    path: /api/deploys/{id}/approve
+    gw_path: /cicd/api/deploys/{id}/approve
+    perm: cicd:deploys:approve:create
+    risk: write
+    params:
+    - id
+    id: create_approve
+  - action: create
+    method: POST
     path: /api/deploys/{id}/cancel
     gw_path: /cicd/api/deploys/{id}/cancel
     perm: cicd:deploys:cancel:create
@@ -283,6 +346,15 @@ tools:
     params:
     - id
     id: create_redeploy
+  - action: create
+    method: POST
+    path: /api/deploys/{id}/reject
+    gw_path: /cicd/api/deploys/{id}/reject
+    perm: cicd:deploys:reject:create
+    risk: write
+    params:
+    - id
+    id: create_reject
   - action: create
     method: POST
     path: /api/deploys/{id}/rollback
@@ -388,8 +460,8 @@ tools:
   service: cicd
   resource: git_servers
   risk_max: destructive
-  description: cicd 的 git_servers：支持 create_git-servers, create_import-repos, create_sync-repos,
-    delete, get_project, get_projects, get_refs, list, test_test, test_test_2, update
+  description: cicd 的 git_servers：支持 create_git-servers, create_import-repos, create_sync-repos, delete, get_project, get_projects,
+    get_refs, list, test_test, test_test_2, update
   actions:
   - action: list
     method: GET
@@ -540,8 +612,7 @@ tools:
   service: cicd
   resource: k8s_cluster
   risk_max: destructive
-  description: cicd 的 k8s_cluster：支持 connect, create, delete, get_one, get_one_2,
-    update
+  description: cicd 的 k8s_cluster：支持 connect, create, delete, get_one, get_one_2, update
   actions:
   - action: get
     method: GET
@@ -603,8 +674,7 @@ tools:
   service: cicd
   resource: k8s_clusters
   risk_max: write
-  description: cicd 的 k8s_clusters：支持 create_clusters, create_parse-kubeconfig, list_clusters,
-    list_health
+  description: cicd 的 k8s_clusters：支持 create_clusters, create_parse-kubeconfig, list_clusters, list_health
   actions:
   - action: list
     method: GET
@@ -642,7 +712,7 @@ tools:
   service: cicd
   resource: k8s_configmaps
   risk_max: write
-  description: cicd 的 k8s_configmaps：支持 get_configmaps, get_one, update
+  description: cicd 的 k8s_configmaps：支持 create, get_configmaps, get_one, get_versions, update
   actions:
   - action: get
     method: GET
@@ -663,6 +733,16 @@ tools:
     - cluster_id
     - name
     id: get_one
+  - action: get
+    method: GET
+    path: /api/k8s/clusters/{cluster_id}/configmaps/{name}/versions
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/configmaps/{name}/versions
+    perm: cicd:k8s:clusters:get
+    risk: read
+    params:
+    - cluster_id
+    - name
+    id: get_versions
   - action: update
     method: PUT
     path: /api/k8s/clusters/{cluster_id}/configmaps/{name}
@@ -673,11 +753,21 @@ tools:
     - cluster_id
     - name
     id: update
+  - action: create
+    method: POST
+    path: /api/k8s/clusters/{cluster_id}/configmaps/versions/{vid}/restore
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/configmaps/versions/{vid}/restore
+    perm: cicd:k8s:clusters:create
+    risk: write
+    params:
+    - cluster_id
+    - vid
+    id: create
 - name: cicd_k8s_cronjobs
   service: cicd
   resource: k8s_cronjobs
-  risk_max: read
-  description: cicd 的 k8s_cronjobs：支持 get
+  risk_max: write
+  description: cicd 的 k8s_cronjobs：支持 create_suspend, create_trigger, get
   actions:
   - action: get
     method: GET
@@ -688,6 +778,26 @@ tools:
     params:
     - cluster_id
     id: get
+  - action: create
+    method: POST
+    path: /api/k8s/clusters/{cluster_id}/cronjobs/{name}/suspend
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/cronjobs/{name}/suspend
+    perm: cicd:k8s:clusters:create
+    risk: write
+    params:
+    - cluster_id
+    - name
+    id: create_suspend
+  - action: create
+    method: POST
+    path: /api/k8s/clusters/{cluster_id}/cronjobs/{name}/trigger
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/cronjobs/{name}/trigger
+    perm: cicd:k8s:clusters:create
+    risk: write
+    params:
+    - cluster_id
+    - name
+    id: create_trigger
 - name: cicd_k8s_diagnostics
   service: cicd
   resource: k8s_diagnostics
@@ -747,7 +857,7 @@ tools:
   service: cicd
   resource: k8s_jobs
   risk_max: read
-  description: cicd 的 k8s_jobs：支持 get
+  description: cicd 的 k8s_jobs：支持 get_jobs, get_logs
   actions:
   - action: get
     method: GET
@@ -757,7 +867,17 @@ tools:
     risk: read
     params:
     - cluster_id
-    id: get
+    id: get_jobs
+  - action: get
+    method: GET
+    path: /api/k8s/clusters/{cluster_id}/jobs/{job}/logs
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/jobs/{job}/logs
+    perm: cicd:k8s:clusters:get
+    risk: read
+    params:
+    - cluster_id
+    - job
+    id: get_logs
 - name: cicd_k8s_namespaces
   service: cicd
   resource: k8s_namespaces
@@ -807,7 +927,7 @@ tools:
   service: cicd
   resource: k8s_pods
   risk_max: destructive
-  description: cicd 的 k8s_pods：支持 delete, exec, get_events, get_logs, get_pods
+  description: cicd 的 k8s_pods：支持 create, delete, exec, get_events, get_logs, get_pods
   actions:
   - action: get
     method: GET
@@ -838,6 +958,15 @@ tools:
     - cluster_id
     - pod
     id: get_logs
+  - action: create
+    method: POST
+    path: /api/k8s/clusters/{cluster_id}/pods/batch-delete
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/pods/batch-delete
+    perm: cicd:k8s:clusters:create
+    risk: write
+    params:
+    - cluster_id
+    id: create
   - action: delete
     method: DELETE
     path: /api/k8s/clusters/{cluster_id}/pods/{namespace}/{name}
@@ -878,7 +1007,7 @@ tools:
   service: cicd
   resource: k8s_secrets
   risk_max: write
-  description: cicd 的 k8s_secrets：支持 get_one, get_secrets, update
+  description: cicd 的 k8s_secrets：支持 create, get_one, get_secrets, get_versions, update
   actions:
   - action: get
     method: GET
@@ -899,6 +1028,16 @@ tools:
     - cluster_id
     - name
     id: get_one
+  - action: get
+    method: GET
+    path: /api/k8s/clusters/{cluster_id}/secrets/{name}/versions
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/secrets/{name}/versions
+    perm: cicd:k8s:clusters:get
+    risk: read
+    params:
+    - cluster_id
+    - name
+    id: get_versions
   - action: update
     method: PUT
     path: /api/k8s/clusters/{cluster_id}/secrets/{name}
@@ -909,12 +1048,21 @@ tools:
     - cluster_id
     - name
     id: update
+  - action: create
+    method: POST
+    path: /api/k8s/clusters/{cluster_id}/secrets/versions/{vid}/restore
+    gw_path: /cicd/api/k8s/clusters/{cluster_id}/secrets/versions/{vid}/restore
+    perm: cicd:k8s:clusters:create
+    risk: write
+    params:
+    - cluster_id
+    - vid
+    id: create
 - name: cicd_k8s_workloads
   service: cicd
   resource: k8s_workloads
   risk_max: write
-  description: cicd 的 k8s_workloads：支持 create_restart, create_scale, get_pods, get_resources,
-    get_workloads, update
+  description: cicd 的 k8s_workloads：支持 create_restart, create_scale, get_pods, get_resources, get_workloads, update
   actions:
   - action: get
     method: GET
@@ -1033,8 +1181,8 @@ tools:
   service: cicd
   resource: linux_machines
   risk_max: destructive
-  description: cicd 的 linux_machines：支持 connect, create_batch-command, create_linux-machines,
-    create_one, delete, get_containers, get_logs, get_metrics, get_one, list, update
+  description: cicd 的 linux_machines：支持 connect, create_batch-command, create_linux-machines, create_one, delete, get_containers,
+    get_logs, get_metrics, get_one, list, update
   actions:
   - action: list
     method: GET
@@ -1135,11 +1283,34 @@ tools:
     params:
     - id
     id: delete
+- name: cicd_notify
+  service: cicd
+  resource: notify
+  risk_max: write
+  description: cicd 的 notify：支持 get, test
+  actions:
+  - action: get
+    method: GET
+    path: /api/notify/api/deploys/{id}/diff
+    gw_path: /cicd/api/notify/api/deploys/{id}/diff
+    perm: cicd:notify:deploys:get
+    risk: read
+    params:
+    - id
+    id: get
+  - action: test
+    method: POST
+    path: /api/notify/test
+    gw_path: /cicd/api/notify/test
+    perm: cicd:notify:test
+    risk: write
+    params: []
+    id: test
 - name: cicd_param_templates
   service: cicd
   resource: param_templates
   risk_max: destructive
-  description: cicd 的 param_templates：支持 create, delete, get, list, update
+  description: cicd 的 param_templates：支持 create_param-templates, create_restore, delete, get_history, get_one, list, update
   actions:
   - action: list
     method: GET
@@ -1157,7 +1328,16 @@ tools:
     risk: read
     params:
     - id
-    id: get
+    id: get_one
+  - action: get
+    method: GET
+    path: /api/param-templates/{id}/history
+    gw_path: /cicd/api/param-templates/{id}/history
+    perm: cicd:param_templates:history:get
+    risk: read
+    params:
+    - id
+    id: get_history
   - action: create
     method: POST
     path: /api/param-templates
@@ -1165,7 +1345,7 @@ tools:
     perm: cicd:param_templates:create
     risk: write
     params: []
-    id: create
+    id: create_param-templates
   - action: update
     method: PUT
     path: /api/param-templates/{id}
@@ -1175,6 +1355,16 @@ tools:
     params:
     - id
     id: update
+  - action: create
+    method: POST
+    path: /api/param-templates/{id}/history/{historyId}/restore
+    gw_path: /cicd/api/param-templates/{id}/history/{historyId}/restore
+    perm: cicd:param_templates:history:create
+    risk: write
+    params:
+    - id
+    - historyId
+    id: create_restore
   - action: delete
     method: DELETE
     path: /api/param-templates/{id}
@@ -1188,8 +1378,8 @@ tools:
   service: cicd
   resource: repos
   risk_max: destructive
-  description: cicd 的 repos：支持 create, delete, get_detail, get_one, get_one_2, get_templates,
-    list_departments, list_repos, update
+  description: cicd 的 repos：支持 create, delete, get_detail, get_one, get_one_2, get_templates, list_departments, list_repos,
+    update
   actions:
   - action: list
     method: GET
@@ -1321,9 +1511,8 @@ tools:
   service: cicd
   resource: templates
   risk_max: destructive
-  description: cicd 的 templates：支持 create_build, create_deployment, create_one, create_one_2,
-    delete_one, delete_one_2, delete_one_3, delete_one_4, get_history, get_history_2,
-    get_one, get_one_2, get_repos, list_build, list_deployment, update_one, update_one_2
+  description: cicd 的 templates：支持 create_build, create_deployment, create_one, create_one_2, delete_one, delete_one_2, delete_one_3,
+    delete_one_4, get_history, get_history_2, get_one, get_one_2, get_repos, list_build, list_deployment, update_one, update_one_2
   actions:
   - action: list
     method: GET
@@ -1531,9 +1720,41 @@ tools:
   service: gateway
   resource: admin
   risk_max: destructive
-  description: gateway 的 admin：支持 create_routes, create_whitelists, delete_one, delete_one_2,
-    disable, enable, list_routes, list_whitelists, reload, update
+  description: gateway 的 admin：支持 create_routes, create_whitelists, delete_one, delete_one_2, disable, enable, list_export,
+    list_logs, list_retention, list_routes, list_summary, list_whitelists, reload, update
   actions:
+  - action: list
+    method: GET
+    path: /admin/logs
+    gw_path: /admin/logs
+    perm: gateway:admin:logs:list
+    risk: read
+    params: []
+    id: list_logs
+  - action: list
+    method: GET
+    path: /admin/logs/export
+    gw_path: /admin/logs/export
+    perm: gateway:admin:logs:list
+    risk: read
+    params: []
+    id: list_export
+  - action: list
+    method: GET
+    path: /admin/logs/retention
+    gw_path: /admin/logs/retention
+    perm: gateway:admin:logs:list
+    risk: read
+    params: []
+    id: list_retention
+  - action: list
+    method: GET
+    path: /admin/logs/summary
+    gw_path: /admin/logs/summary
+    perm: gateway:admin:logs:list
+    risk: read
+    params: []
+    id: list_summary
   - action: list
     method: GET
     path: /admin/routes
@@ -1690,6 +1911,62 @@ tools:
     params:
     - component_id
     id: delete
+- name: rbac_favorites
+  service: rbac
+  resource: favorites
+  risk_max: destructive
+  description: rbac 的 favorites：支持 create, delete, list_favorites, list_favorites_2, update_favorites, update_favorites_2
+  actions:
+  - action: list
+    method: GET
+    path: /api/favorites
+    gw_path: /rbac/favorites
+    perm: rbac:favorites:list
+    risk: read
+    params: []
+    id: list_favorites
+  - action: list
+    method: GET
+    path: /api/favorites/
+    gw_path: /rbac/favorites/
+    perm: rbac:favorites:list
+    risk: read
+    params: []
+    id: list_favorites_2
+  - action: update
+    method: PUT
+    path: /api/favorites
+    gw_path: /rbac/favorites
+    perm: rbac:favorites:update
+    risk: write
+    params: []
+    id: update_favorites
+  - action: update
+    method: PUT
+    path: /api/favorites/
+    gw_path: /rbac/favorites/
+    perm: rbac:favorites:update
+    risk: write
+    params: []
+    id: update_favorites_2
+  - action: create
+    method: POST
+    path: /api/favorites/{menu_key}
+    gw_path: /rbac/favorites/{menu_key}
+    perm: rbac:favorites:create
+    risk: write
+    params:
+    - menu_key
+    id: create
+  - action: delete
+    method: DELETE
+    path: /api/favorites/{menu_key}
+    gw_path: /rbac/favorites/{menu_key}
+    perm: rbac:favorites:delete
+    risk: destructive
+    params:
+    - menu_key
+    id: delete
 - name: rbac_functions
   service: rbac
   resource: functions
@@ -1800,8 +2077,7 @@ tools:
   service: rbac
   resource: jobs
   risk_max: destructive
-  description: rbac 的 jobs：支持 create_jobs, create_one, delete_one, delete_one_2, get_one,
-    get_users, list, update
+  description: rbac 的 jobs：支持 create_jobs, create_one, delete_one, delete_one_2, get_one, get_users, list, update
   actions:
   - action: list
     method: GET
@@ -1943,8 +2219,7 @@ tools:
   service: rbac
   resource: organizations
   risk_max: destructive
-  description: rbac 的 organizations：支持 create, delete, get, list_organizations, list_tree,
-    update
+  description: rbac 的 organizations：支持 create, delete, get, list_organizations, list_tree, update
   actions:
   - action: list
     method: GET
@@ -2050,10 +2325,9 @@ tools:
   service: rbac
   resource: roles
   risk_max: destructive
-  description: rbac 的 roles：支持 create_components, create_functions, create_menus,
-    create_roles, create_users, delete_components, delete_functions, delete_menus,
-    delete_one, delete_users, get_components, get_functions, get_menus, get_one, get_repos,
-    get_users, list, update_one, update_repos
+  description: rbac 的 roles：支持 create_components, create_functions, create_menus, create_roles, create_users, delete_components,
+    delete_functions, delete_menus, delete_one, delete_users, get_collections, get_components, get_functions, get_menus, get_one,
+    get_repos, get_users, list, update_collections, update_one, update_repos
   actions:
   - action: list
     method: GET
@@ -2072,6 +2346,15 @@ tools:
     params:
     - role_id
     id: get_one
+  - action: get
+    method: GET
+    path: /api/roles/{role_id}/collections
+    gw_path: /rbac/roles/{role_id}/collections
+    perm: rbac:roles:collections:get
+    risk: read
+    params:
+    - role_id
+    id: get_collections
   - action: get
     method: GET
     path: /api/roles/{role_id}/components
@@ -2134,6 +2417,15 @@ tools:
     params:
     - role_id
     id: update_one
+  - action: update
+    method: PUT
+    path: /api/roles/{role_id}/collections
+    gw_path: /rbac/roles/{role_id}/collections
+    perm: rbac:roles:collections:update
+    risk: write
+    params:
+    - role_id
+    id: update_collections
   - action: create
     method: POST
     path: /api/roles/{role_id}/components
@@ -2283,8 +2575,8 @@ tools:
   service: rbac
   resource: users
   risk_max: destructive
-  description: rbac 的 users：支持 create_password, create_roles, create_users, delete_one,
-    delete_roles, get_job, get_one, get_roles, list, update_avatar, update_one, update_roles
+  description: rbac 的 users：支持 create_password, create_roles, create_users, delete_one, delete_roles, get_grants, get_job,
+    get_one, get_roles, list, update_avatar, update_grants, update_one, update_roles
   actions:
   - action: list
     method: GET
@@ -2303,6 +2595,15 @@ tools:
     params:
     - user_id
     id: get_one
+  - action: get
+    method: GET
+    path: /api/users/{user_id}/grants
+    gw_path: /rbac/users/{user_id}/grants
+    perm: rbac:users:grants:get
+    risk: read
+    params:
+    - user_id
+    id: get_grants
   - action: get
     method: GET
     path: /api/users/{user_id}/job
@@ -2354,6 +2655,15 @@ tools:
     params:
     - user_id
     id: update_one
+  - action: update
+    method: PUT
+    path: /api/users/{user_id}/grants
+    gw_path: /rbac/users/{user_id}/grants
+    perm: rbac:users:grants:update
+    risk: write
+    params:
+    - user_id
+    id: update_grants
   - action: create
     method: POST
     path: /api/users/{user_id}/roles
@@ -2390,35 +2700,3 @@ tools:
     params:
     - user_id
     id: delete_roles
-- name: cicd_deploy_operations
-  service: cicd
-  resource: deploy_operations
-  risk_max: read
-  description: cicd 的 deploy_operations（部署类动作的操作流水）：支持 list, get_by_batch, get_by_task
-  actions:
-  - action: list
-    method: GET
-    path: /api/deploy-operations
-    gw_path: /cicd/api/deploy-operations
-    perm: cicd:deploy_operations:list
-    risk: read
-    params: []
-    id: list
-  - action: get
-    method: GET
-    path: /api/deploy-operations/batch/{batch_id}
-    gw_path: /cicd/api/deploy-operations/batch/{batch_id}
-    perm: cicd:deploy_operations:batch:get
-    risk: read
-    params:
-    - batch_id
-    id: get_by_batch
-  - action: get
-    method: GET
-    path: /api/deploy-operations/task/{task_id}
-    gw_path: /cicd/api/deploy-operations/task/{task_id}
-    perm: cicd:deploy_operations:task:get
-    risk: read
-    params:
-    - task_id
-    id: get_by_task

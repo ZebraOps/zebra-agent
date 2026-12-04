@@ -53,6 +53,15 @@ rules:
   expect:
     http_status: 200
   source: auto
+- tool: cicd_param_templates
+  action: update
+  then:
+    tool: cicd_param_templates
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
 - tool: cicd_repos
   action: update
   then:
@@ -89,6 +98,33 @@ rules:
   expect:
     http_status: 200
   source: auto
+- tool: rbac_roles
+  action: update_one
+  then:
+    tool: rbac_roles
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: rbac_roles
+  action: update_collections
+  then:
+    tool: rbac_roles
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: rbac_roles
+  action: update_repos
+  then:
+    tool: rbac_roles
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
 - tool: rbac_users
   action: update_avatar
   then:
@@ -100,6 +136,15 @@ rules:
   source: auto
 - tool: rbac_users
   action: update_one
+  then:
+    tool: rbac_users
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+  source: auto
+- tool: rbac_users
+  action: update_grants
   then:
     tool: rbac_users
     action: get_one

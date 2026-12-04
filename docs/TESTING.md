@@ -83,4 +83,4 @@ python deploy/scripts/check-all.py --publish-fail  # + 失败路径（有副作�
 为什么两层都要：静态测试在 `rbac_roles.update_repos` 上全绿，但规则把 `data` 当成对象列表，
 而接口实际返回 `{"data": {"repo_ids": [283]}}` —— 静态测试看不出这种错，真打一次接口立刻红。
 
-覆盖口径用 `python tools/gen_verify_all.py --check` 查，当前 **129 个写操作 = 122 条规则 + 7 条不可验证，未覆盖 0**。
+覆盖口径用 `python tools/gen_verify_all.py --check` 查，当前 **144 个写操作 = 126 条规则 + 18 条不可验证，未覆盖 0**（2026-12-04 重抽）。

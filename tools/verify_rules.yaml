@@ -540,7 +540,7 @@ rules:
   strength: medium
   then:
     tool: cicd_deploy_operations
-    action: get_by_task
+    action: get_one_2
     id_from_result: true
     id_path: data.task_id
   expect:
@@ -553,7 +553,7 @@ rules:
   strength: medium
   then:
     tool: cicd_deploy_operations
-    action: get_by_task
+    action: get_one_2
     id_from_result: true
     id_path: data.task_id
   expect:
@@ -566,7 +566,7 @@ rules:
   strength: medium
   then:
     tool: cicd_deploy_operations
-    action: get_by_task
+    action: get_one_2
     id_from_result: true
     id_path: data.id
   expect:
@@ -579,7 +579,7 @@ rules:
   strength: medium
   then:
     tool: cicd_deploy_operations
-    action: get_by_task
+    action: get_one_2
     id_from_result: true
     id_path: data.id
   expect:
@@ -592,7 +592,7 @@ rules:
   strength: medium
   then:
     tool: cicd_deploy_operations
-    action: get_by_batch
+    action: get_one
     id_from_result: true
     id_path: data.batch_id
   expect:
@@ -605,7 +605,7 @@ rules:
   strength: medium
   then:
     tool: cicd_deploy_operations
-    action: get_by_batch
+    action: get_one
     params_map:
       batch_id: batchID
   expect:
@@ -618,7 +618,7 @@ rules:
   strength: medium
   then:
     tool: cicd_deploy_operations
-    action: get_by_batch
+    action: get_one
     params_map:
       batch_id: batchID
   expect:
@@ -631,7 +631,7 @@ rules:
   strength: medium
   then:
     tool: cicd_deploy_operations
-    action: get_by_task
+    action: get_one_2
     id_from_result: true
     id_path: data.first_task_id
   expect:

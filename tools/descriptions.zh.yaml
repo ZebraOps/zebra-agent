@@ -33,17 +33,6 @@ cicd_image_registries:
   title: 镜像仓库
   desc: 镜像仓库的接入配置。查有哪些仓库；增删改属于高危动作。
 
-cicd_k8s:
-  title: Kubernetes 集群
-  desc: 集群与 Pod。最常用：先 list 看有哪些集群，再 get_pods 看某个集群里的 Pod。
-  actions:
-    list: 列出已接入的集群
-    get_one: 看集群详情
-    get_pods: 看某集群某个 namespace 下的 Pod
-    connect: 连接/校验集群（写）
-    create: 接入新集群（写）
-    delete: 移除集群（高危）
-
 cicd_languages:
   title: 开发语言
   desc: 构建用的语言定义（Go/Python/Java 这类基线）。多为配置维护。
@@ -122,7 +111,8 @@ rbac_positions:
 
 rbac_roles:
   title: 角色
-  desc: 角色及其权限绑定。给角色加/减权限点等于给一批人放权/收权，属高危操作。
+  desc: |
+    角色及其权限绑定。给角色加/减权限点等于给一批人放权/收权，属高危操作。
     问「某个角色能看哪些项目」用 get_repos（params: role_id），返回 repo_ids；
     给角色分配项目用 update_repos（body: repo_ids 全量覆盖，空数组=收回全部）。
     角色本身的名称/分组/状态在 get_one 里，但那里没有项目信息，别拿它回答项目分配问题。
@@ -277,3 +267,45 @@ cicd_stats:
 cicd_git_servers:
   title: 代码仓库站点
   desc: 管理 GitLab/GitHub/Gitee 站点与同步仓库。
+
+cicd_approvals:
+  title: 发布审批
+  desc: 发布审批队列（只读）。看谁在等审批、审批到第几票、有没有超时升级；不在这里点同意。
+  actions:
+    list: 列出审批单，可按状态/发起人/时间筛
+
+cicd_deploy_operations:
+  title: 部署执行记录
+  desc: 一次发布真正跑起来之后的执行记录（只读）。按任务或批次查：走到哪一步、成功还是失败；日志在发布详情里。
+  actions:
+    list: 列出执行记录
+    get_one: 按批次看整批执行情况
+    get_one_2: 按任务看单条执行详情
+
+cicd_notify:
+  title: 通知与差异
+  desc: 发布通知相关：查某个发布的对象级差异（只读），或发一条测试通知（会真的发出去）。
+  actions:
+    get: 看某个发布的对象级 diff
+    test: 发测试通知（真发，写操作）
+
+cicd_param_templates:
+  title: 参数模板
+  desc: 发布参数模板（可复用的变量集合），带版本历史、可恢复到旧版本；删除属高危。
+  actions:
+    list: 列出模板
+    get_one: 看模板详情
+    get_history: 看版本历史
+    create_param-templates: 新建模板（写）
+    update: 改模板（写）
+    create_restore: 恢复到某个历史版本（写）
+    delete: 删除模板（高危）
+
+rbac_favorites:
+  title: 菜单收藏
+  desc: 当前用户的菜单收藏（纯界面偏好，不涉及业务数据）。加收藏用 create，整体覆盖用 update_favorites。
+  actions:
+    list_favorites: 列出收藏的菜单
+    update_favorites: 覆盖式更新收藏列表（写）
+    create: 收藏一个菜单（写）
+    delete: 取消收藏（高危标记，实际只删一条偏好）

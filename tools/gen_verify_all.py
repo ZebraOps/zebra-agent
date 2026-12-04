@@ -229,6 +229,15 @@ def build() -> tuple[list[dict], list[dict]]:
                                              "must_be_non_empty": True},
                                   "note": "没有可回查的列表/详情，只断言响应里有 id"})
 
+    # 兜底：`then.action` 为空的规则运行时永远匹配不上，等于假装验证过。
+    # 与其留一条假覆盖，不如如实标成「不可验证」——判据在 tests/test_verify_coverage.py。
+    empty = [r for r in rules if (r.get("then") or {}) and not (r.get("then") or {}).get("action")]
+    if empty:
+        rules = [r for r in rules if r not in empty]
+        skipped = list(skipped) + [{"tool": r["tool"], "action": r["action"],
+                                    "reason": "无可用回查读动作（生成器没能确定 then.action）"}
+                                   for r in empty]
+
     return rules, skipped
 
 

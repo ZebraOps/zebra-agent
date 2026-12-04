@@ -31,10 +31,11 @@ RISK_ORDER = {"read": 0, "write": 1, "destructive": 2}
 #   /terminal —— WebSocket 交互会话，不是请求-响应
 #   /download —— tar 二进制流
 #   /upload   —— multipart 上传，模型没有文件
-# 把它们暴露成工具只会让模型反复选错。
-EXCLUDE_PATH_SUBSTR = ("swagger", "/terminal", "/download", "/upload")
+#   /__internal —— 网关内部运维口（如清鉴权缓存），只给运维脚本用，绝不能进模型工具面
+# 把它们暴露成工具只会让模型反复选错；内部口暴露出去则是安全问题。
+EXCLUDE_PATH_SUBSTR = ("swagger", "/terminal", "/download", "/upload", "/__internal")
 EXCLUDE_EXACT = {"/docs", "/health", "/api/login/swagger-token", "/docs/swagger.json"}
-EXCLUDE_RESOURCES = {"docs", "root", "swagger"}
+EXCLUDE_RESOURCES = {"docs", "root", "swagger", "__internal"}
 
 
 def parse_params(path: str) -> list[str]:
