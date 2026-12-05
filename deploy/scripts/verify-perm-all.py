@@ -73,9 +73,10 @@ def mkuser(admin_tok, role_id, tag):
     payload = {
         "username": name, "nickname": name, "password": pw,
         "email": f"{name}@example.com", "status": "0", "superuser": "10",
+        # 显式空数组 = 真·无角色账号。省略 role_ids 会被 RBAC 兜底成「基础设施只读」，
+        # 那样这个用户就不是「无权限」而是「只读」，整个矩阵的最后一行全部失真。
+        "role_ids": [role_id] if role_id else [],
     }
-    if role_id:
-        payload["role_ids"] = [role_id]
     st, msg = call("POST", "/rbac/users", payload, admin_tok)
     if st not in (200, 201):
         raise SystemExit(f"建用户失败 {name}: {st} {msg}")
