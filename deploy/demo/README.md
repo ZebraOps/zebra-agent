@@ -1,6 +1,6 @@
 # 演示栈已独立成仓库
 
-位置：`F:/code/zebraops/ZebraDemo`（远端 `gitlab.com/zebra-ops/zebraops`）
+位置：`F:/code/zebraops/ZebraDemo`（远端 `https://github.com/ZebraOps/zebraops`）
 
 起栈：
 

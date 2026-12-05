@@ -10,7 +10,7 @@ ZebraOps 的 **AI Native 层**：受治理的 MCP 工具面 + Incident 状态机
 > **`../zebra-ops`（ZebraOps 演示栈仓库）**（`bash demo/up.sh`）。本仓库只放服务实现。
 
 <!-- zebra-platform-map: 各仓库同一份，改一处要跟着改其余 9 个 -->
-> **ZebraOps 平台的一个服务。** 官网 <https://web.zops.org.cn> · 系统文档 <https://web.zops.org.cn/docs.html> · 一条命令起全套演示见 [ZebraDemo](https://github.com/ZebraOps/zebraops)
+> **ZebraOps 平台的一个服务。** 官网 <https://zops.org.cn> · 系统文档 <https://zops.org.cn/docs> · 一条命令起全套演示见 [ZebraDemo](https://github.com/ZebraOps/zebraops)
 
 | 服务 | 职责 | 端口 |
 | --- | --- | --- |

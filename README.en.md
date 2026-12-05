@@ -10,7 +10,7 @@ Core premise: not "let the model operate production" — make each action **auth
 > **`../zebra-ops`** (the ZebraOps demo-stack repo, `bash demo/up.sh`). This repo holds only the service implementation.
 
 <!-- zebra-platform-map: identical in all 10 repos; change one, change them all -->
-> **One service of the ZebraOps platform.** Website <https://web.zops.org.cn> · Docs <https://web.zops.org.cn/docs.html> · One-command full demo: [ZebraDemo](https://github.com/ZebraOps/zebraops)
+> **One service of the ZebraOps platform.** Website <https://zops.org.cn> · Docs <https://zops.org.cn/docs> · One-command full demo: [ZebraDemo](https://github.com/ZebraOps/zebraops)
 
 | Service | Responsibility | Port |
 | --- | --- | --- |
