@@ -19,10 +19,10 @@ ZebraOps 的 **AI Native 层**：受治理的 MCP 工具面 + Incident 状态机
 | [ZebraCICD](https://github.com/ZebraOps/zebra-cicd) | 应用、构建、发布、K8s 集群与主机 | 4123 |
 | [ZebraRAG](https://github.com/ZebraOps/zebra-rag) | 知识库、切片、检索、评测 | 4124 |
 | [**ZebraAgent**](https://github.com/ZebraOps/zebra-agent) | 智能体、MCP 工具面、小马助手 | 4125 |
-| [ZebraAlert](https://github.com/ZebraOps/zebraalert) | 告警接入、归一、降噪、值班、事件 | 4127 |
-| [ZebraJob](https://github.com/ZebraOps/zebrajob) | 调度内核、多步编排、审批、重试 | 4128 |
+| [ZebraAlert](https://github.com/ZebraOps/zebra-alert) | 告警接入、归一、降噪、值班、事件 | 4127 |
+| [ZebraJob](https://github.com/ZebraOps/zebra-job) | 调度内核、多步编排、审批、重试 | 4128 |
 | [ZebraAdmin](https://github.com/ZebraOps/zebra-admin) | 控制台（React，唯一前端） | 4120 |
-| [ZebraWeb](https://github.com/ZebraOps/zebraweb) | 官网（静态单页，双语） | 5173 |
+| [ZebraWeb](https://github.com/ZebraOps/zebra-web) | 官网（静态单页，双语） | 5173 |
 | [ZebraDemo](https://github.com/ZebraOps/zebraops) | 演示栈编排 + 项目总览 | 8080 |
 
 ## 🎯 三个目标（当前实现程度）
