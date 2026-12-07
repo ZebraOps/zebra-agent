@@ -85,10 +85,51 @@ def mkuser(admin_tok, role_id, tag):
 
 
 # (标签, 方法, 路径, body, 只读, 运维, 高危, 无角色)
+# 新建集群的冒烟载荷：必须是合法数据。之前这里 POST {}，服务端不校验，
+# 每次跑权限矩阵都会在集群列表里留下一行名称为空的僵尸记录（删了还会再长）。
+_PERMCHECK_NAME = "permcheck-%d" % int(time.time())
+PERMCHECK_CLUSTER = {
+    "name": _PERMCHECK_NAME,
+    "api_server": "https://127.0.0.1:6443",
+    "namespace": "default",
+    "vendor": "test",
+    "environment": "test",
+}
+
+def cleanup_permcheck_clusters(admin_token):
+    """删掉本次冒烟造出来的集群，顺手清掉名称为空的僵尸记录，返回删掉条数。"""
+    def _req(method, path):
+        h = {"Authorization": "Bearer " + admin_token, "X-User-Name": "admin"}
+        req = urllib.request.Request(BASE + path, method=method, headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=45) as r:
+                return r.status, r.read().decode("utf-8", "ignore")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "ignore")
+        except Exception:  # noqa: BLE001
+            return 0, ""
+
+    code, body = _req("GET", "/cicd/api/k8s/clusters?page=1&size=200")
+    if code != 200:
+        return -1
+    try:
+        recs = (json.loads(body or "{}").get("data") or {}).get("records") or []
+    except Exception:  # noqa: BLE001
+        return -1
+    removed = 0
+    for c in recs:
+        name = (c.get("name") or "").strip()
+        if name.startswith("permcheck-") or name == "":
+            st, _ = _req("DELETE", "/cicd/api/k8s/clusters/%s" % c["id"])
+            if st in (200, 204):
+                removed += 1
+    return removed
+
+
 MATRIX = [
     ("集群列表", "GET", "/cicd/api/k8s/clusters", None, ALLOW, ALLOW, ALLOW, DENY),
     ("集群详情", "GET", "/cicd/api/k8s/clusters/1", None, ALLOW, ALLOW, ALLOW, DENY),
-    ("新建集群", "POST", "/cicd/api/k8s/clusters", {}, DENY, ALLOW, ALLOW, DENY),
+    ("新建集群", "POST", "/cicd/api/k8s/clusters", PERMCHECK_CLUSTER, DENY, ALLOW, ALLOW, DENY),
     ("删除集群(不存在)", "DELETE", "/cicd/api/k8s/clusters/999999", None, DENY, ALLOW, ALLOW, DENY),
     ("工作负载列表", "GET", "/cicd/api/k8s/clusters/1/workloads?namespace=default", None, ALLOW, ALLOW, ALLOW, DENY),
     ("节点视图", "GET", "/cicd/api/k8s/clusters/1/nodes", None, ALLOW, ALLOW, ALLOW, DENY),
@@ -110,7 +151,7 @@ MATRIX = [
 ]
 
 
-def run_api(users):
+def run_api(users, admin_tok):
     rows, fails = [], []
     for label, method, path, body, *exp in MATRIX:
         row = {"label": label}
@@ -137,6 +178,11 @@ def run_api(users):
     for r in rows:
         cells = [f"{r[k][0]}{'' if r[k][1] else ' ✗'}" for k in ("ro", "ops", "high", "none")]
         print(f"{r['label']:<24}{cells[0]:<10}{cells[1]:<10}{cells[2]:<10}{cells[3]:<10}")
+
+    # 冒烟会真的建集群，跑完必须收走，否则列表里会累积 permcheck-* 与空名脏行
+    removed = cleanup_permcheck_clusters(admin_tok)
+    if removed:
+        print(f"（已清理冒烟集群 {removed} 条）")
     return fails
 
 
@@ -239,7 +285,7 @@ def main():
     }
     print("临时用户：" + "、".join(f"{k}={v['name']}" for k, v in users.items()))
 
-    fails = run_api(users)
+    fails = run_api(users, admin)
     if not args.no_ui:
         fails += run_ui(users, admin)
 
