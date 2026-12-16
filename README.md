@@ -325,6 +325,17 @@ python deploy/scripts/daily-check.py          # = check-all --e2e + 活环境验
 | 表格用法 | 统一 `ZProTable` 用法 |
 | 权限矩阵 | 每个接口的功能点权限断言 |
 
+## 📈 监控（可观测性）
+
+方案见 `docs/MONITORING-PLAN.md`，落地在 `deploy/monitoring/`（VictoriaMetrics + Grafana
++ vmalert → ZebraAlert）。八个服务的 `/metrics` 由 VM 内置 promscrape 抓，告警统一走
+ZebraAlert 的 `/alert/api/ingest/alertmanager`，**不装第二套告警路由**。
+
+- 启动：`docker compose -p zebramon -f deploy/monitoring/docker-compose.monitoring.yml --env-file deploy/.env up -d`
+  + 宿主机原生 `windows_exporter`（127.0.0.1:9182）
+- 面板：<http://127.0.0.1:3000>（`admin` / `GF_PASSWORD`，默认 demo 口令）
+- 规则：17 条告警 + 3 条 SLO recording；详情见 `deploy/monitoring/README.md`
+
 ## 🧪 测试
 
 ```bash
