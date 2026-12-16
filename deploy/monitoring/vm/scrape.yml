@@ -41,3 +41,14 @@ scrape_configs:
         labels: {service: zebra-alert, environment: local}
       - targets: ["host.docker.internal:4128"]
         labels: {service: zebra-job, environment: local}
+
+  # 依赖：PostgreSQL / Redis（ exporter 同时挂在 infra 网络才能连到容器）
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+        labels: {service: zebra-pg, environment: local}
+
+  - job_name: redis
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+        labels: {service: zebra-redis, environment: local}

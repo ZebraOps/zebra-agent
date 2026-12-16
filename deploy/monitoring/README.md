@@ -37,6 +37,32 @@ docker compose -p zebramon -f deploy/monitoring/docker-compose.monitoring.yml up
 | `grafana/provisioning/**` | 数据源 + 面板目录（面板即代码，文件放进来 30 秒内自动出现） |
 | `grafana/dashboards/zebraops-overview.json` | 平台总览：服务 up / QPS / 5xx 比例 / p95 / 宿主机 CPU·内存·F 盘 / 容器内存 Top10 / 重启次数 |
 
+## 告警链路（二期）
+
+```
+vmalert :8880  ──POST /api/v2/alerts（Alertmanager 数组）──►  alert-shim :9094
+      │                                                          │ 包成 {"alerts":[...]} + 判断 resolved
+      │ 规则：vmalert/rules.yml（10 条）                           ▼
+      └── datasource ──► VictoriaMetrics        ZebraAlert /alert/api/ingest/alertmanager?source=vmalert
+                                                          去重 / 抑制 / 分级 / 通知路由 / 值班 / 事件
+```
+
+**严重级词表必须用 ZebraAlert 的词**：`critical`→P0、`warning`→P1、其余→P2。
+ZebraAlert 没有 P3 —— 写 `severity: P1` 虽然能映射到 P1，但写 `P3` 会被静默归成 P2。
+规则里统一用 `warning`（P1）/ `info`（P2）。
+
+**恢复信号**：vmalert 按 Alertmanager v2 发数组，alert 里没有 `status` 字段；
+shim 用 `endsAt` 判断（`0001-01-01` = 还在 firing，真实过期时间 = resolved）。
+不做这一步，告警在 ZebraAlert 里永远不收敛。
+
+**10 条规则**（`vmalert/rules.yml`）：CollectorDown / ServiceDown / HighErrorRate /
+HighLatency / ContainerRestarting / HostMemoryHigh / DiskLow / PostgresDown /
+PostgresConnectionsHigh / RedisDown。
+
+**依赖 exporter**：postgres-exporter（连 zebra-pg，网络 zebraops-infra_default）与
+redis-exporter（连 zebra-redis7）。起包时必须带 `--env-file deploy/.env`，否则 PG/Redis
+口令为空 → `password authentication failed`。
+
 ## 验证过的口径（2026-12-15）
 
 - `up{job="zebra-services"}` = 8（8 个服务全在）

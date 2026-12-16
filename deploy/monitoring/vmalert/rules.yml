@@ -1,0 +1,111 @@
+groups:
+  - name: zebraops-infra
+    interval: 30s
+    rules:
+      # ---- 采集自身 ----
+      - alert: CollectorDown
+        expr: up{job=~"host|containers"} == 0
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "采集目标 {{ $labels.job }} / {{ $labels.instance }} 抓不到"
+          description: "指标断流超过 5 分钟。先看采集器本身（windows_exporter / docker-exporter）是否活着。"
+
+      # ---- 服务可用性 ----
+      - alert: ServiceDown
+        expr: up{job="zebra-services"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "服务 {{ $labels.service }} 指标抓取失败（>2m）"
+          description: "{{ $labels.service }} 的 /metrics 抓不到，说明进程可能已退出或端口不可达。"
+
+      # ---- 网关 RED ----
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(zebra_gateway_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(zebra_gateway_http_requests_total[5m])), 0.0001)
+          ) > 0.05
+          and sum(rate(zebra_gateway_http_requests_total{status=~"5.."}[5m])) * 300 > 10
+        for: 5m
+        labels:
+          severity: warning
+          service: zebra-gateway
+        annotations:
+          summary: "网关 5xx 比例 {{ $value | humanizePercentage }}（近 5 分钟，>5% 且 >10 次）"
+          description: "看 /metrics 的 route 标签定位是哪个路由/路由组。"
+
+      - alert: HighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(zebra_gateway_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 1
+        for: 10m
+        labels:
+          severity: info
+          service: zebra-gateway
+        annotations:
+          summary: "网关 p95 延迟 {{ $value | humanizeDuration }}（>1s 持续 10m）"
+
+      # ---- 容器 ----
+      - alert: ContainerRestarting
+        expr: increase(container_restart_total[30m]) > 0
+        for: 0m
+        labels:
+          severity: info
+        annotations:
+          summary: "容器 {{ $labels.name }} 近 30 分钟重启过 {{ $value }} 次"
+          description: "看容器日志确认是 OOM、崩溃循环还是被外部重启。"
+
+      # ---- 宿主机 ----
+      - alert: HostMemoryHigh
+        expr: 1 - windows_memory_available_bytes / windows_cs_physical_memory_bytes > 0.92
+        for: 10m
+        labels:
+          severity: info
+          service: zebra-host
+        annotations:
+          summary: "宿主机内存使用率 {{ $value | humanizePercentage }}（>92% 持续 10m）"
+
+      - alert: DiskLow
+        expr: windows_logical_disk_free_bytes{volume="F:"} / windows_logical_disk_size_bytes{volume="F:"} < 0.1
+        for: 5m
+        labels:
+          severity: info
+          service: zebra-host
+        annotations:
+          summary: "F 盘剩余 {{ $value | humanizePercentage }}（<10%）"
+
+      # ---- 依赖 ----
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 2m
+        labels:
+          severity: warning
+          service: zebra-pg
+        annotations:
+          summary: "PostgreSQL 不可用（pg_up=0）"
+
+      - alert: PostgresConnectionsHigh
+        expr: |
+          sum(pg_stat_activity_count) by (instance)
+          / clamp_min(max(pg_settings_max_connections) by (instance), 1) > 0.8
+        for: 5m
+        labels:
+          severity: info
+          service: zebra-pg
+        annotations:
+          summary: "PostgreSQL 连接使用率 {{ $value | humanizePercentage }}（>80%）"
+          description: "先看是不是连接泄漏（某服务没归还连接）或并发发布。"
+
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 2m
+        labels:
+          severity: info
+          service: zebra-redis
+        annotations:
+          summary: "Redis 不可用（redis_up=0）"

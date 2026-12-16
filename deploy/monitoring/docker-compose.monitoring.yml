@@ -19,6 +19,7 @@ services:
       - "-storageDataPath=/victoria-metrics-data"
       - "-retentionPeriod=90d"
       - "-promscrape.config=/etc/vm/scrape.yml"
+      - "-promscrape.configCheckInterval=15s"
       - "-httpListenAddr=:8428"
     volumes:
       - mon-vmdata:/victoria-metrics-data
@@ -76,9 +77,79 @@ services:
         limits:
           memory: 64m
 
+  # 规则评估：PromQL 命中 → 转接层 → ZebraAlert（不装 Alertmanager 第二套路由）
+  vmalert:
+    image: docker.m.daocloud.io/victoriametrics/vmalert:v1.106.1
+    container_name: mon-vmalert
+    restart: unless-stopped
+    command:
+      - "-rule=/etc/vmalert/rules.yml"
+      - "-datasource.url=http://victoriametrics:8428"
+      - "-notifier.url=http://alert-shim:9094"
+      - "-evaluationInterval=30s"
+      - "-httpListenAddr=:8880"
+      - "-external.alert.source=zebraops"
+    volumes:
+      - ./vmalert/rules.yml:/etc/vmalert/rules.yml:ro
+    ports:
+      - "127.0.0.1:8880:8880"
+    depends_on: [victoriametrics, alert-shim]
+    networks: [mon]
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+  # Alertmanager v2 数组 → ZebraAlert 的 {"alerts": [...]} 包装
+  alert-shim:
+    image: docker.m.daocloud.io/library/python:3.11-slim
+    container_name: mon-alert-shim
+    restart: unless-stopped
+    command: ["python", "/app/alert_shim.py"]
+    volumes:
+      - ./alert_shim.py:/app/alert_shim.py:ro
+    environment:
+      ALERT_TARGET: "http://host.docker.internal:4127/alert/api/ingest/alertmanager?source=vmalert"
+      ALERT_INGEST_TOKEN: ${ZEBRA_ALERT_INGEST_TOKEN:-}
+      PORT: "9094"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    expose:
+      - "9094"
+    networks: [mon]
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+
+  # 依赖指标（PG / Redis 在 zebraops-infra_default 网络里）
+  postgres-exporter:
+    image: docker.m.daocloud.io/prometheuscommunity/postgres-exporter:v0.17.1
+    container_name: mon-postgres-exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://zebra:${PG_PASSWORD}@zebra-pg:5432/postgres?sslmode=disable"
+    expose:
+      - "9187"
+    networks: [mon, infra]
+
+  redis-exporter:
+    image: docker.m.daocloud.io/oliver006/redis_exporter:v1.66.0
+    container_name: mon-redis-exporter
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: "redis://zebra-redis7:6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    expose:
+      - "9121"
+    networks: [mon, infra]
+
 networks:
   mon:
     driver: bridge
+  infra:
+    external: true
+    name: zebraops-infra_default
 
 volumes:
   mon-vmdata:
