@@ -135,3 +135,88 @@ groups:
           service: zebra-redis
         annotations:
           summary: "Redis 不可用（redis_up=0）"
+
+      # ---- 业务：RAG 质量 ----
+      - alert: RagRefusalSpike
+        expr: |
+          (
+            sum(rate(zebra_rag_query_total{result="refused"}[1h]))
+            / clamp_min(sum(rate(zebra_rag_query_total[1h])), 0.0001)
+          ) > 0.5
+          and sum(increase(zebra_rag_query_total[1h])) >= 5
+        for: 30m
+        labels:
+          severity: info
+          service: zebra-rag
+        annotations:
+          summary: "RAG 拒答率 {{ $value | humanizePercentage }}（近 1h，>50% 且 >=5 次）"
+          description: "若同时 top_score 变低 = 知识库缺文档或检索坏了；若 top_score 正常 = 阈值定高了。"
+
+      - alert: RagSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(zebra_rag_query_duration_seconds_bucket[10m])) by (le)
+          ) > 15
+        for: 10m
+        labels:
+          severity: info
+          service: zebra-rag
+        annotations:
+          summary: "RAG 查询 p95 {{ $value | humanizeDuration }}（>15s 持续 10m）"
+          description: "先看是检索慢（rerank/embedding）还是模型慢（llm_client 超时重试）。"
+
+      # ---- 质量门禁：验证覆盖率下降 ----
+      - alert: VerifyCoverageDrop
+        expr: |
+          zebra_verify_rules{category="live"}
+          < 0.9 * max_over_time(zebra_verify_rules{category="live"}[7d])
+        for: 10m
+        labels:
+          severity: info
+          service: zebra-verify
+        annotations:
+          summary: "验证规则真实通过数跌到 {{ $value | printf \"%.0f\" }}（比 7 天最高值低 10% 以上）"
+          description: "指标由 push-monitor-metrics.py 每日推送（VM 有 30s latencyOffset，刚推完查不到属正常）。"
+
+  # SLO：记录规则（结果写回 VM，供面板与燃烧告警复用）
+  - name: zebraops-slo
+    interval: 30s
+    rules:
+      - record: slo:gateway_availability:ratio_5m
+        expr: |
+          1 - (
+            sum(rate(zebra_gateway_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(zebra_gateway_http_requests_total[5m])), 0.0001)
+          )
+
+      # 错误预算燃烧率：1h 内 5xx 比例 / 允许比例(1-99.9%)。>14.4 = 按此速度 2 天烧完全月预算
+      - record: slo:gateway_error_budget_burn_1h
+        expr: |
+          (
+            sum(rate(zebra_gateway_http_requests_total{status=~"5.."}[1h]))
+            / clamp_min(sum(rate(zebra_gateway_http_requests_total[1h])), 0.0001)
+          ) / 0.001
+
+      - record: slo:deploy_success_ratio_1h
+        expr: |
+          sum(rate(zebra_cicd_deploy_tasks_total{status="SUCCESS"}[1h]))
+          / clamp_min(sum(rate(zebra_cicd_deploy_tasks_total{status=~"SUCCESS|FAILED"}[1h])), 0.0001)
+
+      - alert: ErrorBudgetBurnFast
+        expr: slo:gateway_error_budget_burn_1h > 14.4
+        for: 5m
+        labels:
+          severity: warning
+          service: zebra-gateway
+        annotations:
+          summary: "网关入口 SLO 错误预算快速燃烧：1h 燃烧率 {{ $value | printf \"%.1f\" }}x"
+          description: "SLO 99.9%/月。按当前速度约 2 天烧完全月预算，先看 5xx 比例与 route 标签。"
+
+      - alert: ErrorBudgetBurnSlow
+        expr: slo:gateway_error_budget_burn_1h > 6
+        for: 30m
+        labels:
+          severity: info
+          service: zebra-gateway
+        annotations:
+          summary: "网关入口 SLO 错误预算持续燃烧：1h 燃烧率 {{ $value | printf \"%.1f\" }}x（>6）"

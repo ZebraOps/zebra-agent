@@ -80,6 +80,27 @@ SLO 口径（当前面板实现）：
 - 规则 `DeployFailureRate`：1h 失败率 >30% 且总次数 ≥3 → P2
 - 规则 `AlertIngestStalled`：30m 无告警接入 → P2
 
+## 四期：RAG 质量 / 验证覆盖 / SLO 燃烧率
+
+| 指标 | 来源 |
+|---|---|
+| `zebra_rag_query_total{result=answered\|refused\|context}` | RAG pipeline 三条返回路径 |
+| `zebra_rag_query_duration_seconds{result}` | 同上（含检索 + 生成）|
+| `zebra_rag_top_score`（Histogram）| 检索最高相似度（0~1），看阈值是否合适 |
+| `zebra_verify_rules{category}` / `zebra_verify_rules_total` | `deploy/scripts/push-monitor-metrics.py` 每日 08:10 由 Hermes cron 推送 |
+
+**SLO 记录规则**（vmalert `zebraops-slo` 组，结果 remoteWrite 回 VM）：
+
+- `slo:gateway_availability:ratio_5m` —— 1 − 5xx 比例
+- `slo:gateway_error_budget_burn_1h` —— 1h 5xx 比例 / 0.001（预算允许比例）
+- `slo:deploy_success_ratio_1h` —— SUCCESS / (SUCCESS+FAILED)
+
+告警：`ErrorBudgetBurnFast`（燃烧率 >14.4 持续 5m，P1）、`ErrorBudgetBurnSlow`（>6 持续 30m，P2）、
+`RagRefusalSpike`（1h 拒答率 >50% 且 ≥5 次）、`RagSlow`（p95 >15s）、`VerifyCoverageDrop`（live 数比 7 天最高低 10%）。
+
+**VM 的 `-search.latencyOffset` 默认 30s**：指标推上去后要等约 30 秒才查得到，这是 VM 的
+设计（避免看到不完整的数据），不是推送失败——排查时别误判。
+
 ## 验证过的口径（2026-12-15）
 
 - `up{job="zebra-services"}` = 8（8 个服务全在）

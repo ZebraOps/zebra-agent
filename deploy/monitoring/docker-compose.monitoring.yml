@@ -85,6 +85,7 @@ services:
     command:
       - "-rule=/etc/vmalert/rules.yml"
       - "-datasource.url=http://victoriametrics:8428"
+      - "-remoteWrite.url=http://victoriametrics:8428"
       - "-notifier.url=http://alert-shim:9094"
       - "-evaluationInterval=30s"
       - "-httpListenAddr=:8880"
