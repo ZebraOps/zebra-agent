@@ -1,0 +1,43 @@
+# VictoriaMetrics 采集配置（VM 单机自带 prometheus 兼容的 scrape）
+#
+# 只写内部地址，全部走 127.0.0.1 / host.docker.internal —— 不要把 /metrics 暴露到公网。
+
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+
+scrape_configs:
+  # 宿主机（windows_exporter 跑在 Windows 侧，端口只绑 127.0.0.1）
+  - job_name: host
+    static_configs:
+      - targets: ["host.docker.internal:9182"]
+        labels:
+          service: zebra-host
+          environment: local
+
+  # 容器（自研 docker exporter，读 Docker API）
+  - job_name: containers
+    static_configs:
+      - targets: ["docker-exporter:9101"]
+        labels:
+          service: docker
+
+  # 平台服务（/metrics 端点，一期先把网关和 CICD 接上，其余服务同构补齐）
+  - job_name: zebra-services
+    static_configs:
+      - targets: ["host.docker.internal:4121"]
+        labels: {service: zebra-gateway, environment: local}
+      - targets: ["host.docker.internal:4123"]
+        labels: {service: zebra-cicd, environment: local}
+      - targets: ["host.docker.internal:4122"]
+        labels: {service: zebra-rbac, environment: local}
+      - targets: ["host.docker.internal:4124"]
+        labels: {service: zebra-rag, environment: local}
+      - targets: ["host.docker.internal:4125"]
+        labels: {service: zebra-agent-api, environment: local}
+      - targets: ["host.docker.internal:4126"]
+        labels: {service: zebra-xiaoma, environment: local}
+      - targets: ["host.docker.internal:4127"]
+        labels: {service: zebra-alert, environment: local}
+      - targets: ["host.docker.internal:4128"]
+        labels: {service: zebra-job, environment: local}

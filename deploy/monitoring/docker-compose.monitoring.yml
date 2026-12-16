@@ -1,0 +1,85 @@
+# ZebraOps 监控栈（一期）：VictoriaMetrics + Grafana + docker-exporter
+#
+# 用法（仓库根 F:/code/ZebraAgent）：
+#   docker compose -p zebramon -f deploy/monitoring/docker-compose.monitoring.yml up -d
+#
+# 宿主机指标由 Windows 侧的 windows_exporter 提供（原生 exe，127.0.0.1:9182），
+# 因为官方 windows_exporter 镜像只有 Windows 容器版本，和 Linux 容器不能混跑。
+#
+# 端口全部只绑 127.0.0.1：监控数据含内部拓扑，不要直接暴露到外网。
+
+name: zebramon
+
+services:
+  victoriametrics:
+    image: docker.m.daocloud.io/victoriametrics/victoria-metrics:v1.106.1
+    container_name: mon-victoriametrics
+    restart: unless-stopped
+    command:
+      - "-storageDataPath=/victoria-metrics-data"
+      - "-retentionPeriod=90d"
+      - "-promscrape.config=/etc/vm/scrape.yml"
+      - "-httpListenAddr=:8428"
+    volumes:
+      - mon-vmdata:/victoria-metrics-data
+      - ./vm/scrape.yml:/etc/vm/scrape.yml:ro
+    ports:
+      - "127.0.0.1:8428:8428"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [mon]
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  grafana:
+    image: docker.m.daocloud.io/grafana/grafana:11.3.0
+    container_name: mon-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_PASSWORD:-demo-grafana-pass}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_SERVER_ROOT_URL: "http://127.0.0.1:3000"
+    volumes:
+      - mon-grafanadata:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [victoriametrics]
+    networks: [mon]
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  docker-exporter:
+    image: docker.m.daocloud.io/library/python:3.11-slim
+    container_name: mon-docker-exporter
+    restart: unless-stopped
+    command: ["python", "/app/docker_exporter.py"]
+    volumes:
+      - ./docker_exporter.py:/app/docker_exporter.py:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      DOCKER_SOCK: /var/run/docker.sock
+      EXPORTER_PORT: "9101"
+    expose:
+      - "9101"
+    networks: [mon]
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+
+networks:
+  mon:
+    driver: bridge
+
+volumes:
+  mon-vmdata:
+  mon-grafanadata:

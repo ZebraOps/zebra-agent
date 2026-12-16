@@ -33,3 +33,5 @@ assets/brand/render/
 
 # 启动器由 start-all.ps1 生成（含本机绝对路径）
 logs/*.cmd
+# 监控栈的第三方 exe 不进仓库（22MB 二进制，按 README 下载）
+deploy/monitoring/bin/

@@ -1,0 +1,85 @@
+{
+  "uid": "zebraops-overview",
+  "title": "ZebraOps 平台总览",
+  "tags": ["zebraops"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "服务在线（zebra-services）",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [{ "refId": "A", "expr": "sum(up{job=\"zebra-services\"})", "legendFormat": "up" }],
+      "fieldConfig": { "defaults": { "unit": "none", "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value" }
+    },
+    {
+      "id": 2, "type": "stat", "title": "网关 QPS",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [{ "refId": "A", "expr": "sum(rate(zebra_gateway_http_requests_total[1m]))", "legendFormat": "req/s" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2 }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value" }
+    },
+    {
+      "id": 3, "type": "stat", "title": "5xx 比例（5m）",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [{ "refId": "A", "expr": "sum(rate(zebra_gateway_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(zebra_gateway_http_requests_total[5m])), 0.0001)", "legendFormat": "5xx ratio" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.01 }, { "color": "red", "value": 0.05 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value" }
+    },
+    {
+      "id": 4, "type": "stat", "title": "网关 p95 延迟",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [{ "refId": "A", "expr": "histogram_quantile(0.95, sum(rate(zebra_gateway_http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p95" }],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 3, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.5 }, { "color": "red", "value": 1 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value" }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "各服务 up",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 4 },
+      "targets": [{ "refId": "A", "expr": "up{job=\"zebra-services\"}", "legendFormat": "{{service}}" }],
+      "fieldConfig": { "defaults": { "unit": "none", "min": 0, "max": 1, "custom": { "drawStyle": "line", "lineInterpolation": "stepAfter" } }, "overrides": [] }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "各服务 p95 延迟",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 4 },
+      "targets": [{ "refId": "A", "expr": "histogram_quantile(0.95, sum(rate(zebra_gateway_http_request_duration_seconds_bucket[5m])) by (le, route))", "legendFormat": "{{route}}" }],
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "drawStyle": "line" } }, "overrides": [] }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "宿主机 CPU 使用率",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 11 },
+      "targets": [{ "refId": "A", "expr": "1 - avg(rate(windows_cpu_time_total{mode=\"idle\"}[5m]))", "legendFormat": "cpu" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] }
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "宿主机内存使用率",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 11 },
+      "targets": [{ "refId": "A", "expr": "1 - windows_memory_available_bytes / windows_cs_physical_memory_bytes", "legendFormat": "mem" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] }
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "F 盘剩余空间",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 11 },
+      "targets": [{ "refId": "A", "expr": "windows_logical_disk_free_bytes{volume=\"F:\"}", "legendFormat": "free" }],
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "容器内存 Top 10",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 18 },
+      "targets": [{ "refId": "A", "expr": "topk(10, container_memory_bytes)", "legendFormat": "{{name}}" }],
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
+    },
+    {
+      "id": 11, "type": "table", "title": "容器重启次数（累计）",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 18 },
+      "targets": [
+        { "refId": "A", "expr": "sort_desc(container_restart_total)", "format": "table", "instant": true },
+        { "refId": "B", "expr": "container_state{state=\"running\"}", "format": "table", "instant": true }
+      ],
+      "transformations": [{ "id": "merge", "options": {} }, { "id": "organize", "options": { "excludeByName": { "Time": true } } }]
+    }
+  ]
+}
