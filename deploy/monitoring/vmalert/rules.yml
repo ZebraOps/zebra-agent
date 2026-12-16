@@ -167,9 +167,11 @@ groups:
 
       # ---- 质量门禁：验证覆盖率下降 ----
       - alert: VerifyCoverageDrop
+        # 指标每天 08:10 只推一次：不用 last_over_time 的话，push 完 5 分钟
+        # 后 instant query 就查不到数据，规则等于永不触发
         expr: |
-          zebra_verify_rules{category="live"}
-          < 0.9 * max_over_time(zebra_verify_rules{category="live"}[7d])
+          last_over_time(zebra_verify_rules{category="live"}[2d])
+          < 0.9 * max_over_time(zebra_verify_rules{category="live"}[30d])
         for: 10m
         labels:
           severity: info
