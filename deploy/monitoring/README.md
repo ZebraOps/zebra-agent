@@ -63,6 +63,23 @@ PostgresConnectionsHigh / RedisDown。
 redis-exporter（连 zebra-redis7）。起包时必须带 `--env-file deploy/.env`，否则 PG/Redis
 口令为空 → `password authentication failed`。
 
+## 业务指标（三期）
+
+| 指标 | 来源 | 用处 |
+|---|---|---|
+| `zebra_cicd_deploy_tasks_total{status,env_id}` | CICD `applyTaskStatus` 到终态时记 | 发布失败率、发布量面板/规则 |
+| `zebra_cicd_deploy_task_duration_seconds{status}` | 同上（StartedAt→FinishedAt）| 发布耗时 |
+| `zebra_alert_ingest_total{source_kind,action}` | ZebraAlert `signals.process_alerts` | 告警接入速率、停滞告警 |
+
+**为什么发布指标不能从 HTTP 指标推**：发布是异步任务，接口 200 只代表建单成功；
+失败率只能从任务终态（SUCCESS/FAILED）算。
+
+SLO 口径（当前面板实现）：
+- 入口可用性 = 1 − 5xx 比例（5 分钟桶；月目标 99.9%）
+- 发布成功率（1h 滚动）= SUCCESS / (SUCCESS + FAILED)（月目标 95%）
+- 规则 `DeployFailureRate`：1h 失败率 >30% 且总次数 ≥3 → P2
+- 规则 `AlertIngestStalled`：30m 无告警接入 → P2
+
 ## 验证过的口径（2026-12-15）
 
 - `up{job="zebra-services"}` = 8（8 个服务全在）

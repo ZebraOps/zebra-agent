@@ -79,6 +79,32 @@ groups:
         annotations:
           summary: "F 盘剩余 {{ $value | humanizePercentage }}（<10%）"
 
+      # ---- 业务：发布与告警接入 ----
+      - alert: DeployFailureRate
+        expr: |
+          (
+            sum(rate(zebra_cicd_deploy_tasks_total{status="FAILED"}[1h]))
+            / clamp_min(sum(rate(zebra_cicd_deploy_tasks_total{status=~"SUCCESS|FAILED"}[1h])), 0.0001)
+          ) > 0.3
+          and sum(increase(zebra_cicd_deploy_tasks_total{status=~"SUCCESS|FAILED"}[1h])) >= 3
+        for: 10m
+        labels:
+          severity: info
+          service: zebra-cicd
+        annotations:
+          summary: "近 1 小时发布失败率 {{ $value | humanizePercentage }}（>30% 且 >=3 次）"
+          description: "先看是同一个环境/同一个应用反复失败，还是全局性（Jenkins/镜像仓库/集群）。"
+
+      - alert: AlertIngestStalled
+        expr: sum(rate(zebra_alert_ingest_total[30m])) == 0
+        for: 15m
+        labels:
+          severity: info
+          service: zebra-alert
+        annotations:
+          summary: "告警接入 30 分钟没有任何新告警（上游可能断了）"
+          description: "正常情况下探针类告警会持续进来；此规则为 0 说明 ingest 入口或上游挂了。"
+
       # ---- 依赖 ----
       - alert: PostgresDown
         expr: pg_up == 0
