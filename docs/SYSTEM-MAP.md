@@ -3,8 +3,8 @@
 > 由 `deploy/scripts/gen-system-map.py` 从**运行时**生成：gin 路由 + RBAC 权限表 + 前端源码。
 > 不要手改这个文件；改了代码就重跑脚本。`--check` 模式会在 CI 里比对 diff。
 
-- 生成时间：2026-12-04 22:29
-- 后端路由：**176** 条（ZebraCICD）
+- 生成时间：2026-12-16 20:40
+- 后端路由：**177** 条（ZebraCICD）
 - 权限点：**317** 个（RBAC functions）
 - 组件：**79** 个（RBAC components，源码登记 89 个）
 - 菜单：**61** 个（RBAC menus）
@@ -80,21 +80,21 @@
 
 | 分组 | 方法 | URI | 权限点 |
 |---|---|---|---|
-| 发布中心 | POST | `/cicd/api/application/template` | ✅ |
 | 发布中心 | GET | `/cicd/api/application/template` | ✅ |
+| 发布中心 | POST | `/cicd/api/application/template` | ✅ |
 | 发布中心 | GET | `/cicd/api/application/template/environment` | ✅ |
 | 发布中心 | GET | `/cicd/api/application/template/{id}` | ✅ |
 | 发布中心 | PUT | `/cicd/api/application/template/{id}` | ✅ |
 | 发布中心 | DELETE | `/cicd/api/application/template/{id}` | ✅ |
 | 发布中心 | POST | `/cicd/api/application/template/{id}/copy` | ✅ |
 | 发布中心 | GET | `/cicd/api/application/template/{id}/history` | ✅ |
-| 发布中心 | POST | `/cicd/api/applications` | ✅ |
 | 发布中心 | GET | `/cicd/api/applications` | ✅ |
+| 发布中心 | POST | `/cicd/api/applications` | ✅ |
 | 发布中心 | GET | `/cicd/api/applications/{id}` | ✅ |
 | 发布中心 | PUT | `/cicd/api/applications/{id}` | ✅ |
 | 发布中心 | DELETE | `/cicd/api/applications/{id}` | ✅ |
-| 发布中心 | POST | `/cicd/api/deploys` | ✅ |
 | 发布中心 | GET | `/cicd/api/deploys` | ✅ |
+| 发布中心 | POST | `/cicd/api/deploys` | ✅ |
 | 发布中心 | POST | `/cicd/api/deploys/batch` | ✅ |
 | 发布中心 | GET | `/cicd/api/deploys/batch/{batchID}` | ✅ |
 | 发布中心 | POST | `/cicd/api/deploys/batch/{batchID}/cancel` | ✅ |
@@ -115,8 +115,8 @@
 | 发布中心 | POST | `/cicd/api/deploys/{id}/reject` | ❌ |
 | 发布中心 | POST | `/cicd/api/deploys/{id}/rollback` | ✅ |
 | 发布中心 | GET | `/cicd/api/deploys/{id}/versions` | ✅ |
-| 发布中心 | POST | `/cicd/api/repos` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos` | ✅ |
+| 发布中心 | POST | `/cicd/api/repos` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos/departments` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos/gitlab-url/{repoID}` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos/{id}` | ✅ |
@@ -124,16 +124,16 @@
 | 发布中心 | DELETE | `/cicd/api/repos/{id}` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos/{id}/detail` | ✅ |
 | 发布中心 | GET | `/cicd/api/repos/{id}/templates` | ✅ |
-| 发布中心 | POST | `/cicd/api/templates/build` | ✅ |
 | 发布中心 | GET | `/cicd/api/templates/build` | ✅ |
+| 发布中心 | POST | `/cicd/api/templates/build` | ✅ |
 | 发布中心 | GET | `/cicd/api/templates/build/{id}` | ✅ |
 | 发布中心 | PUT | `/cicd/api/templates/build/{id}` | ✅ |
 | 发布中心 | DELETE | `/cicd/api/templates/build/{id}` | ✅ |
 | 发布中心 | GET | `/cicd/api/templates/build/{id}/history` | ✅ |
 | 发布中心 | POST | `/cicd/api/templates/build/{id}/repos/{repoId}` | ✅ |
 | 发布中心 | DELETE | `/cicd/api/templates/build/{id}/repos/{repoId}` | ✅ |
-| 发布中心 | POST | `/cicd/api/templates/deployment` | ✅ |
 | 发布中心 | GET | `/cicd/api/templates/deployment` | ✅ |
+| 发布中心 | POST | `/cicd/api/templates/deployment` | ✅ |
 | 发布中心 | GET | `/cicd/api/templates/deployment/{id}` | ✅ |
 | 发布中心 | PUT | `/cicd/api/templates/deployment/{id}` | ✅ |
 | 发布中心 | DELETE | `/cicd/api/templates/deployment/{id}` | ✅ |
@@ -148,13 +148,13 @@
 | 基础设施 | GET | `/cicd/api/deploy-operations` | ❌ |
 | 基础设施 | GET | `/cicd/api/deploy-operations/batch/{batch_id}` | ❌ |
 | 基础设施 | GET | `/cicd/api/deploy-operations/task/{task_id}` | ❌ |
-| 基础设施 | POST | `/cicd/api/environments` | ✅ |
 | 基础设施 | GET | `/cicd/api/environments` | ✅ |
+| 基础设施 | POST | `/cicd/api/environments` | ✅ |
 | 基础设施 | GET | `/cicd/api/environments/{id}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/environments/{id}` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/environments/{id}` | ✅ |
-| 基础设施 | POST | `/cicd/api/git-servers` | ✅ |
 | 基础设施 | GET | `/cicd/api/git-servers` | ✅ |
+| 基础设施 | POST | `/cicd/api/git-servers` | ✅ |
 | 基础设施 | POST | `/cicd/api/git-servers/test` | ✅ |
 | 基础设施 | PUT | `/cicd/api/git-servers/{id}` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/git-servers/{id}` | ✅ |
@@ -164,13 +164,13 @@
 | 基础设施 | GET | `/cicd/api/git-servers/{id}/refs` | ✅ |
 | 基础设施 | POST | `/cicd/api/git-servers/{id}/sync-repos` | ✅ |
 | 基础设施 | POST | `/cicd/api/git-servers/{id}/test` | ✅ |
-| 基础设施 | POST | `/cicd/api/image-registries` | ✅ |
 | 基础设施 | GET | `/cicd/api/image-registries` | ✅ |
+| 基础设施 | POST | `/cicd/api/image-registries` | ✅ |
 | 基础设施 | GET | `/cicd/api/image-registries/{id}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/image-registries/{id}` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/image-registries/{id}` | ✅ |
-| 基础设施 | POST | `/cicd/api/k8s/clusters` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters` | ✅ |
+| 基础设施 | POST | `/cicd/api/k8s/clusters` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/health` | ✅ |
 | 基础设施 | POST | `/cicd/api/k8s/clusters/parse-kubeconfig` | ✅ |
 | 基础设施 | GET | `/cicd/api/k8s/clusters/{id}` | ✅ |
@@ -217,13 +217,13 @@
 | 基础设施 | PUT | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/resources` | ✅ |
 | 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/restart` | ✅ |
 | 基础设施 | POST | `/cicd/api/k8s/clusters/{id}/workloads/{kind}/{name}/scale` | ✅ |
-| 基础设施 | POST | `/cicd/api/languages` | ✅ |
 | 基础设施 | GET | `/cicd/api/languages` | ✅ |
+| 基础设施 | POST | `/cicd/api/languages` | ✅ |
 | 基础设施 | GET | `/cicd/api/languages/{id}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/languages/{id}` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/languages/{id}` | ✅ |
-| 基础设施 | POST | `/cicd/api/linux-machines` | ✅ |
 | 基础设施 | GET | `/cicd/api/linux-machines` | ✅ |
+| 基础设施 | POST | `/cicd/api/linux-machines` | ✅ |
 | 基础设施 | POST | `/cicd/api/linux-machines/batch-command` | ✅ |
 | 基础设施 | GET | `/cicd/api/linux-machines/{id}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/linux-machines/{id}` | ✅ |
@@ -239,8 +239,8 @@
 | 基础设施 | POST | `/cicd/api/linux-machines/{id}/upload` | ✅ |
 | 基础设施 | GET | `/cicd/api/meta/routes` | ✅ |
 | 基础设施 | POST | `/cicd/api/notify/test` | ❌ |
-| 基础设施 | POST | `/cicd/api/param-templates` | ✅ |
 | 基础设施 | GET | `/cicd/api/param-templates` | ✅ |
+| 基础设施 | POST | `/cicd/api/param-templates` | ✅ |
 | 基础设施 | GET | `/cicd/api/param-templates/{id}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/param-templates/{id}` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/param-templates/{id}` | ✅ |
@@ -250,12 +250,13 @@
 | 基础设施 | POST | `/cicd/api/servers/{id}/containers/{containerID}/exec` | ✅ |
 | 基础设施 | GET | `/cicd/api/stats/deploys` | ✅ |
 | 基础设施 | GET | `/cicd/api/stats/deploys/by-operator` | ✅ |
-| 基础设施 | POST | `/cicd/api/vendors` | ✅ |
 | 基础设施 | GET | `/cicd/api/vendors` | ✅ |
+| 基础设施 | POST | `/cicd/api/vendors` | ✅ |
 | 基础设施 | GET | `/cicd/api/vendors/{id}` | ✅ |
 | 基础设施 | PUT | `/cicd/api/vendors/{id}` | ✅ |
 | 基础设施 | DELETE | `/cicd/api/vendors/{id}` | ✅ |
 | 基础设施 | GET | `/favicon.ico` | ✅ |
+| 基础设施 | GET | `/metrics` | ❌ |
 
 ## 3. 组件清单
 
@@ -343,16 +344,7 @@
 
 ## 4. 覆盖缺口
 
-- **19 条路由没有对应权限点**（普通用户访问会被拒）：
-  - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/suspend`
-  - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/trigger`
-  - `POST /cicd/api/k8s/clusters/{id}/configmaps/versions/{vid}/restore`
-  - `POST /cicd/api/k8s/clusters/{id}/pods/batch-delete`
-  - `POST /cicd/api/k8s/clusters/{id}/secrets/versions/{vid}/restore`
-  - `POST /cicd/api/deploys/{id}/reject`
-  - `POST /cicd/api/deploys/{id}/approve`
-  - `POST /cicd/api/param-templates/{id}/history/{historyId}/restore`
-  - `POST /cicd/api/notify/test`
+- **20 条路由没有对应权限点**（普通用户访问会被拒）：
   - `GET /cicd/api/k8s/clusters/{id}/configmaps/{name}/versions`
   - `GET /cicd/api/k8s/clusters/{id}/secrets/{name}/versions`
   - `GET /cicd/api/k8s/clusters/{id}/jobs/{job}/logs`
@@ -363,6 +355,16 @@
   - `GET /cicd/api/deploy-operations/batch/{batch_id}`
   - `GET /cicd/api/approvals`
   - `GET /cicd/api/param-templates/{id}/history`
+  - `GET /metrics`
+  - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/suspend`
+  - `POST /cicd/api/k8s/clusters/{id}/cronjobs/{name}/trigger`
+  - `POST /cicd/api/k8s/clusters/{id}/configmaps/versions/{vid}/restore`
+  - `POST /cicd/api/k8s/clusters/{id}/pods/batch-delete`
+  - `POST /cicd/api/k8s/clusters/{id}/secrets/versions/{vid}/restore`
+  - `POST /cicd/api/deploys/{id}/reject`
+  - `POST /cicd/api/deploys/{id}/approve`
+  - `POST /cicd/api/param-templates/{id}/history/{historyId}/restore`
+  - `POST /cicd/api/notify/test`
 - **5 个菜单没有前端路由**（点了会 404）：
   - `/org`
   - `/permission`
