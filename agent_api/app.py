@@ -34,6 +34,11 @@ AUDIT_LOG = ROOT / "logs" / "tool_calls.jsonl"
 app = FastAPI(title="zebra-agent-api", version="0.1.0",
               description="ZebraOps AI Native 控制面：事件、审批、审计")
 
+# Prometheus 指标（/metrics，仅本机 127.0.0.1 可达）
+from zebra_metrics import setup_metrics  # noqa: E402
+
+setup_metrics(app, "zebra-agent-api")
+
 # 平台全局配置：/api/settings 给页面（RBAC 权限点），/internal/settings 给服务侧（内网 token）
 app.include_router(settings_mod.router, prefix="/api")
 app.include_router(settings_mod.internal_router, prefix="/internal")

@@ -42,6 +42,11 @@ GATEWAY = os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121")
 
 app = FastAPI(title="小马 · ZebraOps 运维助手", version="0.1.0")
 
+# Prometheus 指标（/metrics，仅本机 127.0.0.1 可达）
+from zebra_metrics import setup_metrics  # noqa: E402
+
+setup_metrics(app, "zebra-xiaoma")
+
 from assistant.model_api import router as model_router          # noqa: E402
 from assistant.capability_api import router as cap_router       # noqa: E402
 from assistant.mcp_api import router as mcp_router              # noqa: E402
