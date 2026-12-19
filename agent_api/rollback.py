@@ -81,21 +81,25 @@ def rollback_approval(*, store, gateway: str, token: str, approval_id: int) -> d
         verify_status = "verified" if vr["status"] == "verified" else vr["status"]
         verify_detail = vr
 
+    err_msg = None if ok else str(res.get("body"))[:500]
     store.log_call(tool=approval["tool"], action=f"rollback:{approval['action']}",
                    perm=approval["perm"], risk=approval["risk"],
                    args={"restore": body, "params": params, "approval_id": approval_id},
                    dry_run=False, http_status=res["http_status"], duration_ms=0.0,
                    approved_by="rollback", approval_id=approval_id,
-                   verify_status=verify_status, rollback_of=original_call)
+                   verify_status=verify_status, error=err_msg, rollback_of=original_call)
 
     if ok:
         store.mark_rolled_back(approval_id, result={"restored": body,
                                                     "verify": verify_detail})
+        note = "回滚已留审计（agent_tool_call.rollback_of 指向原调用）"
     else:
-        store.mark_rolled_back(approval_id, result={"restored": body},
-                               error=str(res.get("body"))[:500])
+        if hasattr(store, "record_rollback_failure"):
+            store.record_rollback_failure(approval_id, result={"restored": body},
+                                          error=err_msg or "rollback_failed")
+        note = "回滚请求未成功，审批单保持 executed 状态以便排查后人工重试"
 
     return {"ok": ok, "approval_id": approval_id, "restored": body,
             "http_status": res["http_status"], "verify": verify_detail,
-            "rollback_of": original_call,
-            "note": "回滚已留审计（agent_tool_call.rollback_of 指向原调用）"}
+            "error": err_msg, "rollback_of": original_call,
+            "note": note}

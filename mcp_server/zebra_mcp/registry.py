@@ -424,7 +424,7 @@ def make_tool_impl(tool: dict, client: GatewayClient, store: Store,
         if spec["risk"] != "read":
             # 先问一句「这个账号能不能做这件事」，不能就到此为止：
             # 不建审批单、不给前端弹卡，直接把权限不足回给模型，它会如实告诉用户。
-            if not dry_run and can_invoke is not None and not can_invoke(spec["perm"], spec["method"], spec["path"]):
+            if not dry_run and can_invoke is not None and not can_invoke(spec["perm"], spec["method"], gw_path):
                 return {
                     "error": "forbidden",
                     "perm": spec["perm"],

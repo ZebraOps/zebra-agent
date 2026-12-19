@@ -46,8 +46,17 @@ app.include_router(settings_mod.internal_router, prefix="/internal")
 def store_for(actor: str = "page") -> Store:
     s = Store(AUDIT_LOG, actor=actor)
     if not s.available:
+        s.close()
         raise HTTPException(503, "PostgreSQL 不可用，检查 deploy/local/stack.env 里的 PG_*")
     return s
+
+
+def _actor_of(principal: Principal | None, fallback: str) -> str:
+    if principal is not None:
+        who = (principal.name or principal.sub or "").strip()
+        if who:
+            return who
+    return fallback
 
 
 # ---------------- 请求体 ----------------
@@ -83,18 +92,21 @@ class ApprovalDecision(BaseModel):
 # ---------------- 基础 ----------------
 @app.get("/health")
 def health() -> dict:
-    s = Store(AUDIT_LOG, actor="health")
-    return {"status": "ok", "service": "zebra-agent-api", "pg": s.available}
+    with Store(AUDIT_LOG, actor="health") as s:
+        return {"status": "ok", "service": "zebra-agent-api", "pg": s.available}
 
 
 @app.get("/api/stats")
 def stats(_: Principal = Depends(require('agent:read'))) -> dict:
-    s = store_for()
-    psql = lambda sql: (lambda cur: (cur.execute(sql), cur.fetchone())[1])(s._conn.cursor())  # noqa: E731
-    pending = psql("SELECT count(*) FROM agent_approval WHERE status='pending'")[0]
-    open_inc = psql("SELECT count(*) FROM agent_incident WHERE state NOT IN ('closed','aborted')")[0]
-    unverified = psql("SELECT count(*) FROM v_unverified_writes")[0]
-    calls = psql("SELECT count(*) FROM agent_tool_call")[0]
+    with store_for() as s, s._conn.cursor() as cur:
+        def count_sql(sql: str) -> int:
+            cur.execute(sql)
+            return int(cur.fetchone()[0])
+
+        pending = count_sql("SELECT count(*) FROM agent_approval WHERE status='pending'")
+        open_inc = count_sql("SELECT count(*) FROM agent_incident WHERE state NOT IN ('closed','aborted')")
+        unverified = count_sql("SELECT count(*) FROM v_unverified_writes")
+        calls = count_sql("SELECT count(*) FROM agent_tool_call")
     return {"pending_approvals": pending, "open_incidents": open_inc,
             "unverified_writes": unverified, "tool_calls": calls}
 
@@ -116,7 +128,6 @@ def list_incidents(
 
     以前只有 state 一个开关，翻历史只能靠“全部 + 目视”，复盘时没法定位。
     """
-    s = store_for()
     where, args = [], []
 
     wanted = [x.strip() for x in states.split(",") if x.strip()]
@@ -152,7 +163,7 @@ def list_incidents(
     order = "created_at ASC, id ASC" if sort.lower() == "asc" else "id DESC"
 
     cond = ("WHERE " + " AND ".join(where)) if where else ""
-    with s._conn.cursor() as cur:
+    with store_for() as s, s._conn.cursor() as cur:
         cur.execute(f"SELECT count(*) FROM agent_incident {cond}", args)
         total = int(cur.fetchone()[0])
         cur.execute(
@@ -173,8 +184,7 @@ def list_incidents(
 @app.get("/api/incidents/facets")
 def incident_facets(_: Principal = Depends(require('agent:read'))):
     """筛选下拉的真实选项：操作人清单 + 各状态的事件数。"""
-    s = store_for()
-    with s._conn.cursor() as cur:
+    with store_for() as s, s._conn.cursor() as cur:
         cur.execute("SELECT actor, count(*) FROM agent_incident GROUP BY actor ORDER BY count(*) DESC")
         actors = [{"value": a, "count": int(c)} for a, c in cur.fetchall() if a]
         cur.execute("SELECT state, count(*) FROM agent_incident GROUP BY state")
@@ -186,47 +196,54 @@ def incident_facets(_: Principal = Depends(require('agent:read'))):
 def create_incident(body: IncidentCreate,
                     p: Principal = Depends(require('agent:incident:write')),
                     x_origin: str = Header(default="human")):
-    s = store_for(body.actor)
-    try:
-        iid = Incidents(s).create(title=body.title, actor=body.actor,
-                                  severity=body.severity, symptom=body.symptom,
-                                  origin="agent" if (x_origin == "agent" or p.is_agent) else "human")
-    except IncidentError as exc:
-        raise HTTPException(400, str(exc)) from exc
+    who = _actor_of(p, body.actor)
+    is_agent_origin = (
+        x_origin == "agent"
+        or p.is_agent
+        or str(body.actor or "").lower().startswith(("xiaoma", "agent"))
+    )
+    with store_for(who) as s:
+        try:
+            iid = Incidents(s).create(title=body.title, actor=who,
+                                      severity=body.severity, symptom=body.symptom,
+                                      origin="agent" if is_agent_origin else "human")
+        except IncidentError as exc:
+            raise HTTPException(400, str(exc)) from exc
     return {"id": iid, "state": "observe"}
 
 
 @app.get("/api/incidents/{incident_id}")
 def get_incident(incident_id: int, _: Principal = Depends(require('agent:read'))):
-    s = store_for()
-    inc = Incidents(s)
-    row = inc.get(incident_id)
-    if not row:
-        raise HTTPException(404, "incident 不存在")
-    timeline = inc.timeline(incident_id)
-    calls: list[dict] = []
-    if row.get("approval_id"):
-        with s._conn.cursor() as cur:
-            cur.execute("""SELECT id, tool, perm, risk, approved_by, verify_status, rollback_of, created_at
-                           FROM agent_tool_call WHERE approval_id = %s ORDER BY id""",
-                        (row["approval_id"],))
-            cols = [c[0] for c in cur.description]
-            calls = [dict(zip(cols, r)) for r in cur.fetchall()]
+    with store_for() as s:
+        inc = Incidents(s)
+        row = inc.get(incident_id)
+        if not row:
+            raise HTTPException(404, "incident 不存在")
+        timeline = inc.timeline(incident_id)
+        calls: list[dict] = []
+        if row.get("approval_id"):
+            with s._conn.cursor() as cur:
+                cur.execute("""SELECT id, tool, perm, risk, approved_by, verify_status, rollback_of, created_at
+                               FROM agent_tool_call WHERE approval_id = %s ORDER BY id""",
+                            (row["approval_id"],))
+                cols = [c[0] for c in cur.description]
+                calls = [dict(zip(cols, r)) for r in cur.fetchall()]
     return {"incident": row, "timeline": timeline, "tool_calls": calls}
 
 
 @app.post("/api/incidents/{incident_id}/advance")
 def advance_incident(incident_id: int, body: IncidentAdvance,
-                     _: Principal = Depends(require('agent:incident:write'))):
-    s = store_for(body.actor)
-    try:
-        row = Incidents(s).advance(
-            incident_id, body.to_state, actor=body.actor, note=body.note,
-            symptom=body.symptom, hypothesis=body.hypothesis, plan=body.plan,
-            approval_id=body.approval_id, tool_call_ids=body.tool_call_ids,
-            verify_result=body.verify_result)
-    except IncidentError as exc:
-        raise HTTPException(400, str(exc)) from exc
+                     p: Principal = Depends(require('agent:incident:write'))):
+    who = _actor_of(p, body.actor)
+    with store_for(who) as s:
+        try:
+            row = Incidents(s).advance(
+                incident_id, body.to_state, actor=who, note=body.note,
+                symptom=body.symptom, hypothesis=body.hypothesis, plan=body.plan,
+                approval_id=body.approval_id, tool_call_ids=body.tool_call_ids,
+                verify_result=body.verify_result)
+        except IncidentError as exc:
+            raise HTTPException(400, str(exc)) from exc
     return {"incident": row}
 
 
@@ -243,48 +260,48 @@ def auto_advance(body: AutoAdvanceIn,
     为什么放控制面而不是让模型自己推：状态机要求 acting 必须指向真实 tool_call、
     closed 必须指向 verified。这些是**事实**，该由系统按数据推，不该由模型自报。
     """
-    s = store_for(body.actor)
-    with s._conn.cursor() as cur:
-        cur.execute("""SELECT id, state FROM agent_incident
-                       WHERE approval_id = %s ORDER BY id DESC LIMIT 1""",
-                    (body.approval_id,))
-        row = cur.fetchone()
-    if not row:
-        return {"ok": False, "reason": "no_incident", "steps": []}
-    incident_id, state = int(row[0]), row[1]
+    with store_for(body.actor) as s:
+        with s._conn.cursor() as cur:
+            cur.execute("""SELECT id, state FROM agent_incident
+                           WHERE approval_id = %s ORDER BY id DESC LIMIT 1""",
+                        (body.approval_id,))
+            row = cur.fetchone()
+        if not row:
+            return {"ok": False, "reason": "no_incident", "steps": []}
+        incident_id, state = int(row[0]), row[1]
 
-    with s._conn.cursor() as cur:
-        cur.execute("""SELECT id, verify_status, result FROM agent_tool_call
-                       WHERE approval_id = %s AND dry_run = false
-                         AND COALESCE(args->>'action','') NOT LIKE 'rollback:%%'
-                       ORDER BY id DESC LIMIT 1""", (body.approval_id,))
-        tc = cur.fetchone()
-    tool_call_id = int(tc[0]) if tc else None
-    verify_status = tc[1] if tc else None
-    verify_result = tc[2] if tc else None
+        with s._conn.cursor() as cur:
+            cur.execute("""SELECT id, verify_status, result FROM agent_tool_call
+                           WHERE approval_id = %s AND dry_run = false
+                             AND COALESCE(args->>'action','') NOT LIKE 'rollback:%%'
+                           ORDER BY id DESC LIMIT 1""", (body.approval_id,))
+            tc = cur.fetchone()
+        tool_call_id = int(tc[0]) if tc else None
+        verify_status = tc[1] if tc else None
+        verify_result = tc[2] if tc else None
 
-    inc = Incidents(s)
-    steps: list[str] = []
-    try:
-        if state == "awaiting_approval" and tool_call_id:
-            inc.advance(incident_id, "acting", actor=body.actor, note="审批已通过，写操作已执行（自动推进）",
-                        approval_id=body.approval_id, tool_call_ids=[tool_call_id])
-            steps.append("awaiting_approval→acting")
-            state = "acting"
+        inc = Incidents(s)
+        steps: list[str] = []
+        try:
+            if state == "awaiting_approval" and tool_call_id:
+                inc.advance(incident_id, "acting", actor=body.actor, note="审批已通过，写操作已执行（自动推进）",
+                            approval_id=body.approval_id, tool_call_ids=[tool_call_id])
+                steps.append("awaiting_approval→acting")
+                state = "acting"
 
-        if state == "acting" and tool_call_id:
-            if verify_status == "verified":
-                inc.advance(incident_id, "verifying", actor=body.actor,
-                            note="回查验证通过（自动推进）",
-                            verify_result=verify_result if isinstance(verify_result, dict) else {"status": "verified"})
-                steps.append("acting→verifying")
-                inc.advance(incident_id, "closed", actor=body.actor,
-                            note="验证通过，事件关闭（自动推进）")
-                steps.append("verifying→closed")
-            else:
-                steps.append(f"停在 acting：验证状态 {verify_status or '未验证'}，不自动关闭")
-    except IncidentError as exc:
-        return {"ok": False, "reason": str(exc), "steps": steps, "incident_id": incident_id}
+            if state == "acting" and tool_call_id:
+                if verify_status == "verified":
+                    inc.advance(incident_id, "verifying", actor=body.actor,
+                                note="回查验证通过（自动推进）",
+                                verify_result=verify_result if isinstance(verify_result, dict) else {"status": "verified"})
+                    steps.append("acting→verifying")
+                    inc.advance(incident_id, "closed", actor=body.actor,
+                                note="验证通过，事件关闭（自动推进）")
+                    steps.append("verifying→closed")
+                else:
+                    steps.append(f"停在 acting：验证状态 {verify_status or '未验证'}，不自动关闭")
+        except IncidentError as exc:
+            return {"ok": False, "reason": str(exc), "steps": steps, "incident_id": incident_id}
     return {"ok": True, "incident_id": incident_id, "steps": steps,
             "verify_status": verify_status}
 
@@ -298,8 +315,7 @@ def list_approvals(status: str = "pending", limit: int = 20, offset: int = 0,
     审批单只增不减，凭据差事会越堆越多；以前固定 LIMIT 50 没有翻页，
     第 51 条之后在界面上永远看不到（也搜不到），等于数据在系统里消失。
     """
-    s = store_for()
-    with s._conn.cursor() as cur:
+    with store_for() as s, s._conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM agent_approval WHERE (%s = 'all' OR status = %s)",
                     (status, status))
         total = int(cur.fetchone()[0])
@@ -323,14 +339,15 @@ def list_approvals(status: str = "pending", limit: int = 20, offset: int = 0,
 
 @app.post("/api/approvals/{approval_id}/decide")
 def decide_approval(approval_id: int, body: ApprovalDecision,
-                    _: Principal = Depends(require('agent:approval:decide'))):
-    s = store_for(body.by)
-    row = s.get_approval(approval_id)
-    if not row:
-        raise HTTPException(404, "审批单不存在")
-    if row["status"] != "pending":
-        raise HTTPException(409, f"审批单状态是 {row['status']}，只能处理 pending")
-    ok = s.decide(approval_id, approve=body.approve, by=body.by)
+                    principal: Principal = Depends(require('agent:approval:decide'))):
+    who = _actor_of(principal, body.by)
+    with store_for(who) as s:
+        row = s.get_approval(approval_id)
+        if not row:
+            raise HTTPException(404, "审批单不存在")
+        if row["status"] != "pending":
+            raise HTTPException(409, f"审批单状态是 {row['status']}，只能处理 pending")
+        ok = s.decide(approval_id, approve=body.approve, by=who)
     return {"ok": ok, "status": "approved" if body.approve else "rejected"}
 
 
@@ -344,30 +361,33 @@ def rollback_approval_endpoint(approval_id: int,
     token = (authorization or "").partition(" ")[2].strip()
     if not token:
         raise HTTPException(401, "Bearer token 为空")
-    try:
-        return rollback_approval(store=store_for(principal.name or principal.sub),
-                                 gateway=os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121"),
-                                 token=token, approval_id=approval_id)
-    except RollbackError as exc:
-        raise HTTPException(400, str(exc)) from exc
+    with store_for(_actor_of(principal, "rollback")) as s:
+        try:
+            return rollback_approval(store=s,
+                                     gateway=os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121"),
+                                     token=token, approval_id=approval_id)
+        except RollbackError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
 
 # ---------------- 写入对账（两阶段记账的另一半）----------------
 @app.get("/api/writes/pending")
 def pending_writes(older_than_minutes: int = 0, _: Principal = Depends(require('agent:read'))):
     """exec_state=inflight 的写操作：执行了但没补上结果，**可能已经生效**。"""
-    return {"items": store_for().pending_writes(older_than_minutes)}
+    with store_for() as s:
+        return {"items": s.pending_writes(older_than_minutes)}
 
 
 @app.post("/api/writes/{call_id}/resolve")
 def resolve_write(call_id: int, body: WriteResolve,
                   _: Principal = Depends(require('agent:approval:decide'))):
-    try:
-        store_for().resolve_write(call_id, exec_state=body.exec_state, note=body.note)
-    except KeyError:
-        raise HTTPException(404, "这条写入不存在或已核对过")
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
+    with store_for() as s:
+        try:
+            s.resolve_write(call_id, exec_state=body.exec_state, note=body.note)
+        except KeyError:
+            raise HTTPException(404, "这条写入不存在或已核对过")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
     return {"ok": True, "call_id": call_id, "exec_state": body.exec_state}
 
 
@@ -375,7 +395,6 @@ def resolve_write(call_id: int, body: WriteResolve,
 @app.get("/api/tool-calls")
 def list_tool_calls(limit: int = 50, risk: str | None = None,
                     _: Principal = Depends(require('agent:read'))):
-    s = store_for()
     sql = """SELECT id, created_at, tool, perm, risk, approved_by, verify_status,
                     approval_id, rollback_of, duration_ms, error
              FROM agent_tool_call """
@@ -385,7 +404,7 @@ def list_tool_calls(limit: int = 50, risk: str | None = None,
         params.append(risk)
     sql += "ORDER BY id DESC LIMIT %s"
     params.append(limit)
-    with s._conn.cursor() as cur:
+    with store_for() as s, s._conn.cursor() as cur:
         cur.execute(sql, params)
         cols = [c[0] for c in cur.description]
         return {"items": [dict(zip(cols, r)) for r in cur.fetchall()]}
@@ -393,8 +412,8 @@ def list_tool_calls(limit: int = 50, risk: str | None = None,
 
 @app.get("/api/incidents/{incident_id}/timeline")
 def incident_timeline(incident_id: int, _: Principal = Depends(require('agent:read'))):
-    s = store_for()
-    return {"items": Incidents(s).timeline(incident_id)}
+    with store_for() as s:
+        return {"items": Incidents(s).timeline(incident_id)}
 
 
 @app.get("/api/topology")
@@ -422,9 +441,10 @@ def audit_traces(limit: int = 20, offset: int = 0, q: str = "", status: str = ""
     列表只给汇总，详情进 /api/audit/traces/{id} —— 这是「先扫一眼再决定查哪条」的用法，
     不是「把整张审计表拉到浏览器」。
     """
-    items = store_for().list_traces(limit=max(1, min(limit, 100)), offset=max(0, offset),
-                                    q=q, status=status, since_days=max(1, min(since_days, 90)),
-                                    include_empty=include_empty)
+    with store_for() as s:
+        items = s.list_traces(limit=max(1, min(limit, 100)), offset=max(0, offset),
+                              q=q, status=status, since_days=max(1, min(since_days, 90)),
+                              include_empty=include_empty)
     # 统一信封：前端 axios 拦截器只认 {code,message,data}，裸 JSON 会被判成空数据
     # （症状是页面「没有调用记录」但接口 200，很难看出是契约不一致）
     return {"code": 200, "message": "Success",
@@ -433,7 +453,8 @@ def audit_traces(limit: int = 20, offset: int = 0, q: str = "", status: str = ""
 
 @app.get("/api/audit/traces/{trace_id}")
 def audit_trace_detail(trace_id: str, _: Principal = Depends(require('agent:read'))):
-    detail = store_for().trace_detail(trace_id)
+    with store_for() as s:
+        detail = s.trace_detail(trace_id)
     if detail is None:
         raise HTTPException(404, f"trace {trace_id} 不存在")
     return {"code": 200, "message": "Success", "data": detail}

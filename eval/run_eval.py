@@ -23,9 +23,11 @@ GATEWAY = os.environ.get("ZEBRA_GATEWAY", "http://127.0.0.1:4121")
 
 def _token() -> str:
     import urllib.request
+    user = os.environ.get("ADMIN_USER") or "admin"
+    pw = os.environ.get("ADMIN_PASS") or os.environ.get("ZEBRA_ADMIN_PASSWORD") or "admin"
     req = urllib.request.Request(
         f"{GATEWAY}/rbac/login/access-token",
-        data=json.dumps({"username": "admin", "password": "admin"}).encode(),
+        data=json.dumps({"username": user, "password": pw}).encode(),
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=15) as r:

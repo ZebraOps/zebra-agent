@@ -141,3 +141,154 @@ class _FakeTS:
 
     def dispatch(self, name, args):
         return {"http_status": 200}
+
+
+# ---------- 新增架构修复回归测试 ----------
+def test_perm_checker_gw_path_and_wildcards(monkeypatch):
+    from agent_api.auth import Principal
+    from mcp_server.zebra_mcp.registry import make_tool_impl
+
+    fake_fns = [
+        {"method": "", "uri": "/admin/logs*"},
+        {"method": "put", "uri": "/cicd/api/k8s/clusters/{id}"},
+        {"method": "*", "uri": "/rbac/users"},
+    ]
+
+    class _Resp:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"data": {"permissions": {"all": False, "functions": fake_fns}}}
+
+    monkeypatch.setattr(api_mod.httpx, "get", lambda *a, **kw: _Resp())
+    checker = api_mod.make_perm_checker("fake-token")
+    assert checker("gateway:admin:logs:list", "GET", "/admin/logs/export") is True
+    assert checker("cicd:k8s:clusters:update", "PUT", "/cicd/api/k8s/clusters/{cluster_id}") is True
+    assert checker("cicd:k8s:clusters:delete", "DELETE", "/cicd/api/k8s/clusters/{cluster_id}") is False
+
+    # 验证 registry.make_tool_impl 预检传入的是 gw_path 而非本地 path
+    seen_paths = []
+    tool = {
+        "name": "rbac_users",
+        "service": "rbac",
+        "resource": "users",
+        "risk_max": "write",
+        "actions": [{
+            "id": "create",
+            "action": "create",
+            "method": "POST",
+            "path": "/api/users",
+            "gw_path": "/rbac/users",
+            "perm": "rbac:users:create",
+            "risk": "write",
+            "params": [],
+        }],
+    }
+    impl = make_tool_impl(
+        tool,
+        client=None,
+        store=types.SimpleNamespace(
+            actor="xiaoma:dev",
+            create_approval=lambda **kw: 99,
+            log_event=lambda **kw: None,
+        ),
+        allow_write=True,
+        can_invoke=lambda perm, method, path: (seen_paths.append(path), checker(perm, method, path))[1],
+    )
+    out = impl(action="create", body={"username": "u1"})
+    assert out["status"] == "pending_approval"
+    assert seen_paths == ["/rbac/users"]
+
+    p = Principal("42", {"userName": "bob", "roles": {"all": False, "data": ["ops", "sre"]}})
+    assert api_mod._subjects_for(p) == ["user:42", "role:ops", "role:sre"]
+
+
+def test_store_lazy_trace_and_close(tmp_path):
+    from assistant.model_cli import _conn
+    from mcp_server.zebra_mcp.store import Store
+
+    lazy_tid = "xm-lazy-no-write-check"
+    with Store(tmp_path / "audit.jsonl", actor="health", trace_id=lazy_tid) as s:
+        assert s.available
+    assert s._conn is None
+    with _conn() as c, c.cursor() as cur:
+        cur.execute("SELECT count(*) FROM agent_trace WHERE trace_id = %s", (lazy_tid,))
+        assert cur.fetchone()[0] == 0
+
+
+def test_rollback_failure_keeps_executed_status(monkeypatch):
+    from agent_api import rollback as rb_mod
+
+    marked = []
+    failed_records = []
+
+    class _FakeStore:
+        def get_approval(self, aid):
+            return {
+                "id": aid,
+                "status": "executed",
+                "tool": "rbac_groups",
+                "action": "update",
+                "perm": "rbac:groups:update",
+                "risk": "write",
+                "pre_state": {"group_name": "old-name", "group_desc": "d"},
+                "args": {"params": {"group_id": 1}},
+            }
+
+        def find_tool_call_by_approval(self, aid):
+            return 10
+
+        def log_call(self, **kw):
+            pass
+
+        def mark_rolled_back(self, aid, **kw):
+            marked.append(aid)
+
+        def record_rollback_failure(self, aid, **kw):
+            failed_records.append((aid, kw))
+
+    monkeypatch.setattr(rb_mod, "load_rules", lambda: {
+        ("rbac_groups", "update"): {"body_fields": ["group_name"]},
+    })
+    monkeypatch.setattr(rb_mod, "GatewayClient", lambda *a, **kw: types.SimpleNamespace(
+        call=lambda *ca, **ckw: {"http_status": 500, "body": {"detail": "upstream error"}},
+    ))
+    res = rb_mod.rollback_approval(store=_FakeStore(), gateway="http://127.0.0.1:4121",
+                                   token="t", approval_id=7)
+    assert res["ok"] is False
+    assert marked == []
+    assert len(failed_records) == 1
+
+
+def test_decide_approval_uses_jwt_principal(monkeypatch):
+    import agent_api.app as ctrl_app
+    from agent_api.auth import Principal
+
+    decided = {}
+
+    class _FakeStore:
+        available = True
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def close(self):
+            pass
+
+        def get_approval(self, aid):
+            return {"id": aid, "status": "pending"}
+
+        def decide(self, aid, *, approve, by):
+            decided["by"] = by
+            decided["approve"] = approve
+            return True
+
+    monkeypatch.setattr(ctrl_app, "store_for", lambda actor="page": _FakeStore())
+    p = Principal("7", {"userName": "real-alice", "permissions": {"all": True}})
+    out = ctrl_app.decide_approval(123, ctrl_app.ApprovalDecision(approve=True, by="xiaoma-panel"), principal=p)
+    assert out["ok"] is True
+    assert decided == {"by": "real-alice", "approve": True}

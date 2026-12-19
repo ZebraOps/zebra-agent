@@ -92,6 +92,54 @@ def apply_max_tokens(cfg, max_tokens: int | None):
     return cfg
 
 
+def _is_param_seg(seg: str) -> bool:
+    return (seg.startswith("{") and seg.endswith("}") and len(seg) > 2) or (
+        seg.startswith(":") and len(seg) > 1
+    )
+
+
+def _uri_matches(pattern: str, path: str) -> bool:
+    """与网关 hasPermission 对齐：精确匹配、末尾 * 前缀通配、{param}/:param 按段通配。"""
+    if not pattern:
+        return False
+    if pattern == path:
+        return True
+    if pattern.endswith("*") and path.startswith(pattern[:-1]):
+        return True
+    pat_segs = pattern.split("/")
+    path_segs = path.split("/")
+    if len(pat_segs) != len(path_segs):
+        return False
+    if not any(_is_param_seg(s) for s in pat_segs):
+        return False
+    for ps, ts in zip(pat_segs, path_segs):
+        if ps == ts:
+            continue
+        if _is_param_seg(ps) and ts != "":
+            continue
+        return False
+    return True
+
+
+def _subjects_for(principal: Principal) -> list[str]:
+    """提取用户主体列表（user:<sub> + role:<角色名>），使 role:* 能力绑定生效。"""
+    subs = [f"user:{principal.sub}"]
+    roles_field = (principal.perms or {}).get("roles")
+    if isinstance(roles_field, dict):
+        role_list = roles_field.get("data") or []
+    elif isinstance(roles_field, (list, tuple, set)):
+        role_list = list(roles_field)
+    else:
+        role_list = []
+    for r in role_list:
+        if isinstance(r, dict):
+            r = r.get("role_name") or r.get("name") or ""
+        name = str(r or "").strip()
+        if name and f"role:{name}" not in subs:
+            subs.append(f"role:{name}")
+    return subs
+
+
 def make_perm_checker(token: str):
     """写操作预检：拿调用者自己的 token 问 RBAC「你能不能调这个 method+uri」。
 
@@ -116,10 +164,12 @@ def make_perm_checker(token: str):
                 return True
         if cache["all"]:
             return True
+        want_method = (method or "").upper()
         for f in cache["fns"]:
-            uri = f.get("uri") if isinstance(f, dict) else str(f)
-            m = (f.get("method") or "*") if isinstance(f, dict) else "*"
-            if uri == path and m in ("*", method):
+            uri = (f.get("uri") or "") if isinstance(f, dict) else str(f)
+            raw_m = f.get("method") if isinstance(f, dict) else "*"
+            m = (raw_m if raw_m is not None else "*").strip().upper()
+            if m in ("*", "", want_method) and _uri_matches(uri, path):
                 return True
         return False
 
@@ -133,7 +183,7 @@ def build_toolset_for(principal: Principal, token: str, trace_id: str | None = N
                       allow_write: bool = True, memory_user: str | None = None):
     return build_toolset(GATEWAY, token, allow_write=allow_write, trace_id=trace_id,
                          actor=f"xiaoma:{principal.name or principal.sub}",
-                         subjects=[f"user:{principal.sub}"],
+                         subjects=_subjects_for(principal),
                          skills=skills, on_skill=on_skill, session_id=session_id,
                          external_servers=external_servers,
                          memory_user=memory_user,
@@ -248,9 +298,9 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
 
         audit_log = Path(os.environ.get("ZEBRA_AUDIT_LOG", ROOT / "logs" / "tool_calls.jsonl"))
         actor = f"xiaoma:{principal.name or principal.sub}"
-        store = Store(audit_log, actor=actor, trace_id=trace_id)
-        store.session_id = session_id
-        store.open_trace(session_id=session_id, agent_identity="xiaoma", goal=body.message[:200])
+        with Store(audit_log, actor=actor, trace_id=trace_id) as store:
+            store.session_id = session_id
+            store.open_trace(session_id=session_id, agent_identity="xiaoma", goal=body.message[:200])
 
         # 本轮用量（一次对话可能有多次模型调用：工具往返每次都算），
         # 在 recorder 里累加，stream 结束时以 usage 事件发给前端。
@@ -279,11 +329,11 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                 persisted += chr(10) + chr(10) + "[附件] " + "、".join(attached)
             sessions.append(session_id, "user", persisted)         # 再落库，避免自己重复进 prompt
 
-            gw = build_model(body.model_id, body.max_tokens)
+            gw = build_model(body.model_id, body.max_tokens) if (body.model_id or body.max_tokens) else build_model()
             gw.recorder = recorder
 
             # 技能：可见集合（启用 + 绑定）→ 按问题选一个预载 → 其余留给 load_skill
-            subjects = [f"user:{principal.sub}"]
+            subjects = _subjects_for(principal)
             skills = capability.visible_skills(subjects)
             preloaded = capability.pick_skills(body.message, skills, limit=1)
             for sk in preloaded:
@@ -315,25 +365,26 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
             #   ② 认不出（首页 /home 等）→ 最小集 + 目录，靠 load_tools 按需加挂
             #   ③ 上一轮 load 过的工具 → 按会话记忆补回来（工具集每轮重建）
             # 全量 48 个 schema ≈ 4.1 万字符 / 1.38 万 tokens，是固定开销的大头。
-            try:
-                from assistant.tools import apply_session_loads, domain_for_path
-                dom = domain_for_path((body.page_ctx or {}).get("path"))
-                if dom:
-                    toolset.set_focus(dom)
-                    mode = toolset.respect_budget()      # 整域太大也退最小集，靠目录 + load_tools
-                    log.info("工具面：页面域=%s %s", dom, mode)
-                else:
+            if hasattr(toolset, "set_minimal"):
+                try:
+                    from assistant.tools import apply_session_loads, domain_for_path
+                    dom = domain_for_path((body.page_ctx or {}).get("path"))
+                    if dom:
+                        toolset.set_focus(dom)
+                        mode = toolset.respect_budget()      # 整域太大也退最小集，靠目录 + load_tools
+                        log.info("工具面：页面域=%s %s", dom, mode)
+                    else:
+                        toolset.set_minimal()
+                    added = apply_session_loads(toolset)
+                    if added:
+                        log.info("按会话记忆补挂工具 %s 个: %s", len(added), ",".join(added))
+                    # 按历史频次预装 2-3 个常用工具：省掉一次 load_tools 往返
+                    hot = toolset.preload_hot(limit=3)
+                    if hot:
+                        log.info("预装热工具 %s 个: %s", len(hot), ",".join(hot))
+                except Exception:                          # noqa: BLE001 - 加载失败退到最小集
+                    log.exception("工具面按需加载失败，本轮退回最小集")
                     toolset.set_minimal()
-                added = apply_session_loads(toolset)
-                if added:
-                    log.info("按会话记忆补挂工具 %s 个: %s", len(added), ",".join(added))
-                # 按历史频次预装 2-3 个常用工具：省掉一次 load_tools 往返
-                hot = toolset.preload_hot(limit=3)
-                if hot:
-                    log.info("预装热工具 %s 个: %s", len(hot), ",".join(hot))
-            except Exception:                          # noqa: BLE001 - 加载失败退到最小集
-                log.exception("工具面按需加载失败，本轮退回最小集")
-                toolset.set_minimal()
             if preloaded:
                 yield _sse("skill", {"preloaded": [sk["name"] for sk in preloaded],
                                      "available": [sk["name"] for sk in skills]})
@@ -341,12 +392,13 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
             messages = build_messages("", body.page_ctx, history, user_msg,
                                       skills=skills, preloaded=preloaded)
             # 未加载工具的目录：让模型知道「有什么」，但不付参数定义的 token
-            try:
-                catalog_text = toolset.catalog_block()
-                if catalog_text:
-                    messages[0]["content"] += chr(10) + chr(10) + catalog_text + chr(10)
-            except Exception:                          # noqa: BLE001 - 目录失败不影响对话
-                log.exception("工具目录拼装失败")
+            if hasattr(toolset, "catalog_block"):
+                try:
+                    catalog_text = toolset.catalog_block()
+                    if catalog_text:
+                        messages[0]["content"] += chr(10) + chr(10) + catalog_text + chr(10)
+                except Exception:                          # noqa: BLE001 - 目录失败不影响对话
+                    log.exception("工具目录拼装失败")
 
             # 跨会话记忆：直接追加到 system（模型看不到表，只能看到这段文字）
             mem_text, mem_ids = memory.prompt_block(principal.sub)

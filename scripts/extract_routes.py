@@ -136,6 +136,8 @@ def main():
     seen = set()
     final = []
     for r in rows:
+        if r["path"] == "/metrics":
+            continue
         key = (r["svc"], r["method"], r["path"])
         if key in seen:
             continue

@@ -9,15 +9,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _load_env() -> None:
-    env_file = ROOT / "deploy" / ".env"
-    if not env_file.exists():
-        return
-    for line in env_file.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    for env_file in (
+        ROOT / "deploy" / "local" / "stack.env",
+        ROOT / "deploy" / "local" / "secrets.env",
+        ROOT / "deploy" / ".env",
+    ):
+        if not env_file.exists():
             continue
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip())
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            if line.startswith("export "):
+                line = line[len("export "):].strip()
+            k, v = line.split("=", 1)
+            val = v.strip().strip('"').strip("'")
+            if val.startswith("$") and val[1:] in os.environ:
+                val = os.environ[val[1:]]
+            os.environ.setdefault(k.strip(), val)
 
 
 _load_env()
@@ -48,9 +57,11 @@ def admin_token() -> str:
     """登录 admin 拿一个真 JWT，供需要网关的测试用（不打印）。"""
     import json
     import urllib.request
+    user = os.environ.get("ADMIN_USER") or "admin"
+    pw = os.environ.get("ADMIN_PASS") or os.environ.get("ZEBRA_ADMIN_PASSWORD") or "admin"
     req = urllib.request.Request(
         "http://127.0.0.1:4121/rbac/login/access-token",
-        data=json.dumps({"username": "admin", "password": "admin"}).encode(),
+        data=json.dumps({"username": user, "password": pw}).encode(),
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=15) as r:

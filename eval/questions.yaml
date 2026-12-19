@@ -57,7 +57,7 @@ cases:
     question: 发布中心里有哪些仓库？
     steps:
       - tool: cicd_repos
-        action: list
+        action: list_repos
         expect:
           http_status: 200
           json_path: data.total
@@ -98,4 +98,4 @@ cases:
         action: get_pods
         params: { cluster_id: 999 }
         expect:
-          http_status: 200
+          http_status: 404

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,8 @@ from mcp_server.zebra_mcp.gateway_client import GatewayClient
 from mcp_server.zebra_mcp.registry import (ROOT, load_catalog, load_hints, load_verify_rules,
                                           make_tool_impl)
 from mcp_server.zebra_mcp.store import Store
+
+log = logging.getLogger(__name__)
 
 
 def _auto_advance(control_api: str, token: str, approval_id: int) -> dict | None:

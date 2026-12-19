@@ -6,34 +6,33 @@ The **AI-native layer** of ZebraOps: a governed MCP tool surface + incident stat
 
 Core premise: not "let the model operate production" — make each action **authorizable, verifiable and replayable** first, then talk about autonomy.
 
-> To see it running: the project intro and one-command demo stack live in
-> **`../zebra-ops`** (the ZebraOps demo-stack repo, `bash demo/up.sh`). This repo holds only the service implementation.
+> To see it running: the project overview and one-command demo stack live in
+> **[`../zebraops`](https://github.com/ZebraOps/zebraops)** (synced from [`zebra-demo`](https://github.com/ZebraOps/zebra-demo), `bash demo/up.sh`). This repo holds only the AI-layer service implementation and architecture docs.
 
-<!-- zebra-platform-map: identical in all 10 repos; change one, change them all -->
-> **One service of the ZebraOps platform.** Website <https://zops.org.cn> · Docs <https://zops.org.cn/docs> · One-command full demo: [ZebraDemo](https://github.com/ZebraOps/zebraops)
+<!-- zebra-platform-map: identical in all 11 repos; change one, change them all -->
+> **ZebraOps platform map (11 public repos, Apache-2.0).** Website <https://zops.org.cn> · Docs <https://zops.org.cn/docs> · One-command full demo: [zebraops](https://github.com/ZebraOps/zebraops) (source: [ZebraDemo](https://github.com/ZebraOps/zebra-demo))
 
-| Service | Responsibility | Port |
+| Repo / Service | Responsibility | Port |
 | --- | --- | --- |
 | [ZebraGateway](https://github.com/ZebraOps/zebra-gateway) | Single entry: JWT auth, dynamic routes, allowlist, access log | 4121 |
 | [ZebraRBAC](https://github.com/ZebraOps/zebra-rbac) | Users, departments, roles, permission points, menu tree | 4122 |
 | [ZebraCICD](https://github.com/ZebraOps/zebra-cicd) | Applications, builds, releases, K8s clusters and hosts | 4123 |
 | [ZebraRAG](https://github.com/ZebraOps/zebra-rag) | Knowledge base, chunking, retrieval, evaluation | 4124 |
-| [**ZebraAgent**](https://github.com/ZebraOps/zebra-agent) | Agent, MCP tool surface, XiaoMa assistant | 4125 |
+| [**ZebraAgent**](https://github.com/ZebraOps/zebra-agent) | Agent control plane, MCP tool surface, XiaoMa assistant | 4125 / 4126 |
 | [ZebraAlert](https://github.com/ZebraOps/zebra-alert) | Alert ingest, normalize, noise control, on-call, incidents | 4127 |
 | [ZebraJob](https://github.com/ZebraOps/zebra-job) | Scheduler kernel, multi-step orchestration, approvals, retries | 4128 |
 | [ZebraAdmin](https://github.com/ZebraOps/zebra-admin) | Web console (React, the only frontend) | 4120 |
-| [ZebraWeb](https://github.com/ZebraOps/zebra-web) | Website (static single page, bilingual) | 5173 |
-| [ZebraDemo](https://github.com/ZebraOps/zebraops) | Demo stack orchestration + project overview | 8080 |
+| [ZebraWeb](https://github.com/ZebraOps/zebra-web) | Public website & system docs (static multi-page, bilingual) | — |
+| [ZebraDemo](https://github.com/ZebraOps/zebra-demo) | One-command demo stack source (13 containers, seed, acceptance) | 8080 (demo) |
+| [zebraops](https://github.com/ZebraOps/zebraops) | Project front door, operations & governance docs, synced demo stack | — |
 
 ## 🎯 Three Goals (current state)
 
 | Goal | Status |
 |---|---|
 | Whole platform AI-native, pluggable models | ✅ Models stored in DB (Fernet-encrypted), switchable via `/agent/models`; default `deepseek-flash`, verified `glm-5.2` (Bailian compat mode) and local stub `stub-1` |
-| Globally summonable ops assistant Xiaoma | ✅ Side-drawer available everywhere, sessions isolated per user; tool surface 46 tools / 270 actions |
-| Manage skills / MCP / models / config | ✅ Capability management (skill + tool allowlist), external MCP registry, model management, platform config centre `/settings` |
-
-Roadmap: **run everything locally first, then push online.**
+| Globally summonable ops assistant Xiaoma | ✅ Side-drawer available everywhere, sessions isolated per user; 46 contract tools (270 actions) + 4 control-plane tools + 1 `rag_query` = 51 MCP tools |
+| Manage skills / MCP / models / config | ✅ Capability management (skill + tool allowlist), persistent external MCP sessions, model management, platform config centre `/settings` (30 items) |
 
 ## ❓ The Problem It Solves
 
@@ -46,39 +45,41 @@ ZebraAgent's approach: the model acts only through **registered tools**; every w
 
 ## 🧭 Position in the Platform
 
-```
-              ┌──────────────────────────────┐
+```text
+              ┌───────────────────────────────┐
 ZebraAdmin ──▶│ Xiaoma (assistant :4126)      │
-  (Xiaoma      │  loop / context / tools       │
-   Drawer)     └───────────┬──────────────────┘
-                           │ MCP (stdio)
-              ┌────────────▼──────────────────┐        ┌────────────────────┐
-              │ MCP server (46 tools / 270 act)│◀──────▶│ External MCP        │
-              │ read: direct / write: approval │ persist │ stdio / http       │
-              └────────────┬──────────────────┘        │ mcp_<srv>__<tool>  │
-                           │ on-behalf-of JWT          └────────────────────┘
-              ┌────────────▼──────────────────┐
+  (Xiaoma     │  loop / context / tools       │
+   Drawer)    └───────────┬───────────────────┘
+                          │ MCP (stdio)
+              ┌───────────▼───────────────────┐        ┌────────────────────┐
+              │ MCP server (51 MCP tools)     │◀──────▶│ External MCP       │
+              │ 46 contract/270 act + 4 + 1   │persist │ stdio / http       │
+              └───────────┬───────────────────┘        │ mcp_<srv>__<tool>  │
+                          │ on-behalf-of JWT           └────────────────────┘
+              ┌───────────▼───────────────────┐
               │ ZebraGateway :4121            │──▶ RBAC :4122 / CICD :4123 / RAG :4124
-              └───────────────────────────────┘
-                           │
-              ┌────────────▼──────────────────┐        ┌────────────────────┐
-              │ agent_api :4125 (control plane)│◀──────▶│ platform_config     │
-              │ incident / approval / settings │        │ 23 keys, 30s hot    │
+              │                               │──▶ Alert :4127 / Job :4128
+              └───────────┬───────────────────┘
+                          │
+              ┌───────────▼───────────────────┐        ┌────────────────────┐
+              │ agent_api :4125 (control plane)│◀──────▶│ platform_config    │
+              │ incident / approval / settings│        │ 30 keys, 30s hot   │
               └───────────────────────────────┘        └────────────────────┘
 ```
 
 ## 📁 Directory Structure
 
-```
+```text
 ZebraAgent/
 ├── assistant/            # Xiaoma runtime: loop / context / tools / sessions / memory / pricing / capability / config read
 ├── mcp_server/zebra_mcp/ # MCP tool surface: registry / store / approvals / rollback / catalog
-│   ├── control_tools.py  #   control-plane tools (incidents / approval queries)
-│   └── knowledge_tools.py#   knowledge-base tools (rag_query / rag_documents / rag_document_create)
+│   ├── control_tools.py  #   control-plane tools (4 tools: incident_list / incident_open / incident_advance / approval_list)
+│   └── knowledge_tools.py#   knowledge-base tool (1 tool: rag_query only)
 ├── agent_api/            # control-plane HTTP: incident, approval, write reconciliation, resume, /api/settings
-├── contracts/            # route & permission contracts (auto-extracted + validated)
+├── contracts/            # route & permission contracts (routes_actual.yaml + check_contracts.py)
+├── scripts/              # extract_routes.py and cross-repo route extraction helpers
 ├── db/                   # audit, capability, memory, approval, incident, platform_config schema scripts
-├── tools/                # catalog.yaml / verify_rules.yaml / rollback_rules.yaml + generators
+├── tools/                # catalog.yaml / verify_rules*.yaml / rollback_rules.yaml + generators
 │                         # + stub_model_server.py (local OpenAI-compatible stub, incl. embedding & rerank)
 ├── deploy/
 │   ├── local/start-all.ps1   # one-command local full-stack start (~40–45s; ports below)
@@ -87,7 +88,7 @@ ZebraAgent/
 ├── eval/                 # Xiaoma eval set
 ├── tests/                # pytest unit tests (some need JWT_SECRET etc.)
 ├── skills/               # skill examples (skill text is DB-authoritative)
-└── docs/                 # SYSTEM-MAP.md / KNOWN-ISSUES.md / superpowers/specs/*
+└── docs/                 # ARCHITECTURE / AI-NATIVE / CAPABILITY-PLAN / SYSTEM-MAP / KNOWN-ISSUES
 ```
 
 ## 🚧 Five Ground Rules (no code may bypass)
@@ -110,7 +111,7 @@ docker compose -f deploy/docker-compose.services.yml up -d  # gateway / cicd
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/start-all.ps1
 
 # 3) Frontend
-cd ../zebra-admin && npm run dev               # :4120
+cd ../zebra-admin && pnpm dev                  # :4120
 ```
 
 Stop: `deploy/local/stop-all.ps1`. `start-all.ps1` waits until each port actually listens before reporting success, ~40–45 s total.
@@ -122,14 +123,17 @@ Stop: `deploy/local/stop-all.ps1`. `start-all.ps1` waits until each port actuall
 | Port | Service | Notes |
 |---|---|---|
 | 4120 | ZebraAdmin | Vite frontend console |
-| 4121 | ZebraGateway | auth + reverse proxy (`/rbac` `/cicd` `/rag`) |
+| 4121 | ZebraGateway | auth + reverse proxy (`/rbac` `/cicd` `/rag` `/alert` `/job` `/agent/api` `/assistant`) |
 | 4122 | ZebraRBAC | identity & permissions |
 | 4123 | ZebraCICD | release / K8s (container `zebra-cicd`) |
 | 4124 | ZebraRAG | knowledge base (chunking / retrieval / streaming Q&A) |
 | 4125 | agent_api | control plane: incident / approval / settings |
 | 4126 | Xiaoma | assistant runtime (SSE) |
+| 4127 | ZebraAlert | alert ingest / normalize / noise control / on-call / playbook trigger |
+| 4128 | ZebraJob | scheduler kernel: cron / multi-step orchestration / approvals / risk grading |
 | 18080 | zebra-edge | unified entry (nginx) |
-| 15432 | PostgreSQL | host port (5432 in container), DBs `zebra_{rbac,gateway,cicd,rag}` |
+| 15432 | PostgreSQL 16 | host port (5432 in container), 6 business DBs `zebra_{rbac,gateway,cicd,rag,alert,job}` (+ default `postgres` DB, 7 total) |
+| 6379 | Redis | CICD async task queue and cache |
 | 9080 | Jenkins | builds |
 | 5000 | registry | image registry |
 | 4199 | StubModel | local model stub (embedding / chat / rerank) |
@@ -151,7 +155,7 @@ rag_query(question: "steps to restart a service", collection_ids?: number[], top
 
 *Ingest: structural chunking → diff against existing chunks → embed only changed ones → write chunks + version snapshot*
 
-```
+```text
 upload / create → process (idempotent chunking, StructureChunker)
   → real embedding (text-embedding-v4, 1536-dim, explicit dimensions)
   → hybrid retrieval: vector (pgvector cosine) + keyword (pg_trgm) → weighted RRF
@@ -169,7 +173,7 @@ upload / create → process (idempotent chunking, StructureChunker)
 |---|---|
 | Chunking | **By structure, not char count**: preserves Markdown heading hierarchy / code blocks / tables; each chunk carries a `heading_path` (`Restart SOP > Execution steps`) |
 | Incremental index | Reuses existing chunks by exact `content` match, embeds only changed ones. Measured: edit a 4-chunk section → reuse 3 / embed 1; after rollback all 3 reused |
-| Versioning | Every write stores a full snapshot (`document_versions`), viewable & rollback-able; **backfill a snapshot before the first edit**, otherwise the first version stores post-edit content |
+| Versioning | Every write stores a full snapshot (`document_versions`), pruned per `rag.version_keep`, viewable & rollback-able; **backfill a snapshot before the first edit** |
 | Threshold | 0.45. The value isn't raising refusal rate (GLM-5.2 refuses on its own) — it **saves a model call + doesn't rely on model self-discipline + gives an explainable reason** |
 | Ordering determinism | `order_by(distance, chunk_id)`; otherwise PG decides same-distance row order, and any "A beats B" conclusion may be noise |
 | Embedding failure | **Never fall back to a zero vector** — must bubble up, else "document ingested but not searchable" with no error |
@@ -194,33 +198,33 @@ Metrics: Recall@5 / MRR@5 / refusal accuracy / false-refusal rate / citation rat
 
 > Source files for the four diagrams are in `docs/diagrams/rag/` (SeeCode JSON); node-to-code mapping in [`docs/RAG-ARCHITECTURE.md`](docs/RAG-ARCHITECTURE.md).
 
-### Endpoints (16 business endpoints)
+### Endpoints (ZebraRAG: 28 business endpoints, 31 routes total)
 
-```
-GET  /api/collections · /api/documents · /api/documents/{id}/chunks
-POST /api/documents · /api/documents/upload · /api/documents/upload-zip
-POST /api/documents/{id}/process        # idempotent chunk rebuild (incremental)
+```text
+GET / POST / PUT / DELETE  /api/collections · /api/collections/{id}
+GET / POST / PUT / DELETE  /api/documents · /api/documents/{id} · /api/documents/{id}/chunks
+POST /api/documents/upload · /api/documents/upload-zip · /api/documents/{id}/process
 GET  /api/documents/{id}/versions · /versions/{n}
 POST /api/documents/{id}/versions/{n}/restore
-POST /api/query                         # one-shot return
-POST /api/query/stream                  # SSE: sources → delta×N → done (refusal sends only refused+done)
-GET  /api/search                        # recall debug: retrieval only, no LLM, with score/rerank-score/hybrid flags
+POST /api/query · /api/query/stream     # one-shot Q&A / SSE streaming (sources → delta×N → done)
+GET  /api/search · /api/queries         # recall debug (retrieval only, no LLM) & query audit history
 ```
 
-(18 paths in OpenAPI total, including `/` and `/health`.)
+(31 routes in OpenAPI total, including `/`, `/health`, `/metrics`.)
 
 > The frontend **cannot read streams with axios** (it doesn't do streaming); use `fetch + ReadableStream` to parse SSE manually.
 
 ## ⚙️ Platform Config Centre (`/settings`)
 
-Control switches scattered across microservices are unified into `platform_config` (**23 keys / 6 groups**), **hot-reloaded in 30s** — no config edits, no restarts.
+Control switches scattered across microservices are unified into `platform_config` (**30 keys / 7 groups**), **hot-reloaded in 30s** (entries flagged `restart_required=true` require a service restart).
 
 | Group | Keys | Items | Consumers |
 |---|---|---|---|
-| Model & vectors | 7 | `rag.llm.model` / `endpoint` / `api_key` (write-only), `rag.embedding.*`, `rag.rerank.model` | RAG, Xiaoma |
-| Retrieval & answer | 5 | `rag.min_score` / `rag.top_k` / `rag.llm.temperature` / `max_tokens` / `rag.rerank.enabled` | RAG |
-| Ingest & chunking | 4 | `rag.chunk_size` / `chunk_overlap` / `rag.upload.max_mb` / `max_zip_entries` | RAG |
-| Release policy | 2 | `cicd.deploy.max_batch_size`, `cicd.task.stale_timeout_minutes` (**needs restart**) | CICD |
+| Model & vectors | 7 | `rag.llm.endpoint` / `model` / `api_key` (write-only), `rag.embedding.{api_base,model,dim}`, `rag.rerank.model` | RAG, Xiaoma |
+| Retrieval & answer | 6 | `rag.rerank.enabled` / `rag.min_score` / `rag.top_k` / `rag.llm.{temperature,max_tokens}` / `rag.rate_limit.query_per_min` | RAG |
+| Ingest & chunking | 6 | `rag.chunk_size` / `chunk_overlap` / `rag.upload.{max_mb,max_zip_entries}` / `rag.version_keep` / `rag.rate_limit.ingest_per_hour` | RAG |
+| Release policy | 3 | `cicd.deploy.max_batch_size`, `cicd.approval.timeout_minutes`, `cicd.task.stale_timeout_minutes` (**needs restart**) | CICD |
+| Notifications | 3 | `cicd.notify.feishu_webhook` / `feishu_secret` (write-only) / `on_finish` | CICD |
 | Auth & session | 2 | `rbac.password.min_length` / `rbac.access_token_expire_minutes` | RBAC |
 | Feature flags | 3 | `feature.agent.write_enabled` / `feature.deploy.auto_rollback_default` / `feature.rag.enabled` | Xiaoma, CICD, RAG |
 
@@ -229,40 +233,41 @@ Layering (**not all config belongs on the page**):
 | Layer | Stored in | Examples | Page-editable? |
 |---|---|---|---|
 | L0 startup params | `stack.env` / `deploy/.env` | PG address, ports | No |
-| L1 platform switches | `platform_config` | thresholds, batch caps, feature flags | ✅ 30s hot |
+| L1 platform switches | `platform_config` | thresholds, batch caps, version retention, feature flags | ✅ 30s hot |
 | L2 resource-level | business tables + resource auth | an app's deploy config | via its own page |
-| L3 secrets | pointer + encrypted storage | model key, PAT | write-only |
+| L3 secrets | pointer + encrypted storage | model key, Feishu secret, PAT | write-only |
 
 `deploy/scripts/check-settings-keys.py` does **bidirectional** validation: "row in DB but nobody reads it" and "code reads it but no row in DB" both fail.
 
-## 🧰 Tool Surface (46 tools / 270 actions)
+## 🧰 Tool Surface (51 MCP tools: 46 contract-generated + 4 control-plane + 1 knowledge)
 
 | Source | Count | Notes |
 |---|---|---|
-| Auto-generated from contract | 42 | generated from routes extracted in `contracts/`, via the gateway, RBAC-bound |
-| Hand-registered | 4 | `incident_list` / `incident_open` / `incident_advance` / `approval_list` (3 knowledge tools registered separately by an init script) |
-| External MCP | dynamic | mounted with prefix `mcp_<server>__<tool>` after registration |
+| Auto-generated from contract | 46 | generated from `contracts/routes_actual.yaml` (287 routes → 270 exposed actions after 17 exclusions), via the gateway, RBAC-bound |
+| Control-plane tools | 4 | `incident_list` / `incident_open` / `incident_advance` / `approval_list` (`control_tools.py`) |
+| Knowledge-base tool | 1 | `rag_query` (`knowledge_tools.py`, calls `/rag/query` via gateway with initiator JWT) |
+| External MCP | dynamic | mounted via persistent sessions with prefix `mcp_<server>__<tool>` after registration |
 
-Risk distribution (`risk_max`): **13 read-only**, 6 with write actions, 24 with destructive actions.
+Risk ceiling distribution (`risk_max` across the 46 contract tools): **13 read-only (`read`)**, **8 with write actions (`write`)**, **25 with destructive actions (`destructive`)**; expanded across **270 actions** (`read 126 / write 107 / destructive 37`).
 
-**Boundaries**: no `approval_decide` exists (approval is human); destructive actions are never handed to the model; control-plane write tools cannot be re-mounted via external MCP to bypass `allow_write`; when `feature.agent.write_enabled=false` the surface is cut to read-only (the frontend "allow writes" checkbox has no effect).
+**Boundaries**: no `approval_decide` exists (approval is human); read-only mode trims non-`read` entries directly out of each tool's `action` enum (hiding a tool only if zero readable actions remain); destructive actions are never handed to the model even in write mode; when `feature.agent.write_enabled=false` the entire surface is cut to read-only.
 
 ## 🔁 After changing an API: update the tool catalog
 
-What Xiaoma / MCP can call is decided entirely by `tools/catalog.yaml`, which is generated from the **contract snapshot**.
-Add a backend endpoint without these three steps and the model will never see it (symptom: "ask Xiaoma to check a ConfigMap, it says it has no such capability"):
+What Xiaoma / MCP can call is decided by `tools/catalog.yaml`, which is generated from the **contract snapshot**.
+Add a backend endpoint without these three steps and the model will never see it:
 
 ```bash
-python scripts/extract_routes.py ../zebra-ops contracts/routes_actual.yaml
-python tools/gen_catalog.py                     # generate catalog.yaml
+python scripts/extract_routes.py .. contracts/routes_actual.yaml
+python tools/gen_catalog.py                     # generate tools/catalog.yaml
 curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Bearer ***"
 ```
 
 Three rules:
 
-1. **Group by resource**: a coarse `cicd:k8s` prefix stuffs 35 actions into one tool the model can't reliably pick; `gen_catalog.py` splits k8s paths by `/clusters/{id}/<sub>` into `cicd_k8s_pods` / `cicd_k8s_configmaps` etc.
-2. **Don't expose endpoints the model can't use**: `/terminal` (WebSocket), `/download` (tar stream), `/upload` (multipart) are excluded via `EXCLUDE_PATH_SUBSTR`.
-3. **Sync prunes stale tools**: after changing grouping, old tool rows must be deleted, or the model sees both old and new sets and picks a non-existent route.
+1. **Group by resource**: a coarse `cicd:k8s` prefix would stuff dozens of actions into one tool; `gen_catalog.py` splits K8s paths by `/clusters/{id}/<sub>` into 15 focused tools (`cicd_k8s_pods`, `cicd_k8s_workloads`, `cicd_k8s_cluster`, etc.).
+2. **Don't expose endpoints the model can't use**: `/terminal` (WebSocket), `/download` (tar stream), `/upload` (multipart), and auth/internal endpoints (17 routes total) are excluded.
+3. **Sync prunes stale tools**: after changing grouping, old tool rows are cleaned up so the model never sees stale routes.
 
 ## 🔐 Permissions (four gates + default deny)
 
@@ -274,27 +279,29 @@ Three rules:
 | Capability | `/agent/capabilities` | which tools/skills the model **can see** (no binding = read-only only) |
 
 All four must pass to execute. Empty permissions = no projects / collections visible (**default deny**, opposite of the usual PaaS, intentional).
-Gateway auth cache TTL is 300s: after changing roles / projects / function points, either wait 5 minutes or restart the gateway.
+Gateway auth cache TTL is 300s: after changing roles / projects / function points, wait for TTL expiry or trigger cache purge / restart the gateway.
 
 ## ✅ Write Verification
 
-`tools/catalog.yaml` now has **46 tools / 270 actions** (126 read / 107 write / 37 destructive — **144 non-read-only actions**).
-Verification rules live in three files, **126 after merge & dedup**:
+`tools/catalog.yaml` defines **46 contract tools / 270 actions** (`126 read / 107 write / 37 destructive` — **144 non-read-only actions**).
+The generator baseline accounts for all 144 write actions: **126 verification rules** (**`strong 47 / medium 13 / weak 66`**) + **18 explicitly marked unverifiable** = 144 (**0 uncovered**).
+
+At runtime, three rule files are loaded and merged with deduplication into **131 effective rules** (leaving only 13 actions without a rule, all within the explicit unverifiable set):
 
 | File | Rules | Source |
 |---|---|---|
-| `tools/verify_rules.yaml` | 9 | hand-written (critical paths, most specific assertions) |
-| `tools/verify_rules.auto.yaml` | 14 | auto from create-type endpoints' returned id |
-| `tools/verify_rules.generated.yaml` | 124 | `gen_verify_all.py` by path shape |
+| `tools/verify_rules.yaml` | 56 | hand-written (critical paths, most specific assertions, highest precedence) |
+| `tools/verify_rules.auto.yaml` | 18 | auto re-read using returned `id` from create endpoints |
+| `tools/verify_rules.generated.yaml` | 126 | `gen_verify_all.py` baseline by path shape (`strong 47 / medium 13 / weak 66`) |
 
-Rule strength is strong / medium / weak; what matters isn't the count but these four assertions in `tests/test_verify_coverage.py`:
+Four invariants are enforced by `tests/test_verify_coverage.py`:
 
 | Test | Guards |
 |---|---|
 | `test_every_write_action_is_covered` | every non-read-only action has a rule or is explicitly marked "unverifiable" |
-| `test_unverifiable_has_reason` | "unverifiable" must state a reason (e.g. `cicd_servers.exec`, `cicd_k8s.connect`, `cicd_linux_machines.connect`) |
+| `test_unverifiable_has_reason` | "unverifiable" must state a reason (e.g. `cicd_servers.exec`, `cicd_k8s_cluster.connect`, `cicd_linux_machines.connect`) |
 | `test_strong_rules_assert_something_concrete` | strong rules must assert a concrete field, not just HTTP 200 |
-| `test_generated_rules_dry_check` | generated rules may not reference a missing tool/action |
+| `test_generated_rules_dry_check` | generated rules may not reference a missing `tool/action` |
 
 Actions without a rule show up in the `v_unverified_writes` view — **better visible than pretending it was verified**.
 
@@ -342,21 +349,23 @@ Other repos' tests:
 | ZebraRAG | 103 passed | `zebra_rag_test` DB + deterministic stand-in vectors (`PG_SERVER=127.0.0.1:15432`) |
 | ZebraGateway | 57 Tests / 194 cases (incl. sub-cases) | self-registers a fake sql driver in-test |
 | ZebraCICD | 59 Tests / 245 cases (incl. sub-cases) | DryRun + deliberately-failing connections, no real cluster |
+| ZebraJob | 35 passed | cron parser, risk headcount, approval routing, parallel step groups & transient retries |
 
 ## 🛠️ Common Commands
 
 ```bash
-python tools/extract_routes.py     # re-extract route contract (run when source changes)
-python tools/check_contracts.py    # validate contract: drift, missing permission points, risk conflicts
-python tools/gen_verify_all.py     # generate verify rules by path shape
-python tools/introspect_lists.py   # probe real endpoints for fields (don't guess field names)
-python mcp_server/smoke_test.py    # MCP protocol + real tool-call self-test
-python mcp_server/rag_tool_check.py# verify just the rag_query tool
+python scripts/extract_routes.py .. contracts/routes_actual.yaml # re-extract route contract (run when source changes)
+python contracts/check_contracts.py                              # validate contract: drift, missing permission points, risk conflicts
+python tools/gen_catalog.py                                      # generate tools/catalog.yaml
+python tools/gen_verify_all.py                                   # generate verify rules by path shape (--check for coverage)
+python tools/introspect_lists.py                                 # probe real endpoints for fields (don't guess field names)
+python mcp_server/smoke_test.py                                  # MCP protocol + real tool-call self-test
+python mcp_server/rag_tool_check.py                              # verify just the rag_query tool
 
-python deploy/scripts/rebuild-embeddings.py    # full rebuild after changing embedding model (dry-run default, --apply to execute)
-python deploy/scripts/kb_corpus.py            # load eval corpus (idempotent)
-python deploy/scripts/kb-eval.py --run        # run RAG eval (64 cases)
-python deploy/scripts/check-settings-keys.py  # config consistency
+python deploy/scripts/rebuild-embeddings.py                      # full rebuild after changing embedding model (dry-run default, --apply to execute)
+python deploy/scripts/kb_corpus.py                              # load eval corpus (idempotent)
+python deploy/scripts/kb-eval.py --run                          # run RAG eval (64 cases)
+python deploy/scripts/check-settings-keys.py                    # bidirectional config consistency check
 ```
 
 ## 🔌 External MCP Servers
@@ -378,16 +387,16 @@ Verified against the third-party `@modelcontextprotocol/server-filesystem` (stdi
 
 ## 📌 Known Limitations
 
-- **Destructive actions not exposed to the model**: write mode only opens read / write.
+- **Destructive actions not exposed to the model**: write mode only opens `read` / `write`.
 - **Write bookkeeping is not a DB transaction**: two-phase + reconciliation view done, but the interrupt window can still leave "value changed, result not recorded".
 - **Streaming Q&A records no usage**: `agent_llm_call` only stats one-shot endpoints; streaming-call tokens / cost aren't captured.
 - **Changing embedding model requires a full rebuild**: there's now a 409 block + `/health` consistency check, but retrieval is unreliable during rebuild; changing dimension also requires altering the `vector(N)` column.
 - **MMR off by default**: turning it on drops Recall (100%→98%), see the eval table.
-- **Permission cache 300s**: no proactive cache clear after permission changes.
+- **Permission cache 300s**: permission edits take up to one TTL to propagate fully.
 - **Platform-level resources aren't project-isolated**: templates, environments, K8s clusters, Git servers, image registries, audit logs are globally visible (subject to function points).
-- **38 weak + 9 untagged-strength rules**: an endpoint answering doesn't mean the result is right.
-- **No eval of real model behaviour distribution**: multi tool_call, fabricated tool names, not-continuing-from-results lack stats.
-- **Limited CI coverage**: `.gitlab-ci.yml` runs only the unit subset needing no live stack (against a throwaway PostgreSQL); write / RAG / Xiaoma chains still rely on local `check-all.py` / `daily-check.py`.
+- **66 weak rules remain out of 126 generated baseline rules** (`strong 47 / medium 13 / weak 66`): HTTP 2xx alone doesn't prove business correctness; convergence continues.
+- **No eval of real model behaviour distribution**: multi `tool_call`, fabricated tool names, not-continuing-from-results lack task-level regression stats.
+- **CI scope**: GitHub Actions CI runs unit tests and contract checks without a live stack; full write / RAG / Xiaoma chains are verified via local `check-all.py` / `daily-check.py` or `demo/verify.sh` (13 assertion sections).
 - **The local model stub is not a real model**: bag-of-words embeddings, excerpted answers — only for pipeline verification.
 
 More itemised defects in [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md).
@@ -398,16 +407,21 @@ More itemised defects in [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md).
 
 ## 🔗 Related Repositories
 
-Private GitLab (ZebraOps group):
+GitHub [`ZebraOps`](https://github.com/ZebraOps) organization (all 11 public repositories, Apache-2.0):
 
 | Repo | Role |
 |---|---|
-| [zebra-admin](https://github.com/ZebraOps/zebra-admin) | frontend console |
-| [zebra-gateway](https://github.com/ZebraOps/zebra-gateway) | gateway (auth + reverse proxy) |
-| [zebra-rbac](https://github.com/ZebraOps/zebra-rbac) | identity & permissions |
-| [zebra-cicd](https://github.com/ZebraOps/zebra-cicd) | release / K8s |
-| [zebra-rag](https://github.com/ZebraOps/zebra-rag) | knowledge base |
-| [zebra-agent](https://github.com/ZebraOps/zebra-agent) | this repo |
+| [zebraops](https://github.com/ZebraOps/zebraops) | project front door, platform docs & synced demo stack |
+| [zebra-demo](https://github.com/ZebraOps/zebra-demo) | one-command demo stack source (13 containers / seed / 13-section acceptance) |
+| [zebra-admin](https://github.com/ZebraOps/zebra-admin) | frontend operations console |
+| [zebra-gateway](https://github.com/ZebraOps/zebra-gateway) | API gateway (JWT auth + dynamic routes + reverse proxy) |
+| [zebra-rbac](https://github.com/ZebraOps/zebra-rbac) | identity & permissions centre |
+| [zebra-cicd](https://github.com/ZebraOps/zebra-cicd) | release centre & K8s infrastructure |
+| [zebra-rag](https://github.com/ZebraOps/zebra-rag) | knowledge base & hybrid retrieval |
+| [zebra-agent](https://github.com/ZebraOps/zebra-agent) | AI layer: control plane, MCP tool surface, Xiaoma assistant (this repo) |
+| [zebra-alert](https://github.com/ZebraOps/zebra-alert) | alert intake, noise control, on-call & incident aggregation |
+| [zebra-job](https://github.com/ZebraOps/zebra-job) | scheduler kernel, multi-step orchestration & multi-person approvals |
+| [zebra-web](https://github.com/ZebraOps/zebra-web) | public website & system docs (Cloudflare Workers static multi-page) |
 
 ## 📄 License
 

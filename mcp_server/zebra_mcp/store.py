@@ -69,6 +69,7 @@ class Store:
         # 小马会把「同一次对话」的 trace_id 传进来，让 llm_call 与 tool_call 能 join；
         # MCP server 不传，就自己造一个。
         self._trace_id: str | None = trace_id
+        self._trace_ready: bool = False
         self.session_id: int | None = None        # 小马对话时会设，审批单要记下来（批准后可自动续跑）
         self._step = 0
         self._dsn = dsn()
@@ -76,28 +77,45 @@ class Store:
             try:
                 self._conn = psycopg2.connect(self._dsn, connect_timeout=5)
                 self._conn.autocommit = True
-                if self._trace_id:
-                    # 外部给了 trace_id（小马）：要自己补一行 agent_trace，
-                    # 否则 agent_tool_call.trace_id 的外键会挂空。
-                    self.open_trace(agent_identity=self.actor.split(":")[0])
-                else:
-                    self._ensure_trace()
             except Exception as exc:                     # noqa: BLE001
                 print(f"[zebra-mcp] PG 不可用，审计退化为 JSONL：{exc}", flush=True)
                 self._conn = None
 
+    def close(self) -> None:
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            except Exception:                            # noqa: BLE001
+                pass
+            self._conn = None
+
+    def __enter__(self) -> "Store":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
     # ---------- trace ----------
     def _ensure_trace(self) -> None:
+        """惰性创建 agent_trace：仅在真正写 agent_tool_call / agent_approval 前落库，
+        避免 /health 探针或纯只读查询刷出大量孤儿 trace。"""
+        if self._trace_ready or not self._conn:
+            return
         if self._trace_id:
+            self.open_trace(session_id=self.session_id,
+                            agent_identity=(self.actor.split(":")[0] or "zebra-mcp"))
             return
         self._trace_id = f"mcp-{uuid.uuid4().hex[:12]}"
         with self._conn.cursor() as cur:
             cur.execute(
                 """INSERT INTO agent_trace (trace_id, session_id, actor_open_id, agent_identity, goal, status)
-                   VALUES (%s, %s, %s, %s, %s, 'running')""",
-                (self._trace_id, self._trace_id, self.actor, "zebra-mcp",
-                 "MCP 工具会话（每次 server 启动一条 trace，便于把同一进程的调用串起来）"),
+                   VALUES (%s, %s, %s, %s, %s, 'running')
+                   ON CONFLICT (trace_id) DO NOTHING""",
+                (self._trace_id, str(self.session_id) if self.session_id else self._trace_id,
+                 self.actor, "zebra-mcp",
+                 "MCP 工具会话（每次会话惰性创建一条 trace，便于把同一进程的调用串起来）"),
             )
+        self._trace_ready = True
 
     def open_trace(self, *, session_id: int | None = None, agent_identity: str = "xiaoma",
                    goal: str = "") -> str:
@@ -115,6 +133,7 @@ class Store:
                         (self._trace_id, str(session_id) if session_id else self._trace_id,
                          self.actor, agent_identity, goal[:200]),
                     )
+                self._trace_ready = True
             except Exception as exc:                 # noqa: BLE001 - trace 写失败不阻断对话
                 print(f"[store] 开 trace 失败：{exc}", flush=True)
         return self._trace_id
@@ -129,6 +148,8 @@ class Store:
                  approved_by: str | None = None, approval_id: int | None = None,
                  verify_status: str | None = None, error: str | None = None,
                  rollback_of: int | None = None) -> None:
+        if self.available:
+            self._ensure_trace()
         record = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "trace_id": self._trace_id,
@@ -170,6 +191,7 @@ class Store:
         数据库里仍留着「这个写可能已经生效」的证据，能对上账。"""
         if not self.available:
             raise RuntimeError("PG 不可用：记账不可用，写操作一律拒绝")
+        self._ensure_trace()
         self._step += 1
         with self._conn.cursor() as cur:
             cur.execute(
@@ -247,6 +269,7 @@ class Store:
                         pre_state: dict | None = None, origin: str = "human") -> int:
         if not self.available:
             raise RuntimeError("PG 不可用，无法创建审批单；写操作一律拒绝")
+        self._ensure_trace()
         with self._conn.cursor() as cur:
             cur.execute(
                 """INSERT INTO agent_approval (tool, action, perm, risk, args, args_digest, requested_by,
@@ -299,6 +322,17 @@ class Store:
             cur.execute(
                 """UPDATE agent_approval SET status='rolled_back', rolled_back_at=now(),
                           rollback_result=%s, rollback_error=%s
+                   WHERE id=%s""",
+                (json.dumps(result, ensure_ascii=False), error, approval_id),
+            )
+
+    def record_rollback_failure(self, approval_id: int, *, result: Any, error: str) -> None:
+        """回滚失败：记录失败原因但不修改 status（保持 executed），允许修复后人工重试回滚。"""
+        if not self.available:
+            return
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """UPDATE agent_approval SET rollback_result=%s, rollback_error=%s
                    WHERE id=%s""",
                 (json.dumps(result, ensure_ascii=False), error, approval_id),
             )
