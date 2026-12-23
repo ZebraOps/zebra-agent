@@ -17,6 +17,12 @@ import time
 import urllib.error
 import urllib.request
 
+# 如果这个脚本是从 Hermes 网关（它跑在 python 3.14 上，PYTHONPATH 指向自己的
+# site-packages）转调过来的，子进程会继承那个 PYTHONPATH，3.11 的 .venv-mcp 会加载到
+# 不兼容 ABI 的 pydantic_core（报 cannot import name 'ArgsKwargs'）。先清干净。
+for _k in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "VIRTUAL_ENV_PROMPT"):
+    os.environ.pop(_k, None)
+
 AGENT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHECK_ALL = os.path.join(AGENT, "deploy", "scripts", "check-all.py")
 LIVE_VERIFY = os.path.join(AGENT, "deploy", "scripts", "verify-rules-live.py")
