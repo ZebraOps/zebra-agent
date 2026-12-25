@@ -1,92 +1,92 @@
-# zebra-mcp · ZebraOps 的 agent 工具面
+# zebra-mcp · ZebraOps 的 Agent 工具面
 
-把契约（168 条路由 / 155 权限点）收敛成 **24 个工具 / 159 个动作**，以 MCP server 形式暴露给 AI Agent。
-所有调用都经过网关（`/rbac` `/cicd` `/admin`），等价于当前登录用户的操作。
+把跨服务路由契约（`contracts/routes_actual.yaml`，287 条业务路由）收敛成 **46 个契约工具 / 270 个动作**，加上 **4 个控制面工具** 与 **1 个知识库工具 `rag_query`**，共 **51 个 MCP 工具** 暴露给小马与外部 MCP 客户端。
+所有业务调用都经过网关（`/rbac` `/cicd` `/rag` `/alert` `/job` `/admin`），携带发起人 JWT，权限等价于当前登录用户。
 
 ## 组成
 
 | 文件 | 作用 |
 |---|---|
-| `tools/gen_catalog.py` | 从 `contracts/routes_actual.yaml` 生成 `tools/catalog.yaml`（分组、排除、风险聚合、gateway 路径换算） |
-| `tools/catalog.yaml` | 工具目录（提交进仓库，供 CI 校验漂移） |
-| `mcp_server/zebra_mcp/server.py` | MCP server 实现（动态注册工具、鉴权、审计） |
-| `mcp_server/smoke_test.py` | 裸 JSON-RPC 端到端自测：握手 → 列表 → 真实调用 |
+| `scripts/extract_routes.py` | 从各后端仓库源码抽取真实路由清单 → `contracts/routes_actual.yaml` |
+| `tools/gen_catalog.py` | 从 `contracts/routes_actual.yaml` 生成 `tools/catalog.yaml`（资源分组、排除、风险聚合、网关路径换算） |
+| `tools/catalog.yaml` | 契约工具目录（46 个工具 / 270 个动作，入库供契约漂移检查） |
+| `mcp_server/zebra_mcp/server.py` | MCP server 实现（动态注册工具、on-behalf-of 鉴权、审批门禁、两阶段审计与 Verify） |
+| `mcp_server/zebra_mcp/control_tools.py` | 4 个控制面工具（`incident_list` / `incident_open` / `incident_advance` / `approval_list`） |
+| `mcp_server/zebra_mcp/knowledge_tools.py` | `rag_query` 知识库检索问答工具 |
+| `mcp_server/smoke_test.py` | JSON-RPC 端到端自测：握手 → 工具列表 → 真实调用 |
+| `mcp_server/rag_tool_check.py` | 单独验证 `rag_query` 工具链路 |
 
 ## 收敛规则
 
-1. **粒度跟资源走**：工具名 `{服务}_{资源}`（如 `rbac_users`），动作用 `action` 参数表达
-2. **动作 id 唯一**：同一资源下重复的 action 用路径尾段区分（`get_one` / `get_job` / `get_roles`）
-3. **排除三类**：swagger / docs / health；`login` 不是资源，不生成工具
-4. **风险取最高**：工具带 `risk_max`，单个动作仍各自标注 `read/write/destructive`
+1. **粒度跟资源走**：工具名 `{服务}_{资源}`（如 `rbac_users`），动作用 `action` 参数表达；K8s 路径额外按 `/clusters/{id}/<sub>` 拆成 `cicd_k8s_pods` / `cicd_k8s_workloads` 等 15 个精细子工具。
+2. **动作 ID 唯一**：同一资源下重复的动作按路径尾段区分（如 `get_one` / `get_job` / `get_roles`）。
+3. **排除模型不可直调的端点**：`/terminal`（WebSocket）、`/download`（tar 流）、`/upload`（multipart）、swagger / health / 登录及内部端点共 17 条不生成工具。
+4. **风险分级**：工具带 `risk_max`，单个动作各自标注 `read` / `write` / `destructive`。
 
-实测收敛结果：`168 路由 → 排除 9 → 159 个动作 / 24 个工具`（read 64 / write 63 / destructive 32）。
+当前收敛结果：`287 条业务路由 → 排除 17 条 → 270 个动作 / 46 个契约工具`（`read 126 / write 107 / destructive 37`；按工具 `risk_max` 计：纯只读 13 个、含写 8 个、含高危 25 个）。
 
 ## 运行
 
 ```bash
-# 依赖（独立 venv，避免污染其他服务）
-uv venv F:/code/.venv-mcp --python 3.11
-uv pip install "mcp<2" httpx pyyaml --python F:/code/.venv-mcp/Scripts/python.exe
+# 依赖（建议在独立虚拟环境中安装）
+python -m venv .venv-agent
+# Windows: .venv-agent\Scripts\pip install -r deploy/ci/requirements-test.txt "mcp<2" httpx pyyaml
+# Linux/macOS: .venv-agent/bin/pip install -r deploy/ci/requirements-test.txt "mcp<2" httpx pyyaml
 
-# 生成/校验目录
+# 生成 / 校验工具目录（从仓库根执行）
 python tools/gen_catalog.py
-python tools/gen_catalog.py --check     # CI 用，漂移则退出 1
+python tools/gen_catalog.py --check     # 漂移检查，不一致则退出 1
 
-# 自测（会真实调用网关）
-F:/code/.venv-mcp/Scripts/python.exe mcp_server/smoke_test.py
+# 端到端自测（需本地网关与后端已启动）
+python mcp_server/smoke_test.py
+python mcp_server/rag_tool_check.py
 ```
 
 ## 关键设计决定
 
-- **写操作默认关闭**：只有 `ZEBRA_ALLOW_WRITE=1` 才暴露 write 动作；`destructive` 在 v1 永远不暴露。
-- **不自己管权限**：server 只负责带 token 调网关，授权由 Gateway + RBAC 决定（on-behalf-of）。
-- **审计落盘**：每次调用写一条 `logs/tool_calls.jsonl`（时间、工具、action、权限点、风险、HTTP 状态、耗时），后续接 `agent_tool_call` 表。
-- **兼容 mcp 1.x / 2.x**：2.x 把 `FastMCP` 改名 `MCPServer` 且构造参数不同，代码里做了双栈适配。
+- **写操作默认关闭**：默认仅暴露 `read` 动作；显式开启写模式且 `feature.agent.write_enabled=true` 时才暴露 `write` 动作；`destructive` 动作与 `approval_decide` 永远不暴露给模型。
+- **不自建第二套权限**：server 只负责携带发起人 token 调网关，功能点与资源级授权统一由 Gateway + RBAC 判定。
+- **数据库两阶段审计 + 文件兜底**：写操作执行前先在 `agent_tool_call` 预记账（同时保留 `logs/tool_calls.jsonl` 日志），执行与 Verify 完成后回写终态；若进程中途崩溃，由 `v_orphan_writes` 视图显式暴露孤儿写操作。
+- **兼容 `mcp` 1.x / 2.x**：对 `FastMCP` / `MCPServer` 构造参数差异做了双栈适配。
 
 ## 写操作的治理链路
 
+```text
+dry_run=true                → 只回 would_call 预览与风险信息，不落审批、不执行
+不带 approval_id            → 采集执行前快照 pre_state，建审批单（agent_approval），返回 pending_approval
+人工审批                    → 控制台 /agent/approvals（或对话卡片内联批准）或 approval_cli：<operator>
+带 approval_id 再调         → 校验 tool/action/参数指纹/审批状态 → 执行 → 回写 executed
+执行后自动 Verify           → 按三层 verify_rules 回查业务状态，写 verify_status
 ```
-dry_run=true                → 只回 would_call，不落审批、不执行
-不带 approval_id            → 建审批单（agent_approval），返回 pending_approval
-审批：python -m zebra_mcp.approval_cli approve <id> --by <人>
-带 approval_id 再调         → 校验 tool/action/参数指纹/状态 → 执行 → 回写 executed
-执行后自动 Verify           → 按 tools/verify_rules.yaml 回查，写 verify_status
-```
 
-Verify 规则：`tools/verify_rules.yaml`（手写，4 条）+ `tools/verify_rules.auto.yaml`
-（`tools/gen_verify_rules.py` 生成，11 条 `update→get_one`），共覆盖 15/63 个写动作。
+Verify 规则覆盖全部 **144 个非只读动作**（未覆盖 **0**）：
+- `tools/verify_rules.yaml`：56 条手写高优先级强断言规则；
+- `tools/verify_rules.auto.yaml`：18 条按创建返回 `id` 自动回查规则；
+- `tools/verify_rules.generated.yaml`：126 条按路径形状生成的基线规则（`strong 47 / medium 13 / weak 66`），加 18 条显式标注原因的不可验证动作 = 144；三层合并去重后运行时共 **131 条有效验证规则**。
 
-参数提示：`tools/enrich_schema.py` 从在线 API 文档抽字段名，写进 `tools/schema_hints.yaml`，
-server 会把它拼进工具描述（模型据此知道某个 action 该带哪些字段）。
-当前覆盖 85/159 个动作（53%）——CICD 的 `/swagger/doc.json` 返回 500，暂无法抽取。
-
-## incident 状态机（P2）
+## Incident 状态机
 
 ```bash
-python -m zebra_mcp.incident_cli new "订单服务 5xx 升高" --severity high --by 陈文明 --symptom "..."
-python -m zebra_mcp.incident_cli advance <id> hypothesize --by 陈文明 --hypothesis "..."
-python -m zebra_mcp.incident_cli advance <id> plan --by 陈文明 --plan-file plan.json
-python -m zebra_mcp.incident_cli advance <id> awaiting_approval --by 陈文明 --approval-id 8
-python -m zebra_mcp.incident_cli advance <id> acting --by 陈文明 --tool-call-ids 14
-python -m zebra_mcp.incident_cli advance <id> verifying --by 陈文明 --verify-file verify.json
-python -m zebra_mcp.incident_cli advance <id> closed --by 陈文明 --note "..."
+python -m zebra_mcp.incident_cli new "订单服务 5xx 升高" --severity high --by <operator> --symptom "..."
+python -m zebra_mcp.incident_cli advance <id> hypothesize --by <operator> --hypothesis "..."
+python -m zebra_mcp.incident_cli advance <id> plan --by <operator> --plan-file plan.json
+python -m zebra_mcp.incident_cli advance <id> awaiting_approval --by <operator> --approval-id 8
+python -m zebra_mcp.incident_cli advance <id> acting --by <operator> --tool-call-ids 14
+python -m zebra_mcp.incident_cli advance <id> verifying --by <operator> --verify-file verify.json
+python -m zebra_mcp.incident_cli advance <id> closed --by <operator> --note "..."
 ```
 
-状态机强约束：非法迁移拒绝、缺必填字段拒绝、审批未批准不能进 acting。
-每个迁移写一条 `agent_incident_event`，`v_incident_timeline` 就是回放页的数据源。
+状态机强约束：非法迁移拒绝、缺必填字段拒绝、审批未批准不能进入 `acting`。每次迁移写一条 `agent_incident_event`，`v_incident_timeline` 即审计回放页数据源。
 
 ## 回滚
 
 ```bash
-python -m zebra_mcp.rollback_cli <approval_id> --by <人> [--dry-run]
+python -m zebra_mcp.rollback_cli <approval_id> --by <operator> [--dry-run]
 ```
 
-依据审批单里的 `pre_state`（执行前快照）。只支持 PUT/PATCH 类动作：
-`create` 需要 delete 补偿（destructive 未开放），`delete` 没有快照无法恢复。
-回滚会在 `agent_tool_call` 里留一行，`rollback_of` 指向被回滚的那次执行。
+依据审批单保存的 `pre_state`（执行前快照）回放恢复，适用于 `PUT` / `PATCH` 更新类动作；回滚调用同样写入 `agent_tool_call`，并通过 `rollback_of` 指向原执行记录。
 
-## 已知问题
+## 当前边界
 
-1. `GET /api/users/{user_id}` **上游 500** —— ZebraRBAC 的响应模型（`user_id/superuser/status/ctime`）与返回对象不匹配（`ResponseValidationError`）。这是被测系统的真实缺陷，工具层如实上报 `http_status: 500`。
-2. 参数校验目前靠 `params` / `query` / `body` 三个自由对象，下一步应按 OpenAPI 生成 JSON Schema。
-3. Verify 规则 15 条（4 手写 + 11 自动），覆盖 15/63 个写动作；其余仍记为未验证。
+1. 生成器基线规则中仍有 66 条 `weak` 级别断言（仅校验 HTTP 2xx），仍在持续向具体字段 `strong` 断言收敛。
+2. `create` 类动作的逆操作属于 `destructive` 删除，默认不自动开放，需人工处置或走专门预案。

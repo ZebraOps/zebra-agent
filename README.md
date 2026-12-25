@@ -102,19 +102,21 @@ ZebraAgent/
 ## 🚀 快速开始（本地全栈）
 
 ```powershell
-# 依赖：Docker Desktop、Python 3.11、kind（K8s 演练用）、Node 18+
-# 1) 基础设施
-docker compose -f deploy/docker-compose.infra.yml up -d     # PG(15432) + Redis + Jenkins + registry
-docker compose -f deploy/docker-compose.services.yml up -d  # gateway / cicd
+# 依赖：Docker Desktop、Python 3.11+、kind（K8s 演练用）、Node 18+
+# 前提：其余平台仓库（ZebraGateway / ZebraRBAC / ZebraCICD / ZebraRAG / ZebraAlert / ZebraJob / ZebraAdmin）
+#       克隆在同一目录下，并通过 ZEBRAOPS_ROOT 指定该目录（默认 F:/code/zebraops）
 
-# 2) 平台服务（一条命令起全部，自动注入 stack.env）
+# 1) 初始化本地环境变量（首次克隆必做，否则 PG_SERVER 会回退到默认地址）
+Copy-Item deploy/.env.example deploy/.env
+Copy-Item deploy/local/stack.env.example deploy/local/stack.env
+
+# 2) 一条命令拉起全栈（自动拉起 Docker 基础设施/网关/CICD、Python 微服务与前端 Vite :4120）
+$env:ZEBRAOPS_ROOT = "F:/code/zebraops"      # 按实际父目录修改
+$env:ZEBRAAGENT_ROOT = (Get-Location).Path
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/start-all.ps1
-
-# 3) 前端
-cd ../zebra-admin && pnpm dev                  # :4120
 ```
 
-冷启动停止：`deploy/local/stop-all.ps1`。`start-all.ps1` 会等每个端口真的监听上再报成功，全程约 40–45 秒。
+若只需单独跳过容器或前端，可加 `-SkipDocker` 或 `-SkipFrontend`；冷启动停止：`deploy/local/stop-all.ps1`。`start-all.ps1` 会等每个端口真的监听上再报成功，全程约 40–45 秒。
 
 > `agent_api` 必须**从仓库根**用 `-m uvicorn agent_api.app:app` 启动；在 `agent_api/` 目录里用 `app:app` 会报 `attempted relative import with no known parent package`。
 
@@ -196,9 +198,9 @@ rag_query(question: "重启服务的步骤是什么", collection_ids?: number[],
 
 *部署：RAG 是 4124 独立进程，网关 4121 走 `/rag` 反代；模型全走百炼，配置从 platform_config 30 秒热拉*
 
-> 四张图的源文件在 `docs/diagrams/rag/`（SeeCode JSON），节点到代码的对应表见 [`docs/RAG-ARCHITECTURE.md`](docs/RAG-ARCHITECTURE.md)。
+> 四张图（`d1-ingest` / `d2-retrieval` / `d3-generation` / `d4-deployment`，本文嵌入其中三张）的源文件在 `docs/diagrams/rag/`（SeeCode JSON），节点到代码的对应表见 [`docs/RAG-ARCHITECTURE.md`](docs/RAG-ARCHITECTURE.md)。
 
-### 接口（ZebraRAG 共 28 条业务接口，总路由 31 条）
+### 接口（ZebraRAG 共 28 条 `/api` 业务接口）
 
 ```text
 GET / POST / PUT / DELETE  /api/collections · /api/collections/{id}
@@ -210,7 +212,7 @@ POST /api/query · /api/query/stream     # 一次性问答 / SSE 流式问答（
 GET  /api/search · /api/queries         # 召回调试（只检索不调 LLM）与问答审计历史
 ```
 
-（OpenAPI 总路由共 31 条，含 `/`、`/health`、`/metrics` 等非业务端点。）
+（另含 `/`、`/health`、`/api/health`、`/metrics` 等探活与指标端点。）
 
 > 前端**不能用 axios 读流**（它不做流式读取），必须 `fetch + ReadableStream` 手工解 SSE。
 
@@ -223,7 +225,7 @@ GET  /api/search · /api/queries         # 召回调试（只检索不调 LLM）
 | 模型与向量 | 7 | `rag.llm.endpoint` / `model` / `api_key`（只写不读）、`rag.embedding.{api_base,model,dim}`、`rag.rerank.model` | RAG、小马 |
 | 检索与答案 | 6 | `rag.rerank.enabled` / `rag.min_score` / `rag.top_k` / `rag.llm.{temperature,max_tokens}` / `rag.rate_limit.query_per_min` | RAG |
 | 入库与切片 | 6 | `rag.chunk_size` / `chunk_overlap` / `rag.upload.{max_mb,max_zip_entries}` / `rag.version_keep` / `rag.rate_limit.ingest_per_hour` | RAG |
-| 发布策略 | 3 | `cicd.deploy.max_batch_size`、`cicd.approval.timeout_minutes`、`cicd.task.stale_timeout_minutes`（**需重启**） | CICD |
+| 发布策略 | 3 | `cicd.deploy.max_batch_size`、`cicd.approval.timeout_minutes`、`cicd.task.stale_timeout_minutes`（每 10 分钟巡检动态读取） | CICD |
 | 通知 | 3 | `cicd.notify.feishu_webhook` / `feishu_secret`（只写不读）/ `on_finish` | CICD |
 | 权限与会话 | 2 | `rbac.password.min_length` / `rbac.access_token_expire_minutes` | RBAC |
 | 功能开关 | 3 | `feature.agent.write_enabled` / `feature.deploy.auto_rollback_default` / `feature.rag.enabled` | 小马、CICD、RAG |
@@ -258,7 +260,8 @@ GET  /api/search · /api/queries         # 召回调试（只检索不调 LLM）
 后端加了接口但没走这三步，模型就永远看不到它：
 
 ```bash
-python scripts/extract_routes.py .. contracts/routes_actual.yaml
+# 第一个参数为包含 ZebraRBAC / ZebraCICD / ZebraRAG 等仓库的父目录（如 ../zebraops）
+python scripts/extract_routes.py <zebraops_root> contracts/routes_actual.yaml
 python tools/gen_catalog.py                     # 生成 tools/catalog.yaml
 curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Bearer ***"
 ```
@@ -346,7 +349,7 @@ ZebraAlert 的 `/alert/api/ingest/alertmanager`，**不装第二套告警路由*
 ## 🧪 测试
 
 ```bash
-# 从仓库根启动
+# 从仓库根启动（119 个用例）
 python -m pytest tests -q
 ```
 
@@ -356,16 +359,17 @@ python -m pytest tests -q
 
 | 仓库 | 用例 | 说明 |
 |---|---|---|
-| ZebraRBAC | 93 passed（2 xfail） | 建独立的 `zebra_rbac_test` 库 |
-| ZebraRAG | 103 passed | 建 `zebra_rag_test` 库 + 确定性替身向量（`PG_SERVER=127.0.0.1:15432`） |
-| ZebraGateway | 57 Test / 194 个用例（含子用例） | 测试内自注册假 sql 驱动 |
-| ZebraCICD | 59 Test / 245 个用例（含子用例） | DryRun + 必失败连接，不碰真集群 |
+| ZebraRBAC | 122 个测试函数（8 个测试文件） | 建独立的 `zebra_rbac_test` 库 |
+| ZebraRAG | 118 passed | 建 `zebra_rag_test` 库 + 确定性替身向量（`PG_SERVER=127.0.0.1:15432`） |
+| ZebraGateway | 90 个 `Test*` 函数（17 个文件 / 11 个包） | 测试内自注册假 sql 驱动 |
+| ZebraCICD | 175 个 `Test*` 函数（50 个文件 / 9 个包） | DryRun + 必失败连接，不碰真集群 |
+| ZebraAlert | 74 passed（离线单测）+ 21 项活栈验收 | 归一、去重、抑制、值班、升级、事件聚合与 CloudEvents |
 | ZebraJob | 35 passed | cron 解析、风险定档、审批路由、并发组与瞬时错误重试 |
 
 ## 🛠️ 常用命令
 
 ```bash
-python scripts/extract_routes.py .. contracts/routes_actual.yaml # 重新抽取路由契约（源码改了就跑）
+python scripts/extract_routes.py <zebraops_root> contracts/routes_actual.yaml # 重新抽取路由契约（源码改了就跑）
 python contracts/check_contracts.py                              # 校验契约：漂移、缺权限点、风险冲突
 python tools/gen_catalog.py                                      # 生成 tools/catalog.yaml
 python tools/gen_verify_all.py                                   # 按路径形状生成验证规则（--check 校验覆盖）
@@ -400,14 +404,14 @@ python deploy/scripts/check-settings-keys.py                    # 配置项双�
 
 - **destructive 动作不暴露给模型**：写模式只放开 `read` / `write`。
 - **写-记账不是数据库事务**：已做两阶段 + 对账视图，中断窗口内仍可能「值改了、结果没补」。
-- **流式问答不落 usage**：`agent_llm_call` 只统计一次性接口，流式调用的 token / 费用记不到。
+- **控制面流式问答不落 `agent_llm_call`**：RAG 流式问答虽已将 token 写入 `zebra_rag.query_history`，但控制面计费表 `agent_llm_call` 目前只统计小马与非流式调用。
 - **换 embedding 模型要全量重建**：现在有 409 拦截 + `/health` 一致性检查，但重建期间检索不可信；换不同维度还要改 `vector(N)` 列。
 - **MMR 默认关闭**：开了会掉 Recall（100%→98%），见评测表。
 - **权限缓存 300 秒**：改权限后最长一个 TTL 才全部生效。
 - **平台级资源不做项目隔离**：模板、环境、K8s 集群、Git 服务器、镜像仓库、审计日志全局可见（取决于功能点）。
 - **生成器基线 126 条验证规则中仍有 66 条 weak**（strong 47 / medium 13）：接口返回 2xx 不等于业务状态对了，仍在继续向 strong 收敛。
 - **真实模型行为分布缺评测**：多 `tool_call`、编造工具名、不按结果继续等缺任务级回归统计。
-- **CI 覆盖边界**：GitHub Actions CI 运行无需活栈的单测与契约检查；完整写操作 / RAG / 小马链路仍靠本地 `check-all.py` / `daily-check.py` 或演示栈 `demo/verify.sh`（13 段断言）验证。
+- **CI 覆盖边界**：门面与演示栈仓（`zebraops` / `zebra-demo`）的 GitHub Actions CI 做静态与编排自检，本仓通过 `deploy/scripts/ci-local.sh` 与 pre-push 钩子跑无需活栈的单测与契约检查；完整写操作 / RAG / 小马链路仍靠本地 `check-all.py` / `daily-check.py` 或演示栈 `demo/verify.sh`（13 段断言）验证。
 - **本地模型桩不是真模型**：向量是词袋哈希，答案是把检索内容摘出来，只用来验证链路。
 
 更多逐条缺陷见 [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md)。

@@ -13,10 +13,10 @@
 
 ## 怎么重新生成
 
-SeeCode 不在本仓库里（它是第三方技能），本机克隆在 `F:/code/vendor/SeeCode`：
+SeeCode 不在本仓库里（它是第三方技能，见 <https://github.com/Aryanutkarsh/SeeCode>），在本地克隆的 SeeCode 目录中执行：
 
 ```bash
-cd F:/code/vendor/SeeCode
+cd <path-to-SeeCode>
 SC="node skills/seecode/scripts/seecode.mjs"
 
 $SC render diagrams/zebra-architecture.json     # 改完 spec 先渲染，会报 W_ 警告

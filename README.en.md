@@ -102,19 +102,21 @@ ZebraAgent/
 ## 🚀 Quick Start (local full stack)
 
 ```powershell
-# Deps: Docker Desktop, Python 3.11, kind (for K8s drills), Node 18+
-# 1) Infrastructure
-docker compose -f deploy/docker-compose.infra.yml up -d     # PG(15432) + Redis + Jenkins + registry
-docker compose -f deploy/docker-compose.services.yml up -d  # gateway / cicd
+# Deps: Docker Desktop, Python 3.11+, kind (for K8s drills), Node 18+
+# Prerequisite: sibling platform repos (ZebraGateway / ZebraRBAC / ZebraCICD / ZebraRAG /
+#               ZebraAlert / ZebraJob / ZebraAdmin) cloned under one parent folder (ZEBRAOPS_ROOT)
 
-# 2) Platform services (one command, auto-injects stack.env)
+# 1) Initialize local env files from templates (mandatory on fresh clone)
+Copy-Item deploy/.env.example deploy/.env
+Copy-Item deploy/local/stack.env.example deploy/local/stack.env
+
+# 2) Bring up the full stack in one command (starts Docker infra/gateway/cicd, Python services, and Vite :4120)
+$env:ZEBRAOPS_ROOT = "F:/code/zebraops"      # adjust to your parent directory
+$env:ZEBRAAGENT_ROOT = (Get-Location).Path
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/start-all.ps1
-
-# 3) Frontend
-cd ../zebra-admin && pnpm dev                  # :4120
 ```
 
-Stop: `deploy/local/stop-all.ps1`. `start-all.ps1` waits until each port actually listens before reporting success, ~40–45 s total.
+Pass `-SkipDocker` or `-SkipFrontend` when needed. Stop: `deploy/local/stop-all.ps1`. `start-all.ps1` waits until each port actually listens before reporting success, ~40–45 s total.
 
 > `agent_api` must start **from the repo root** as `-m uvicorn agent_api.app:app`; running `app:app` from inside `agent_api/` fails with `attempted relative import with no known parent package`.
 
@@ -196,9 +198,9 @@ Metrics: Recall@5 / MRR@5 / refusal accuracy / false-refusal rate / citation rat
 
 *Deployment: RAG is a standalone process on 4124, gateway 4121 proxies `/rag`; models all via Bailian, config hot-pulled from platform_config every 30s*
 
-> Source files for the four diagrams are in `docs/diagrams/rag/` (SeeCode JSON); node-to-code mapping in [`docs/RAG-ARCHITECTURE.md`](docs/RAG-ARCHITECTURE.md).
+> Source files for the four diagrams (`d1-ingest`, `d2-retrieval`, `d3-generation`, `d4-deployment` — three embedded above) are in `docs/diagrams/rag/` (SeeCode JSON); node-to-code mapping in [`docs/RAG-ARCHITECTURE.md`](docs/RAG-ARCHITECTURE.md).
 
-### Endpoints (ZebraRAG: 28 business endpoints, 31 routes total)
+### Endpoints (ZebraRAG: 28 `/api` business endpoints)
 
 ```text
 GET / POST / PUT / DELETE  /api/collections · /api/collections/{id}
@@ -210,7 +212,7 @@ POST /api/query · /api/query/stream     # one-shot Q&A / SSE streaming (sources
 GET  /api/search · /api/queries         # recall debug (retrieval only, no LLM) & query audit history
 ```
 
-(31 routes in OpenAPI total, including `/`, `/health`, `/metrics`.)
+(Plus `/`, `/health`, `/api/health`, and `/metrics` probe and observability endpoints.)
 
 > The frontend **cannot read streams with axios** (it doesn't do streaming); use `fetch + ReadableStream` to parse SSE manually.
 
@@ -223,7 +225,7 @@ Control switches scattered across microservices are unified into `platform_confi
 | Model & vectors | 7 | `rag.llm.endpoint` / `model` / `api_key` (write-only), `rag.embedding.{api_base,model,dim}`, `rag.rerank.model` | RAG, Xiaoma |
 | Retrieval & answer | 6 | `rag.rerank.enabled` / `rag.min_score` / `rag.top_k` / `rag.llm.{temperature,max_tokens}` / `rag.rate_limit.query_per_min` | RAG |
 | Ingest & chunking | 6 | `rag.chunk_size` / `chunk_overlap` / `rag.upload.{max_mb,max_zip_entries}` / `rag.version_keep` / `rag.rate_limit.ingest_per_hour` | RAG |
-| Release policy | 3 | `cicd.deploy.max_batch_size`, `cicd.approval.timeout_minutes`, `cicd.task.stale_timeout_minutes` (**needs restart**) | CICD |
+| Release policy | 3 | `cicd.deploy.max_batch_size`, `cicd.approval.timeout_minutes`, `cicd.task.stale_timeout_minutes` (re-read every 10-min tick) | CICD |
 | Notifications | 3 | `cicd.notify.feishu_webhook` / `feishu_secret` (write-only) / `on_finish` | CICD |
 | Auth & session | 2 | `rbac.password.min_length` / `rbac.access_token_expire_minutes` | RBAC |
 | Feature flags | 3 | `feature.agent.write_enabled` / `feature.deploy.auto_rollback_default` / `feature.rag.enabled` | Xiaoma, CICD, RAG |
@@ -258,7 +260,8 @@ What Xiaoma / MCP can call is decided by `tools/catalog.yaml`, which is generate
 Add a backend endpoint without these three steps and the model will never see it:
 
 ```bash
-python scripts/extract_routes.py .. contracts/routes_actual.yaml
+# First arg is the parent directory holding ZebraRBAC / ZebraCICD / ZebraRAG, etc.
+python scripts/extract_routes.py <zebraops_root> contracts/routes_actual.yaml
 python tools/gen_catalog.py                     # generate tools/catalog.yaml
 curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Bearer ***"
 ```
@@ -332,10 +335,18 @@ Three calibration notes:
 | Table usage | uniform `ZProTable` usage |
 | Permission matrix | function-point permission assertion per endpoint |
 
+## 📈 Monitoring (Observability)
+
+Design lives in `docs/MONITORING-PLAN.md` and runs from `deploy/monitoring/` (VictoriaMetrics + Grafana + vmalert → ZebraAlert). Every platform service's `/metrics` is scraped by VM's built-in `promscrape`, and alerts route through ZebraAlert's `/alert/api/ingest/alertmanager` — **no second alerting router**.
+
+- Start: `docker compose -p zebramon -f deploy/monitoring/docker-compose.monitoring.yml --env-file deploy/.env up -d` + host-native `windows_exporter` (`127.0.0.1:9182`)
+- Dashboards: <http://127.0.0.1:3000> (`admin` / `GF_PASSWORD`, default demo password)
+- Rules: 17 alerting rules + 3 SLO recording rules; details in `deploy/monitoring/README.md`
+
 ## 🧪 Testing
 
 ```bash
-# from the repo root
+# from the repo root (119 tests)
 python -m pytest tests -q
 ```
 
@@ -345,16 +356,17 @@ Other repos' tests:
 
 | Repo | Cases | Notes |
 |---|---|---|
-| ZebraRBAC | 93 passed (2 xfail) | separate `zebra_rbac_test` DB |
-| ZebraRAG | 103 passed | `zebra_rag_test` DB + deterministic stand-in vectors (`PG_SERVER=127.0.0.1:15432`) |
-| ZebraGateway | 57 Tests / 194 cases (incl. sub-cases) | self-registers a fake sql driver in-test |
-| ZebraCICD | 59 Tests / 245 cases (incl. sub-cases) | DryRun + deliberately-failing connections, no real cluster |
+| ZebraRBAC | 122 test functions (8 files) | separate `zebra_rbac_test` DB |
+| ZebraRAG | 118 passed | `zebra_rag_test` DB + deterministic stand-in vectors (`PG_SERVER=127.0.0.1:15432`) |
+| ZebraGateway | 90 `Test*` functions (17 files / 11 packages) | self-registers a fake sql driver in-test |
+| ZebraCICD | 175 `Test*` functions (50 files / 9 packages) | DryRun + deliberately-failing connections, no real cluster |
+| ZebraAlert | 74 passed (offline) + 21 live acceptance checks | normalization, dedup, suppression, on-call, escalation, incidents & CloudEvents |
 | ZebraJob | 35 passed | cron parser, risk headcount, approval routing, parallel step groups & transient retries |
 
 ## 🛠️ Common Commands
 
 ```bash
-python scripts/extract_routes.py .. contracts/routes_actual.yaml # re-extract route contract (run when source changes)
+python scripts/extract_routes.py <zebraops_root> contracts/routes_actual.yaml # re-extract route contract (run when source changes)
 python contracts/check_contracts.py                              # validate contract: drift, missing permission points, risk conflicts
 python tools/gen_catalog.py                                      # generate tools/catalog.yaml
 python tools/gen_verify_all.py                                   # generate verify rules by path shape (--check for coverage)
@@ -389,14 +401,14 @@ Verified against the third-party `@modelcontextprotocol/server-filesystem` (stdi
 
 - **Destructive actions not exposed to the model**: write mode only opens `read` / `write`.
 - **Write bookkeeping is not a DB transaction**: two-phase + reconciliation view done, but the interrupt window can still leave "value changed, result not recorded".
-- **Streaming Q&A records no usage**: `agent_llm_call` only stats one-shot endpoints; streaming-call tokens / cost aren't captured.
+- **RAG streaming Q&A not written to `agent_llm_call`**: RAG `/api/query/stream` records tokens in `zebra_rag.query_history`, whereas the control-plane billing table `agent_llm_call` currently tracks Xiaoma and one-shot calls.
 - **Changing embedding model requires a full rebuild**: there's now a 409 block + `/health` consistency check, but retrieval is unreliable during rebuild; changing dimension also requires altering the `vector(N)` column.
 - **MMR off by default**: turning it on drops Recall (100%→98%), see the eval table.
 - **Permission cache 300s**: permission edits take up to one TTL to propagate fully.
 - **Platform-level resources aren't project-isolated**: templates, environments, K8s clusters, Git servers, image registries, audit logs are globally visible (subject to function points).
 - **66 weak rules remain out of 126 generated baseline rules** (`strong 47 / medium 13 / weak 66`): HTTP 2xx alone doesn't prove business correctness; convergence continues.
 - **No eval of real model behaviour distribution**: multi `tool_call`, fabricated tool names, not-continuing-from-results lack task-level regression stats.
-- **CI scope**: GitHub Actions CI runs unit tests and contract checks without a live stack; full write / RAG / Xiaoma chains are verified via local `check-all.py` / `daily-check.py` or `demo/verify.sh` (13 assertion sections).
+- **CI scope**: GitHub Actions CI in `zebraops` / `zebra-demo` validates static & compose checks, while this repo runs offline unit tests and contract checks via `deploy/scripts/ci-local.sh` and pre-push hooks; full write / RAG / Xiaoma chains are verified via local `check-all.py` / `daily-check.py` or `demo/verify.sh` (13 assertion sections).
 - **The local model stub is not a real model**: bag-of-words embeddings, excerpted answers — only for pipeline verification.
 
 More itemised defects in [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md).
