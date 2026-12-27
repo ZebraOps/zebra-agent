@@ -43,6 +43,15 @@ setup_metrics(app, "zebra-agent-api")
 app.include_router(settings_mod.router, prefix="/api")
 app.include_router(settings_mod.internal_router, prefix="/internal")
 
+
+@app.on_event("startup")
+def _start_deploy_guard() -> None:
+    try:
+        from . import deploy_guard
+        deploy_guard.start_background_watcher(AUDIT_LOG, Store)
+    except Exception:  # noqa: BLE001
+        pass
+
 def store_for(actor: str = "page") -> Store:
     s = Store(AUDIT_LOG, actor=actor)
     if not s.available:
@@ -60,6 +69,16 @@ def _actor_of(principal: Principal | None, fallback: str) -> str:
 
 
 # ---------------- 请求体 ----------------
+class IncidentFromAlertIn(BaseModel):
+    alert_incident_id: int | None = None
+    alert_id: int | None = None
+    title: str | None = None
+
+
+class PostmortemIn(BaseModel):
+    collection_id: int | None = None
+
+
 class IncidentCreate(BaseModel):
     title: str
     symptom: str
@@ -164,10 +183,13 @@ def list_incidents(
 
     cond = ("WHERE " + " AND ".join(where)) if where else ""
     with store_for() as s, s._conn.cursor() as cur:
+        from incidents import ensure_extra_columns
+        ensure_extra_columns(s._conn)
         cur.execute(f"SELECT count(*) FROM agent_incident {cond}", args)
         total = int(cur.fetchone()[0])
         cur.execute(
-            f"""SELECT id, created_at, title, severity, state, actor, origin, symptom
+            f"""SELECT id, created_at, title, severity, state, actor, origin, symptom,
+                       alert_incident_id, source_alert_id, postmortem_doc_id
                 FROM agent_incident {cond}
                 ORDER BY {order} LIMIT %s OFFSET %s""",
             args + [limit, offset],
@@ -177,6 +199,7 @@ def list_incidents(
     items = [{
         "id": r[0], "created_at": r[1].isoformat(), "title": r[2], "severity": r[3],
         "state": r[4], "actor": r[5], "origin": r[6], "symptom": r[7],
+        "alert_incident_id": r[8], "source_alert_id": r[9], "postmortem_doc_id": r[10],
     } for r in rows]
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
@@ -190,6 +213,39 @@ def incident_facets(_: Principal = Depends(require('agent:read'))):
         cur.execute("SELECT state, count(*) FROM agent_incident GROUP BY state")
         states = {st: int(c) for st, c in cur.fetchall()}
     return {"actors": actors, "states": states}
+
+
+@app.post("/api/incidents/from-alert")
+def create_incident_from_alert(body: IncidentFromAlertIn,
+                               p: Principal = Depends(require('agent:incident:write'))):
+    """从 ZebraAlert 聚合事件簇或单条告警一键升级为 AI 协同排障事件（幂等防重）。"""
+    from .postmortem import promote_from_alert
+    who = _actor_of(p, "page")
+    with store_for(who) as s:
+        return promote_from_alert(
+            s, Incidents, who=who,
+            alert_incident_id=body.alert_incident_id,
+            alert_id=body.alert_id,
+            title_override=body.title,
+        )
+
+
+@app.post("/api/incidents/{incident_id}/postmortem")
+def incident_postmortem(incident_id: int,
+                        body: PostmortemIn | None = None,
+                        authorization: str | None = Header(default=None),
+                        p: Principal = Depends(require('agent:incident:write'))):
+    """基于真实事件时间线、审批快照与 Verify 证据，在 ZebraRAG 生成 draft 复盘草稿。"""
+    from .postmortem import create_incident_postmortem_draft
+    token = (authorization or "").partition(" ")[2].strip()
+    if not token:
+        raise HTTPException(401, "Bearer token 为空")
+    who = _actor_of(p, "page")
+    with store_for(who) as s:
+        return create_incident_postmortem_draft(
+            s, Incidents, incident_id=incident_id, token=token,
+            collection_id=body.collection_id if body else None,
+        )
 
 
 @app.post("/api/incidents")
@@ -348,6 +404,25 @@ def decide_approval(approval_id: int, body: ApprovalDecision,
         if row["status"] != "pending":
             raise HTTPException(409, f"审批单状态是 {row['status']}，只能处理 pending")
         ok = s.decide(approval_id, approve=body.approve, by=who)
+        # 若审批单被驳回且有关联的 awaiting_approval 事件，自动退回 plan 供修订，避免状态机卡死
+        if ok and not body.approve:
+            try:
+                with s._conn.cursor() as cur:
+                    cur.execute(
+                        """SELECT id, plan FROM agent_incident
+                           WHERE approval_id = %s AND state = 'awaiting_approval'
+                           ORDER BY id DESC LIMIT 1""",
+                        (approval_id,),
+                    )
+                    inc_row = cur.fetchone()
+                if inc_row:
+                    Incidents(s).advance(
+                        int(inc_row[0]), "plan", actor=who,
+                        note=f"审批单 #{approval_id} 已驳回，自动退回方案修订",
+                        plan=inc_row[1] if isinstance(inc_row[1], dict) else {"steps": ["请根据驳回意见修订处置方案"]},
+                    )
+            except Exception:  # noqa: BLE001
+                pass
     return {"ok": ok, "status": "approved" if body.approve else "rejected"}
 
 
@@ -417,10 +492,49 @@ def incident_timeline(incident_id: int, _: Principal = Depends(require('agent:re
 
 
 @app.get("/api/topology")
-def topology(_: Principal = Depends(require('agent:read')), force: bool = False) -> dict:
-    """系统拓扑 + 实时健康。前端「系统架构」页用；5 秒缓存，force=true 强制重探。"""
+def topology(_: Principal = Depends(require('agent:read')),
+             authorization: str | None = Header(default=None),
+             force: bool = False) -> dict:
+    """系统与业务服务拓扑 + 实时健康。前端「系统架构」页用；5 秒缓存，force=true 强制重探。"""
     from .topology import snapshot
-    return snapshot(force=force)
+    token = (authorization or "").partition(" ")[2].strip() or None
+    return snapshot(force=force, token=token)
+
+
+@app.get("/api/deploy-watches")
+def get_deploy_watches(task_ids: str = Query("", description="逗号分隔的发布任务 ID"),
+                       limit: int = Query(50, ge=1, le=200),
+                       _: Principal = Depends(require('agent:read'))) -> dict:
+    """查询发布后观察窗守卫状态（observing / passed / alert_triggered）。"""
+    from . import deploy_guard
+    ids = [int(x.strip()) for x in task_ids.split(",") if x.strip().isdigit()]
+    with store_for("deploy-guard") as s:
+        deploy_guard.evaluate_watches(s)
+        items = deploy_guard.list_watches(s, task_ids=ids or None, limit=limit)
+    return {"items": items}
+
+
+@app.post("/api/deploy-watches/evaluate")
+def run_deploy_watches(_: Principal = Depends(require('agent:incident:write'))) -> dict:
+    """立即执行一轮发布后观察窗守卫巡检（供故障演练或即时核验使用）。"""
+    from . import deploy_guard
+    with store_for("deploy-guard") as s:
+        return deploy_guard.evaluate_watches(s)
+
+
+@app.post("/api/playbooks/seed-pack")
+def seed_playbooks_pack(_: Principal = Depends(require('agent:incident:write'))) -> dict:
+    """幂等导入 20 条标准处置预案（ZebraJob 编排 + ZebraAlert 绑定）并同步排障 Skills。"""
+    from . import asset_pack
+    return asset_pack.seed_standard_assets()
+
+
+@app.post("/api/playbooks/{playbook_id}/drill")
+def drill_playbook(playbook_id: int,
+                   p: Principal = Depends(require('agent:incident:write'))) -> dict:
+    """对指定处置预案执行一次零写副作用的干跑演练（Dry-Run Drill）并记录演练历史。"""
+    from . import asset_pack
+    return asset_pack.dry_run_drill_playbook(playbook_id, actor=_actor_of(p, "drill"))
 
 
 @app.get("/api/meta")
@@ -458,4 +572,22 @@ def audit_trace_detail(trace_id: str, _: Principal = Depends(require('agent:read
     if detail is None:
         raise HTTPException(404, f"trace {trace_id} 不存在")
     return {"code": 200, "message": "Success", "data": detail}
+
+
+@app.post("/api/audit/traces/{trace_id}/postmortem")
+def audit_trace_postmortem(trace_id: str,
+                           body: PostmortemIn | None = None,
+                           authorization: str | None = Header(default=None),
+                           _: Principal = Depends(require('agent:incident:write'))):
+    """从一条审计回放调用链一键沉淀 RAG draft SOP 草稿。"""
+    from .postmortem import create_trace_sop_draft
+    token = (authorization or "").partition(" ")[2].strip()
+    if not token:
+        raise HTTPException(401, "Bearer token 为空")
+    with store_for("postmortem") as s:
+        data = create_trace_sop_draft(
+            s, trace_id=trace_id, token=token,
+            collection_id=body.collection_id if body else None,
+        )
+    return {"code": 200, "message": "Success", "data": data}
 

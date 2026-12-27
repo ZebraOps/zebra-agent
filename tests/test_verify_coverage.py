@@ -56,6 +56,7 @@ def test_strong_rules_assert_something_concrete():
                     or "list_item_equals_from_body" in expect
                     or "list_not_contains_from_params" in expect
                     or "equals_from_result_id" in expect
+                    or "recent_within_seconds" in expect
                     # CICD 的「不存在」走 HTTP 200 + body.code=404，
                     # 删除类规则的 body_code 就是它的 404 等价物
                     or "body_code" in expect)
@@ -105,3 +106,12 @@ def test_rule_then_action_exists():
         elif then and (then.get("tool"), then.get("action")) not in cat:
             bad.append((key, f"then={then.get('tool')}.{then.get('action')} 不存在"))
     assert not bad, bad
+
+
+def test_weak_rules_bounded_at_25():
+    """第二期 #10 质量门禁：weak 验证规则总数必须压降至 <= 25 条，且每条均有客观原因 note。"""
+    gen = _generated()
+    weaks = [r for r in gen["rules"] if r.get("strength") == "weak"]
+    assert len(weaks) <= 25, f"weak 验证规则回升至 {len(weaks)} 条（上限 25）：{[(r['tool'], r['action']) for r in weaks]}"
+    for r in weaks:
+        assert r.get("note"), f"weak 规则 {r['tool']}.{r['action']} 缺少只能 weak 的原因说明"

@@ -309,3 +309,107 @@ rbac_favorites:
     update_favorites: 覆盖式更新收藏列表（写）
     create: 收藏一个菜单（写）
     delete: 取消收藏（高危标记，实际只删一条偏好）
+
+alert_alerts:
+  title: 告警实例
+  desc: 告警中心核心列表与处置。可按 status(firing/resolved)、severity(P0/P1/P2)、service 查询告警及关联变更/拓扑影响面；确认(ack)与有期限静默(silence)属写操作需审批。
+  actions:
+    list: 查询告警列表（支持 status、severity、service、limit）
+    get: 按 alert_id 查看单条告警详情（含关联发布变更、拓扑影响面、预案记录与事件流）
+    ack: 确认单条告警（写，需审批）
+    ack_batch: 批量确认告警（写，需审批）
+    silence: 按分钟静默单条告警（写，需审批）
+    silence_batch: 批量静默告警（写，需审批）
+
+alert_stats:
+  title: 告警实时统计
+  desc: 查看当前未恢复、待确认、静默中及近 24 小时分级统计概览。
+
+alert_noise:
+  title: 告警噪声治理
+  desc: 查看近 24 小时翻转与重复最多的噪声 Top 告警，或试算规则级静默会命中多少条（只读预演）。
+  actions:
+    list: 查询近 24 小时噪声 Top 排名
+    silence_draft: 试算静默草案与命中条数（只读，不落库）
+
+alert_incidents:
+  title: 告警聚合事件
+  desc: 同一服务 30 分钟窗口自动聚合成的故障事件簇。可查看进行中事件及成员告警，或关闭事件（写）。
+  actions:
+    list: 列出聚合事件（默认 state=open）
+    close: 关闭指定聚合事件（写，需审批）
+
+alert_oncall:
+  title: 值班与节假日
+  desc: 查询当前值班表、排班日历、临时替班与节假日配置。问「今天谁值班」直接调 list_oncall 或 calendar。
+
+alert_playbooks:
+  title: 告警处置预案
+  desc: 查看告警匹配规则与 ZebraJob 编排任务的预案绑定关系，或新建预案绑定（写）。
+
+alert_playbook_runs:
+  title: 预案触发记录
+  desc: 查看告警自动点火触发预案的历史执行结果（triggered / skipped_cooldown / failed）。
+
+alert_probes:
+  title: 主动拨测探针
+  desc: HTTP/TCP 主动拨测探针清单、最近拨测历史与手动单次拨测。
+
+alert_metrics:
+  title: 告警质量度量
+  desc: 查询近 24 小时 MTTA（平均确认时延）、MTTR（平均恢复时延）、短命告警占比与抑制占比。
+
+alert_channels:
+  title: 通知通道
+  desc: 飞书/Webhook 等告警通知通道配置与通道健康度（只读查通道与健康度，变更需审批）。
+
+alert_routes:
+  title: 通知路由规则
+  desc: 告警分级分派路由规则查询与命中预演（preview 为只读试跑）。
+
+alert_mappings:
+  title: 告警源字段映射
+  desc: 外部告警 JSON 到标准告警模型的字段映射模板、规则自动推断(infer)与试跑预览(preview)。
+
+alert_contacts:
+  title: 值班人联系方式
+  desc: 值班人员与飞书/IM 账号绑定查询（支持 lookup 反查）。
+
+alert_silences:
+  title: 规则级静默单
+  desc: 按标签匹配条件创建有期限的静默规则（写，需审批）。
+
+alert_digest:
+  title: 告警每日摘要
+  desc: 手动触发发送一次告警摘要通知（写，需审批）。
+
+job_jobs:
+  title: 定时与编排任务
+  desc: ZebraJob 调度任务与多步编排 Runbook。可列出任务定义、查看某任务历史执行明细，或在审批后新建/更新/手动触发执行。
+  actions:
+    list: 列出全部调度与编排任务定义
+    get: 查看指定 job_id 的历史执行记录
+    create: 新建调度/编排任务（写，需审批）
+    update: 修改任务开关或配置（写，需审批）
+    run_run: 按任务名手动触发执行（写，需审批）
+    run_run_2: 按 job_id 手动触发执行（写，需审批）
+
+job_runs:
+  title: 任务最近执行记录
+  desc: 查询全平台最近任务执行流水（含失败步骤、状态码、耗时、重试次数与报错输出）。排查定时任务或预案失败必查。
+
+job_status:
+  title: 调度器状态
+  desc: 查询 ZebraJob 选主租约（Leader）、调度周期与工作线程池状态。
+
+job_approvals:
+  title: 编排任务审批队列
+  desc: 查看挂起等待人工批准的多步编排任务审批单（只读；人工批准走统一审批中心，模型不可自批）。
+
+job_risk:
+  title: 编排风险试算
+  desc: 对多步编排步骤做只读风险评分与最少审批人数试算（preview）。
+
+job_approval_rules:
+  title: 业务域审批路由
+  desc: 查询编排任务的业务域审批人路由规则与命中试算（preview 为只读）。

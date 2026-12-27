@@ -13,22 +13,582 @@ rules:
   - GET /health
   - GET /swagger/*any
   - POST /__internal/purge-auth-cache
+  - POST /alert/api/escalate/run
+  - POST /alert/api/incidents/backfill
+  - POST /alert/api/incidents/reconcile
+  - POST /alert/api/ingest/map/{name}
+  - POST /alert/api/ingest/{kind}
+  - POST /alert/api/maintenance/prune
+  - POST /alert/api/maintenance/stale
+  - POST /alert/api/probes/tick
+  - POST /api/deploys/:id/approve
+  - POST /api/deploys/:id/reject
   - POST /api/k8s/clusters/:id/pods/:pod/upload
   - POST /api/linux-machines/:id/upload
   - POST /api/login/access-token
   - POST /api/login/refresh-token
   - POST /api/login/swagger-token
+  - POST /job/api/approvals/{approval_id}/decide
+  - POST /job/api/tick
   risk_max: 取该工具所有动作中的最高风险
 stats:
-  routes_total: 287
-  routes_excluded: 17
-  routes_exposed: 270
-  tools: 46
-  actions: 270
-  read: 126
-  write: 107
-  destructive: 37
+  routes_total: 367
+  routes_excluded: 29
+  routes_exposed: 338
+  tools: 67
+  actions: 338
+  read: 159
+  write: 131
+  destructive: 48
 tools:
+- name: alert_alerts
+  service: alert
+  resource: alerts
+  risk_max: write
+  description: alert 的 alerts：支持 ack, ack_batch, get, list, silence, silence_batch
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/alerts
+    gw_path: /alert/api/alerts
+    perm: alert:alerts:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /alert/api/alerts/{alert_id}
+    gw_path: /alert/api/alerts/{alert_id}
+    perm: alert:alerts:get
+    risk: read
+    params:
+    - alert_id
+    id: get
+  - action: ack_batch
+    method: POST
+    path: /alert/api/alerts/ack-batch
+    gw_path: /alert/api/alerts/ack-batch
+    perm: alert:alerts:ack_batch:ack_batch
+    risk: write
+    params: []
+    id: ack_batch
+  - action: silence_batch
+    method: POST
+    path: /alert/api/alerts/silence-batch
+    gw_path: /alert/api/alerts/silence-batch
+    perm: alert:alerts:silence_batch:silence_batch
+    risk: write
+    params: []
+    id: silence_batch
+  - action: ack
+    method: POST
+    path: /alert/api/alerts/{alert_id}/ack
+    gw_path: /alert/api/alerts/{alert_id}/ack
+    perm: alert:alerts:ack:ack
+    risk: write
+    params:
+    - alert_id
+    id: ack
+  - action: silence
+    method: POST
+    path: /alert/api/alerts/{alert_id}/silence
+    gw_path: /alert/api/alerts/{alert_id}/silence
+    perm: alert:alerts:silence:silence
+    risk: write
+    params:
+    - alert_id
+    id: silence
+- name: alert_channels
+  service: alert
+  resource: channels
+  risk_max: destructive
+  description: alert 的 channels：支持 delete, list_channels, list_health, update
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/channels
+    gw_path: /alert/api/channels
+    perm: alert:channels:list
+    risk: read
+    params: []
+    id: list_channels
+  - action: list
+    method: GET
+    path: /alert/api/channels/health
+    gw_path: /alert/api/channels/health
+    perm: alert:channels:list
+    risk: read
+    params: []
+    id: list_health
+  - action: update
+    method: PUT
+    path: /alert/api/channels
+    gw_path: /alert/api/channels
+    perm: alert:channels:update
+    risk: write
+    params: []
+    id: update
+  - action: delete
+    method: DELETE
+    path: /alert/api/channels/{name}
+    gw_path: /alert/api/channels/{name}
+    perm: alert:channels:delete
+    risk: destructive
+    params:
+    - name
+    id: delete
+- name: alert_contacts
+  service: alert
+  resource: contacts
+  risk_max: destructive
+  description: alert 的 contacts：支持 delete, list, lookup, update
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/contacts
+    gw_path: /alert/api/contacts
+    perm: alert:contacts:list
+    risk: read
+    params: []
+    id: list
+  - action: lookup
+    method: GET
+    path: /alert/api/contacts/lookup
+    gw_path: /alert/api/contacts/lookup
+    perm: alert:contacts:lookup
+    risk: read
+    params: []
+    id: lookup
+  - action: update
+    method: PUT
+    path: /alert/api/contacts
+    gw_path: /alert/api/contacts
+    perm: alert:contacts:update
+    risk: write
+    params: []
+    id: update
+  - action: delete
+    method: DELETE
+    path: /alert/api/contacts/{name}
+    gw_path: /alert/api/contacts/{name}
+    perm: alert:contacts:delete
+    risk: destructive
+    params:
+    - name
+    id: delete
+- name: alert_digest
+  service: alert
+  resource: digest
+  risk_max: write
+  description: alert 的 digest：支持 create
+  actions:
+  - action: create
+    method: POST
+    path: /alert/api/digest/send
+    gw_path: /alert/api/digest/send
+    perm: alert:digest:send:create
+    risk: write
+    params: []
+    id: create
+- name: alert_incidents
+  service: alert
+  resource: incidents
+  risk_max: write
+  description: alert 的 incidents：支持 close, list
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/incidents
+    gw_path: /alert/api/incidents
+    perm: alert:incidents:list
+    risk: read
+    params: []
+    id: list
+  - action: close
+    method: POST
+    path: /alert/api/incidents/{incident_id}/close
+    gw_path: /alert/api/incidents/{incident_id}/close
+    perm: alert:incidents:close
+    risk: write
+    params:
+    - incident_id
+    id: close
+- name: alert_mappings
+  service: alert
+  resource: mappings
+  risk_max: destructive
+  description: alert 的 mappings：支持 delete, infer, list, preview, test, update
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/mappings
+    gw_path: /alert/api/mappings
+    perm: alert:mappings:list
+    risk: read
+    params: []
+    id: list
+  - action: infer
+    method: POST
+    path: /alert/api/mappings/infer
+    gw_path: /alert/api/mappings/infer
+    perm: alert:mappings:infer
+    risk: read
+    params: []
+    id: infer
+  - action: preview
+    method: POST
+    path: /alert/api/mappings/preview
+    gw_path: /alert/api/mappings/preview
+    perm: alert:mappings:preview
+    risk: read
+    params: []
+    id: preview
+  - action: update
+    method: PUT
+    path: /alert/api/mappings
+    gw_path: /alert/api/mappings
+    perm: alert:mappings:update
+    risk: write
+    params: []
+    id: update
+  - action: test
+    method: POST
+    path: /alert/api/mappings/{name}/test
+    gw_path: /alert/api/mappings/{name}/test
+    perm: alert:mappings:test
+    risk: write
+    params:
+    - name
+    id: test
+  - action: delete
+    method: DELETE
+    path: /alert/api/mappings/{name}
+    gw_path: /alert/api/mappings/{name}
+    perm: alert:mappings:delete
+    risk: destructive
+    params:
+    - name
+    id: delete
+- name: alert_metrics
+  service: alert
+  resource: metrics
+  risk_max: read
+  description: alert 的 metrics：支持 list_metrics, list_series
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/metrics
+    gw_path: /alert/api/metrics
+    perm: alert:metrics:list
+    risk: read
+    params: []
+    id: list_metrics
+  - action: list
+    method: GET
+    path: /alert/api/metrics/series
+    gw_path: /alert/api/metrics/series
+    perm: alert:metrics:series:list
+    risk: read
+    params: []
+    id: list_series
+- name: alert_noise
+  service: alert
+  resource: noise
+  risk_max: read
+  description: alert 的 noise：支持 list, silence_draft
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/noise
+    gw_path: /alert/api/noise
+    perm: alert:noise:list
+    risk: read
+    params: []
+    id: list
+  - action: silence_draft
+    method: POST
+    path: /alert/api/noise/silence-draft
+    gw_path: /alert/api/noise/silence-draft
+    perm: alert:noise:silence_draft:silence_draft
+    risk: read
+    params: []
+    id: silence_draft
+- name: alert_oncall
+  service: alert
+  resource: oncall
+  risk_max: destructive
+  description: alert 的 oncall：支持 assign, calendar, create_batch, create_overrides, delete_one, delete_one_2, delete_one_3,
+    list_holidays, list_oncall, list_overrides, update_holidays, update_oncall
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/oncall
+    gw_path: /alert/api/oncall
+    perm: alert:oncall:list
+    risk: read
+    params: []
+    id: list_oncall
+  - action: calendar
+    method: GET
+    path: /alert/api/oncall/calendar
+    gw_path: /alert/api/oncall/calendar
+    perm: alert:oncall:calendar:calendar
+    risk: read
+    params: []
+    id: calendar
+  - action: list
+    method: GET
+    path: /alert/api/oncall/holidays
+    gw_path: /alert/api/oncall/holidays
+    perm: alert:oncall:holidays:list
+    risk: read
+    params: []
+    id: list_holidays
+  - action: list
+    method: GET
+    path: /alert/api/oncall/overrides
+    gw_path: /alert/api/oncall/overrides
+    perm: alert:oncall:overrides:list
+    risk: read
+    params: []
+    id: list_overrides
+  - action: update
+    method: PUT
+    path: /alert/api/oncall
+    gw_path: /alert/api/oncall
+    perm: alert:oncall:update
+    risk: write
+    params: []
+    id: update_oncall
+  - action: assign
+    method: PUT
+    path: /alert/api/oncall/assign
+    gw_path: /alert/api/oncall/assign
+    perm: alert:oncall:assign:assign
+    risk: write
+    params: []
+    id: assign
+  - action: update
+    method: PUT
+    path: /alert/api/oncall/holidays
+    gw_path: /alert/api/oncall/holidays
+    perm: alert:oncall:holidays:update
+    risk: write
+    params: []
+    id: update_holidays
+  - action: create
+    method: POST
+    path: /alert/api/oncall/holidays/batch
+    gw_path: /alert/api/oncall/holidays/batch
+    perm: alert:oncall:holidays:create
+    risk: write
+    params: []
+    id: create_batch
+  - action: create
+    method: POST
+    path: /alert/api/oncall/overrides
+    gw_path: /alert/api/oncall/overrides
+    perm: alert:oncall:overrides:create
+    risk: write
+    params: []
+    id: create_overrides
+  - action: delete
+    method: DELETE
+    path: /alert/api/oncall/holidays/{day}
+    gw_path: /alert/api/oncall/holidays/{day}
+    perm: alert:oncall:holidays:delete
+    risk: destructive
+    params:
+    - day
+    id: delete_one
+  - action: delete
+    method: DELETE
+    path: /alert/api/oncall/overrides/{override_id}
+    gw_path: /alert/api/oncall/overrides/{override_id}
+    perm: alert:oncall:overrides:delete
+    risk: destructive
+    params:
+    - override_id
+    id: delete_one_2
+  - action: delete
+    method: DELETE
+    path: /alert/api/oncall/{name}
+    gw_path: /alert/api/oncall/{name}
+    perm: alert:oncall:delete
+    risk: destructive
+    params:
+    - name
+    id: delete_one_3
+- name: alert_playbook_runs
+  service: alert
+  resource: playbook_runs
+  risk_max: read
+  description: alert 的 playbook_runs：支持 list
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/playbook-runs
+    gw_path: /alert/api/playbook-runs
+    perm: alert:playbook_runs:list
+    risk: read
+    params: []
+    id: list
+- name: alert_playbooks
+  service: alert
+  resource: playbooks
+  risk_max: destructive
+  description: alert 的 playbooks：支持 create, delete, list
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/playbooks
+    gw_path: /alert/api/playbooks
+    perm: alert:playbooks:list
+    risk: read
+    params: []
+    id: list
+  - action: create
+    method: POST
+    path: /alert/api/playbooks
+    gw_path: /alert/api/playbooks
+    perm: alert:playbooks:create
+    risk: write
+    params: []
+    id: create
+  - action: delete
+    method: DELETE
+    path: /alert/api/playbooks/{playbook_id}
+    gw_path: /alert/api/playbooks/{playbook_id}
+    perm: alert:playbooks:delete
+    risk: destructive
+    params:
+    - playbook_id
+    id: delete
+- name: alert_probes
+  service: alert
+  resource: probes
+  risk_max: destructive
+  description: alert 的 probes：支持 create, delete, get, list, run, update
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/probes
+    gw_path: /alert/api/probes
+    perm: alert:probes:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /alert/api/probes/{probe_id}/runs
+    gw_path: /alert/api/probes/{probe_id}/runs
+    perm: alert:probes:runs:get
+    risk: read
+    params:
+    - probe_id
+    id: get
+  - action: create
+    method: POST
+    path: /alert/api/probes
+    gw_path: /alert/api/probes
+    perm: alert:probes:create
+    risk: write
+    params: []
+    id: create
+  - action: update
+    method: PATCH
+    path: /alert/api/probes/{probe_id}
+    gw_path: /alert/api/probes/{probe_id}
+    perm: alert:probes:update
+    risk: write
+    params:
+    - probe_id
+    id: update
+  - action: run
+    method: POST
+    path: /alert/api/probes/{probe_id}/run
+    gw_path: /alert/api/probes/{probe_id}/run
+    perm: alert:probes:run
+    risk: write
+    params:
+    - probe_id
+    id: run
+  - action: delete
+    method: DELETE
+    path: /alert/api/probes/{probe_id}
+    gw_path: /alert/api/probes/{probe_id}
+    perm: alert:probes:delete
+    risk: destructive
+    params:
+    - probe_id
+    id: delete
+- name: alert_routes
+  service: alert
+  resource: routes
+  risk_max: destructive
+  description: alert 的 routes：支持 delete, list, preview, update
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/routes
+    gw_path: /alert/api/routes
+    perm: alert:routes:list
+    risk: read
+    params: []
+    id: list
+  - action: preview
+    method: POST
+    path: /alert/api/routes/preview
+    gw_path: /alert/api/routes/preview
+    perm: alert:routes:preview
+    risk: read
+    params: []
+    id: preview
+  - action: update
+    method: PUT
+    path: /alert/api/routes
+    gw_path: /alert/api/routes
+    perm: alert:routes:update
+    risk: write
+    params: []
+    id: update
+  - action: delete
+    method: DELETE
+    path: /alert/api/routes/{name}
+    gw_path: /alert/api/routes/{name}
+    perm: alert:routes:delete
+    risk: destructive
+    params:
+    - name
+    id: delete
+- name: alert_silences
+  service: alert
+  resource: silences
+  risk_max: write
+  description: alert 的 silences：支持 create
+  actions:
+  - action: create
+    method: POST
+    path: /alert/api/silences
+    gw_path: /alert/api/silences
+    perm: alert:silences:create
+    risk: write
+    params: []
+    id: create
+- name: alert_stats
+  service: alert
+  resource: stats
+  risk_max: read
+  description: alert 的 stats：支持 list
+  actions:
+  - action: list
+    method: GET
+    path: /alert/api/stats
+    gw_path: /alert/api/stats
+    perm: alert:stats:list
+    risk: read
+    params: []
+    id: list
 - name: cicd_applications
   service: cicd
   resource: applications
@@ -220,9 +780,9 @@ tools:
   service: cicd
   resource: deploys
   risk_max: write
-  description: cicd 的 deploys：支持 create_approve, create_batch, create_cancel, create_cancel_2, create_deploys, create_preview,
-    create_redeploy, create_reject, create_reorder, create_retry, create_rollback, get_approval, get_events, get_logs, get_one,
-    get_one_2, get_previous-success, get_versions, list_deploys, list_git-refs, list_preflight
+  description: cicd 的 deploys：支持 create_batch, create_cancel, create_cancel_2, create_deploys, create_preview, create_redeploy,
+    create_reorder, create_retry, create_rollback, get_approval, get_events, get_logs, get_one, get_one_2, get_previous-success,
+    get_versions, list_deploys, list_git-refs, list_preflight
   actions:
   - action: list
     method: GET
@@ -321,15 +881,6 @@ tools:
     id: create_deploys
   - action: create
     method: POST
-    path: /api/deploys/{id}/approve
-    gw_path: /cicd/api/deploys/{id}/approve
-    perm: cicd:deploys:approve:create
-    risk: write
-    params:
-    - id
-    id: create_approve
-  - action: create
-    method: POST
     path: /api/deploys/{id}/cancel
     gw_path: /cicd/api/deploys/{id}/cancel
     perm: cicd:deploys:cancel:create
@@ -346,15 +897,6 @@ tools:
     params:
     - id
     id: create_redeploy
-  - action: create
-    method: POST
-    path: /api/deploys/{id}/reject
-    gw_path: /cicd/api/deploys/{id}/reject
-    perm: cicd:deploys:reject:create
-    risk: write
-    params:
-    - id
-    id: create_reject
   - action: create
     method: POST
     path: /api/deploys/{id}/rollback
@@ -1840,6 +2382,168 @@ tools:
     params:
     - id
     id: delete_one_2
+- name: job_approval_rules
+  service: job
+  resource: approval_rules
+  risk_max: destructive
+  description: job 的 approval_rules：支持 delete, list, preview, update
+  actions:
+  - action: list
+    method: GET
+    path: /job/api/approval-rules
+    gw_path: /job/api/approval-rules
+    perm: job:approval_rules:list
+    risk: read
+    params: []
+    id: list
+  - action: preview
+    method: POST
+    path: /job/api/approval-rules/preview
+    gw_path: /job/api/approval-rules/preview
+    perm: job:approval_rules:preview
+    risk: read
+    params: []
+    id: preview
+  - action: update
+    method: PUT
+    path: /job/api/approval-rules
+    gw_path: /job/api/approval-rules
+    perm: job:approval_rules:update
+    risk: write
+    params: []
+    id: update
+  - action: delete
+    method: DELETE
+    path: /job/api/approval-rules/{name}
+    gw_path: /job/api/approval-rules/{name}
+    perm: job:approval_rules:delete
+    risk: destructive
+    params:
+    - name
+    id: delete
+- name: job_approvals
+  service: job
+  resource: approvals
+  risk_max: read
+  description: job 的 approvals：支持 list
+  actions:
+  - action: list
+    method: GET
+    path: /job/api/approvals
+    gw_path: /job/api/approvals
+    perm: job:approvals:list
+    risk: read
+    params: []
+    id: list
+- name: job_jobs
+  service: job
+  resource: jobs
+  risk_max: destructive
+  description: job 的 jobs：支持 create, delete, get, list, run_run, run_run_2, update
+  actions:
+  - action: list
+    method: GET
+    path: /job/api/jobs
+    gw_path: /job/api/jobs
+    perm: job:jobs:list
+    risk: read
+    params: []
+    id: list
+  - action: get
+    method: GET
+    path: /job/api/jobs/{job_id}/runs
+    gw_path: /job/api/jobs/{job_id}/runs
+    perm: job:jobs:runs:get
+    risk: read
+    params:
+    - job_id
+    id: get
+  - action: create
+    method: POST
+    path: /job/api/jobs
+    gw_path: /job/api/jobs
+    perm: job:jobs:create
+    risk: write
+    params: []
+    id: create
+  - action: run
+    method: POST
+    path: /job/api/jobs/by-name/{name}/run
+    gw_path: /job/api/jobs/by-name/{name}/run
+    perm: job:jobs:by_name:run
+    risk: write
+    params:
+    - name
+    id: run_run
+  - action: update
+    method: PATCH
+    path: /job/api/jobs/{job_id}
+    gw_path: /job/api/jobs/{job_id}
+    perm: job:jobs:update
+    risk: write
+    params:
+    - job_id
+    id: update
+  - action: run
+    method: POST
+    path: /job/api/jobs/{job_id}/run
+    gw_path: /job/api/jobs/{job_id}/run
+    perm: job:jobs:run
+    risk: write
+    params:
+    - job_id
+    id: run_run_2
+  - action: delete
+    method: DELETE
+    path: /job/api/jobs/{job_id}
+    gw_path: /job/api/jobs/{job_id}
+    perm: job:jobs:delete
+    risk: destructive
+    params:
+    - job_id
+    id: delete
+- name: job_risk
+  service: job
+  resource: risk
+  risk_max: read
+  description: job 的 risk：支持 preview
+  actions:
+  - action: preview
+    method: POST
+    path: /job/api/risk/preview
+    gw_path: /job/api/risk/preview
+    perm: job:risk:preview
+    risk: read
+    params: []
+    id: preview
+- name: job_runs
+  service: job
+  resource: runs
+  risk_max: read
+  description: job 的 runs：支持 list
+  actions:
+  - action: list
+    method: GET
+    path: /job/api/runs
+    gw_path: /job/api/runs
+    perm: job:runs:list
+    risk: read
+    params: []
+    id: list
+- name: job_status
+  service: job
+  resource: status
+  risk_max: read
+  description: job 的 status：支持 list
+  actions:
+  - action: list
+    method: GET
+    path: /job/api/status
+    gw_path: /job/api/status
+    perm: job:status:list
+    risk: read
+    params: []
+    id: list
 - name: rbac_authorization
   service: rbac
   resource: authorization

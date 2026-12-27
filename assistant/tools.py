@@ -35,7 +35,7 @@ def _auto_advance(control_api: str, token: str, approval_id: int) -> dict | None
         return None
 
 
-DOMAIN_PREFIXES = {"rbac", "cicd", "gateway"}
+DOMAIN_PREFIXES = {"rbac", "cicd", "gateway", "alert", "job"}
 # 常驻工具：不属于任何业务域，收窄时必须保留（技能/记忆/控制面读工具）
 ALWAYS_ON = {"load_skill", "remember", "recall_history", "load_tools",
              "incident_list", "approval_list"}
@@ -84,11 +84,13 @@ def loads_for(session_id: int | None) -> set[str]:
 
 # 页面路径 → 业务域。认不出来就给全部工具（不猜）。
 # 必须跟前端 src/router/routes.tsx 的真实路由对齐：/org/* 和 /permission/* 属于 rbac，
-# /publish/* 属于 cicd，/gateway/* 属于 gateway。改路由时这里要一起改。
+# /publish/* 与 /infra/* 属于 cicd，/gateway/* 属于 gateway，/alerts 等属于 alert，/jobs 属于 job。
 _PATH_DOMAINS = (
     ("rbac", ("/org", "/permission", "/rbac")),
-    ("cicd", ("/publish", "/cicd")),
-    ("gateway", ("/gateway",)),
+    ("cicd", ("/publish", "/cicd", "/infra")),
+    ("gateway", ("/gateway", "/governance/logs")),
+    ("alert", ("/alerts", "/playbooks", "/mappings", "/notification")),
+    ("job", ("/jobs",)),
 )
 
 

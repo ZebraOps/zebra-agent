@@ -151,3 +151,23 @@ def test_pending_approval_carries_approval_id_to_event():
     assert end.payload["pending_approval"] is True
     assert end.payload["approval_id"] == 42
     assert end.payload["action"] == "create"
+
+
+def test_thinking_token_exhaustion_falls_back_to_reasoning_summary():
+    """思考模型在收尾轮把 max_tokens 耗在 reasoning_content 上导致 content 为空时，不能落空字符串。"""
+    class GW:
+        def chat(self, messages, tools=None, temperature=0.2, max_tokens_override=None):
+            return types.SimpleNamespace(
+                content="",
+                tool_calls=[],
+                prompt_tokens=10,
+                completion_tokens=2048,
+                cost=0.0,
+                latency_ms=1,
+                reasoning_content="已查明 jobdriven-demo 服务未监听 9999 端口，根因为演示探针目标未启动。",
+            )
+
+    answer, events = run_turn(GW(), TS(), [{"role": "user", "content": "排查告警"}])
+    assert "推理摘要" in answer
+    assert "jobdriven-demo" in answer
+    assert any(e.kind == "answer" and "jobdriven-demo" in e.payload["content"] for e in events)

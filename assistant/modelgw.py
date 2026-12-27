@@ -28,6 +28,7 @@ class ModelConfig:
     max_tokens: int = 2048
     cost_cache_in: float = 0.0    # 元 / 1K，输入（缓存命中）
     peak_pricing: bool = False    # true = 上面存的是高峰价，空闲时段按半价
+    fallback: "ModelConfig | None" = None
 
     def cost_of(self, cache_hit_tokens: int, cache_miss_tokens: int,
                 completion_tokens: int) -> float:
@@ -50,6 +51,7 @@ class ChatResult:
     # DeepSeek 思考模式下，带 tool_calls 的 assistant 消息必须把它原样回传，
     # 否则下一轮直接 400：The `reasoning_content` in the thinking mode must be passed back.
     reasoning_content: str = ""
+    fallback_from: str = ""
 
 
 def _normalize_tool_calls(raw_calls: Any) -> list[dict]:
@@ -78,13 +80,20 @@ class ModelGateway:
             timeout=60.0,
         )
 
-    def chat(self, messages: list[dict], tools: list[dict] | None = None,
-             temperature: float = 0.2) -> ChatResult:
+    def _call_once(self, cfg: ModelConfig, client: OpenAI, messages: list[dict],
+                   tools: list[dict] | None, temperature: float,
+                   max_tokens_override: int | None,
+                   fallback_from: str = "") -> ChatResult:
+        eff_max_tokens = (
+            max(cfg.max_tokens, int(max_tokens_override))
+            if max_tokens_override
+            else cfg.max_tokens
+        )
         payload: dict[str, Any] = {
-            "model": self.cfg.model,
+            "model": cfg.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": self.cfg.max_tokens,
+            "max_tokens": eff_max_tokens,
         }
         if tools:
             payload["tools"] = tools
@@ -92,9 +101,13 @@ class ModelGateway:
 
         started = time.monotonic()
         try:
-            resp = self._client.chat.completions.create(**payload)
-        except Exception as exc:                     # noqa: BLE001 - 要原样交给上层
-            self._record(status="error", error=str(exc), latency_ms=int((time.monotonic() - started) * 1000))
+            resp = client.chat.completions.create(**payload)
+        except Exception as exc:                     # noqa: BLE001
+            self._record(
+                cfg=cfg, status="error", error=str(exc),
+                latency_ms=int((time.monotonic() - started) * 1000),
+                fallback_from=fallback_from,
+            )
             raise
 
         latency_ms = int((time.monotonic() - started) * 1000)
@@ -102,7 +115,6 @@ class ModelGateway:
         usage = getattr(resp, "usage", None)
         prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
         completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
-        # DeepSeek 直接给 hit/miss；其它 provider 没这两个字段时，全部按「未命中」算（保守）
         hit = int(getattr(usage, "prompt_cache_hit_tokens", 0) or 0)
         miss = int(getattr(usage, "prompt_cache_miss_tokens", 0) or 0)
         if hit == 0 and miss == 0:
@@ -116,20 +128,42 @@ class ModelGateway:
             completion_tokens=completion_tokens,
             cache_hit_tokens=hit,
             cache_miss_tokens=miss,
-            cost=self.cfg.cost_of(hit, miss, completion_tokens),
+            cost=cfg.cost_of(hit, miss, completion_tokens),
             latency_ms=latency_ms,
             reasoning_content=getattr(msg, "reasoning_content", "") or "",
+            fallback_from=fallback_from,
         )
-        self._record(status="ok", result=result)
+        self._record(cfg=cfg, status="ok", result=result, fallback_from=fallback_from)
         return result
 
-    def _record(self, *, status: str, result: ChatResult | None = None,
-                error: str | None = None, latency_ms: int = 0) -> None:
+    def chat(self, messages: list[dict], tools: list[dict] | None = None,
+             temperature: float = 0.2,
+             max_tokens_override: int | None = None) -> ChatResult:
+        try:
+            return self._call_once(self.cfg, self._client, messages, tools, temperature, max_tokens_override)
+        except Exception as first_exc:               # noqa: BLE001
+            if not self.cfg.fallback:
+                raise
+            # 配置了备选模型时：主模型先快速重试 1 次，仍失败则自动降级至备选模型并落审计
+            time.sleep(0.35)
+            try:
+                return self._call_once(self.cfg, self._client, messages, tools, temperature, max_tokens_override)
+            except Exception:                        # noqa: BLE001
+                fb = self.cfg.fallback
+                fb_client = OpenAI(base_url=fb.base_url, api_key=fb.api_key or "not-needed", timeout=60.0)
+                return self._call_once(
+                    fb, fb_client, messages, tools, temperature, max_tokens_override,
+                    fallback_from=self.cfg.model,
+                )
+
+    def _record(self, *, cfg: ModelConfig | None = None, status: str, result: ChatResult | None = None,
+                error: str | None = None, latency_ms: int = 0, fallback_from: str = "") -> None:
         if not self.recorder:
             return
+        use_cfg = cfg or self.cfg
         record = {
-            "provider": self.cfg.provider,
-            "model": self.cfg.model,
+            "provider": use_cfg.provider,
+            "model": use_cfg.model,
             "prompt_tokens": result.prompt_tokens if result else 0,
             "completion_tokens": result.completion_tokens if result else 0,
             "cache_hit_tokens": result.cache_hit_tokens if result else 0,
@@ -138,6 +172,7 @@ class ModelGateway:
             "latency_ms": result.latency_ms if result else latency_ms,
             "status": status,
             "error": error,
+            "fallback_from": fallback_from or None,
         }
         try:
             self.recorder(record)

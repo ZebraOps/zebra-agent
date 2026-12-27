@@ -197,3 +197,12 @@ def delete_binding(binding_id: int, _: Principal = Depends(_need_write)) -> dict
     except KeyError:
         raise HTTPException(404, "绑定不存在")
     return {"ok": True}
+
+
+@router.get("/blast-radius")
+def get_blast_radius(subject_kind: str = "user",
+                     subject: str = "1",
+                     auth: tuple[Principal, str] = Depends(current)) -> dict:
+    """四层权限与 AI 爆炸半径透视矩阵（与 RBAC / 网关 / 能力绑定同源计算）。"""
+    from assistant.blast_radius import simulate_blast_radius
+    return simulate_blast_radius(subject_kind, subject)

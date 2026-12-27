@@ -1,11 +1,13 @@
 rules:
 - tool: gateway_admin
   action: reload
+  strength: weak
   then:
     tool: gateway_admin
     action: list_routes
   expect:
     http_status: 200
+  note: 网关内存路由缓存热重载不改表记录，仅校验路由列表接口仍返回 200
 - tool: gateway_admin
   action: disable
   then:
@@ -107,12 +109,17 @@ rules:
   note: 回查 data.role_name 是否等于写入值
 - tool: rbac_roles
   action: update_repos
+  strength: strong
   then:
     tool: rbac_roles
     action: get_repos
     params_from: path
   expect:
     http_status: 200
+    list_contains_any_from_body:
+      list_path: data.repo_ids
+      body_field: repo_ids
+      list_field: null
   note: 回查 get_repos 是否包含请求体里的每个 repo_id
 - tool: cicd_k8s_hpas
   action: update
@@ -550,43 +557,42 @@ rules:
   note: 发布后必须能在操作流水里按 task_id 查到这次「deploy」记录
 - tool: cicd_deploys
   action: create_cancel
-  strength: medium
+  strength: strong
   then:
-    tool: cicd_deploy_operations
-    action: get_one_2
-    id_from_result: true
-    id_path: data.task_id
+    tool: cicd_deploys
+    action: get_one
+    params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 取消后必须能查到 cancel 记录
+    json_path: data.status
+    equals: CANCELLED
+  note: 取消发布任务后回查详情 data.status 必须等于 CANCELLED
 - tool: cicd_deploys
   action: create_redeploy
   strength: medium
   then:
-    tool: cicd_deploy_operations
-    action: get_one_2
+    tool: cicd_deploys
+    action: get_one
     id_from_result: true
     id_path: data.id
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 重发后必须能查到 redeploy 记录（返回的是新任务对象，取 data.id）
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 重发后按返回的新任务 data.id 回查发布单对象一致
 - tool: cicd_deploys
   action: create_rollback
   strength: medium
   then:
-    tool: cicd_deploy_operations
-    action: get_one_2
+    tool: cicd_deploys
+    action: get_one
     id_from_result: true
     id_path: data.id
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 回滚后必须能查到 rollback 记录
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 回滚后按返回的新回滚任务 data.id 回查发布单对象一致
 - tool: cicd_deploys
   action: create_batch
   strength: medium
@@ -639,3 +645,334 @@ rules:
     json_path: data
     must_be_non_empty: true
   note: 重试后必须能按首个重试任务的 task_id 查到 retry 记录
+- tool: alert_alerts
+  action: ack
+  strength: strong
+  then:
+    tool: alert_alerts
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: ack_at
+    recent_within_seconds: 300
+  note: 确认单条告警后回查详情，ack_at 时间戳必须在近 5 分钟内
+- tool: alert_alerts
+  action: silence
+  strength: strong
+  then:
+    tool: alert_alerts
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: silenced_until
+    recent_within_seconds: 172800
+  note: 静默单条告警后回查详情，silenced_until 时间戳必须合法且落在 48 小时静默窗口内
+- tool: alert_channels
+  action: delete
+  strength: strong
+  then:
+    tool: alert_channels
+    action: list_channels
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除通知通道后回查列表，该 name 不得再出现
+- tool: alert_contacts
+  action: delete
+  strength: strong
+  then:
+    tool: alert_contacts
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除通讯录绑定后回查列表，该 name 不得再出现
+- tool: alert_mappings
+  action: delete
+  strength: strong
+  then:
+    tool: alert_mappings
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除接入映射模板后回查列表，该 name 不得再出现
+- tool: alert_routes
+  action: delete
+  strength: strong
+  then:
+    tool: alert_routes
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除通知路由后回查列表，该 name 不得再出现
+- tool: alert_playbooks
+  action: delete
+  strength: strong
+  then:
+    tool: alert_playbooks
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: playbook_id
+  note: 删除处置预案后回查列表，该 playbook_id 不得再出现
+- tool: alert_probes
+  action: delete
+  strength: strong
+  then:
+    tool: alert_probes
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: probe_id
+  note: 删除主动探针后回查列表，该 probe_id 不得再出现
+- tool: alert_probes
+  action: update
+  strength: strong
+  then:
+    tool: alert_probes
+    action: list
+    params_from: path
+  expect:
+    http_status: 200
+    list_item_equals_from_body:
+      list_path: items
+      match_field: id
+      match_from_param: probe_id
+      fields:
+      - name
+      - enabled
+      - interval_s
+  note: 更新探针配置后在列表定位该 id 并核对 name/enabled/interval_s
+- tool: alert_incidents
+  action: close
+  strength: strong
+  then:
+    tool: alert_incidents
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: incident_id
+  note: 关闭聚合事件后回查进行中列表，该 incident_id 必须消失
+- tool: alert_oncall
+  action: update_oncall
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_oncall
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 保存值班轮换表后回查列表必须出现该排班表 name
+- tool: alert_oncall
+  action: create_overrides
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_overrides
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: user_name
+    from_body: user_name
+  note: 创建临时换班后回查换班列表必须出现该 user_name
+- tool: alert_oncall
+  action: update_holidays
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_holidays
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: day
+    from_body: day
+  note: 更新节假日值班后回查节假日列表必须出现该 day
+- tool: alert_oncall
+  action: delete_one
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_holidays
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: day
+      param: day
+  note: 删除节假日排班后回查列表，该 day 不得再出现
+- tool: alert_oncall
+  action: delete_one_2
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_overrides
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: override_id
+  note: 删除临时换班后回查列表，该 override_id 不得再出现
+- tool: alert_oncall
+  action: delete_one_3
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_oncall
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除值班表后回查列表，该 name 不得再出现
+- tool: job_approval_rules
+  action: delete
+  strength: strong
+  then:
+    tool: job_approval_rules
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除编排审批规则后回查列表，该 name 不得再出现
+- tool: job_jobs
+  action: delete
+  strength: strong
+  then:
+    tool: job_jobs
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: job_id
+  note: 删除定时/编排任务后回查列表，该 job_id 不得再出现
+- tool: job_jobs
+  action: update
+  strength: strong
+  then:
+    tool: job_jobs
+    action: list
+    params_from: path
+  expect:
+    http_status: 200
+    list_item_equals_from_body:
+      list_path: items
+      match_field: id
+      match_from_param: job_id
+      fields:
+      - name
+      - enabled
+  note: 更新任务配置后在列表定位该 job_id 并核对 name/enabled
+- tool: cicd_param_templates
+  action: update
+  strength: strong
+  then:
+    tool: cicd_param_templates
+    action: get_one
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.name
+    equals_from_body: name
+  note: 更新参数模板后回查详情 data.name 等于写入值
+- tool: cicd_k8s_workloads
+  action: update
+  strength: strong
+  then:
+    tool: cicd_k8s_workloads
+    action: get_resources
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: data.cpu_limit
+    equals_from_body: cpu_limit
+  note: 更新工作负载资源配额后回查 data.cpu_limit 等于写入值
+- tool: cicd_templates
+  action: create_one_2
+  strength: strong
+  then:
+    tool: cicd_templates
+    action: get_repos
+    params_from: path
+  expect:
+    http_status: 200
+    list_contains_from_params:
+      list_path: data
+      list_field: id
+      param: repoId
+  note: 绑定部署模板与项目后回查 get_repos 必须包含该 repoId
+- tool: cicd_templates
+  action: delete_one_4
+  strength: strong
+  then:
+    tool: cicd_templates
+    action: get_repos
+    params_from: path
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: data
+      list_field: id
+      param: repoId
+  note: 解绑部署模板与项目后回查 get_repos 不得再包含该 repoId
+- tool: rbac_roles
+  action: update_collections
+  strength: strong
+  then:
+    tool: rbac_roles
+    action: get_collections
+    params_from: path
+  expect:
+    http_status: 200
+    list_contains_any_from_body:
+      list_path: data.collection_ids
+      body_field: collection_ids
+      list_field: null
+  note: 更新角色知识库集合权限后回查 data.collection_ids 必须全部包含请求值
+- tool: rbac_users
+  action: update_grants
+  strength: strong
+  then:
+    tool: rbac_users
+    action: get_grants
+    params_from: path
+  expect:
+    http_status: 200
+    list_contains_any_from_body:
+      list_path: data.repo_ids
+      body_field: repo_ids
+      list_field: null
+  note: 更新用户附加项目授权后回查 data.repo_ids 必须全部包含请求值

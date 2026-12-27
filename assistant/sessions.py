@@ -111,16 +111,18 @@ def touch_title(session_id: int, title: str) -> None:
 
 
 def record_llm_call(record: dict, trace_id: str, session_id: int | None) -> None:
+    from assistant.billing import ensure_billing_schema
+    ensure_billing_schema()
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(
             """INSERT INTO agent_llm_call
                  (trace_id, session_id, model, prompt_tokens, completion_tokens,
-                  cache_hit_tokens, cache_miss_tokens, cost, latency_ms, status, error)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                  cache_hit_tokens, cache_miss_tokens, cost, latency_ms, status, error, fallback_from)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (trace_id, session_id, record.get("model", ""), record.get("prompt_tokens", 0),
              record.get("completion_tokens", 0), record.get("cache_hit_tokens", 0),
              record.get("cache_miss_tokens", 0), record.get("cost", 0), record.get("latency_ms", 0),
-             record.get("status", "ok"), record.get("error")),
+             record.get("status", "ok"), record.get("error"), record.get("fallback_from")),
         )
 
 

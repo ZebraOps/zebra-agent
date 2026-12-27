@@ -32,9 +32,21 @@ RISK_ORDER = {"read": 0, "write": 1, "destructive": 2}
 #   /download —— tar 二进制流
 #   /upload   —— multipart 上传，模型没有文件
 #   /__internal —— 网关内部运维口（如清鉴权缓存），只给运维脚本用，绝不能进模型工具面
-# 把它们暴露成工具只会让模型反复选错；内部口暴露出去则是安全问题。
-EXCLUDE_PATH_SUBSTR = ("swagger", "/terminal", "/download", "/upload", "/__internal")
-EXCLUDE_EXACT = {"/docs", "/health", "/metrics", "/api/login/swagger-token", "/docs/swagger.json"}
+#   /alert/api/ingest/ —— 外部监控源 Webhook 接收端，禁止模型伪造告警注入总线
+#   /alert/api/maintenance/ —— 内部定时清理维护口
+#   /approve | /reject | /decide —— 人工审批裁决口（第五条地基约束：审批必须人工，绝不暴露给模型）
+# 把它们暴露成工具只会让模型反复选错；内部口与审批口暴露出去则是安全问题。
+EXCLUDE_PATH_SUBSTR = (
+    "swagger", "/terminal", "/download", "/upload", "/__internal",
+    "/alert/api/ingest/", "/alert/api/maintenance/",
+)
+EXCLUDE_EXACT = {
+    "/docs", "/health", "/metrics", "/api/login/swagger-token", "/docs/swagger.json",
+    "/alert/api/probes/tick", "/alert/api/escalate/run",
+    "/alert/api/incidents/backfill", "/alert/api/incidents/reconcile",
+    "/job/api/tick",
+}
+EXCLUDE_PATH_SUFFIX = ("/approve", "/reject", "/decide")
 EXCLUDE_RESOURCES = {"docs", "root", "swagger", "__internal"}
 
 
@@ -60,6 +72,8 @@ def is_excluded(route: dict) -> bool:
         return True
     if any(s in path for s in EXCLUDE_PATH_SUBSTR):
         return True
+    if path.rstrip("/").endswith(EXCLUDE_PATH_SUFFIX):
+        return True
     res = resource_of(route)
     return res in EXCLUDE_RESOURCES
 
@@ -70,17 +84,22 @@ def resource_of(route: dict) -> str:
     return parts[1] if len(parts) > 1 else "unknown"
 
 
-def canonical_resources(routes: list[dict]) -> dict[str, str]:
-    """单复数归一：接口里同一个资源常出现 application / applications 两种写法。
+def canonical_resources(routes: list[dict]) -> dict[tuple[str, str], str | None]:
+    """按服务内做单复数归一：同一个服务里常出现 application / applications 两种写法。
 
-    规则：若 "资源s" 也存在，则一律归到复数形式（不猜不规则的复数，只做 +s 这一种安全合并）。
+    注意必须按 (svc, resource) 隔离：否则 alert 服务的 routes 会把 rbac 服务的 route 误合并成 rbac_routes。
     另外 login 是认证入口，不是资源，不生成工具。
     """
-    names = {resource_of(r) for r in routes}
-    mapping = {}
-    for n in names:
-        mapping[n] = n + "s" if (n + "s") in names else n
-    mapping["login"] = None
+    by_svc: dict[str, set[str]] = defaultdict(set)
+    for r in routes:
+        by_svc[r["svc"]].add(resource_of(r))
+    mapping: dict[tuple[str, str], str | None] = {}
+    for svc, names in by_svc.items():
+        for n in names:
+            if n == "login":
+                mapping[(svc, n)] = None
+            else:
+                mapping[(svc, n)] = n + "s" if (n + "s") in names else n
     return mapping
 
 
@@ -88,7 +107,15 @@ def canonical_resources(routes: list[dict]) -> dict[str, str]:
 #   rbac    : /rbac + (path - /api)   rewrite=/api
 #   cicd    : /cicd + path            rewrite=""
 #   gateway : 原样（它自己就是网关）
-GW_RULES = {"rbac": ("/rbac", "/api"), "cicd": ("/cicd", ""), "gateway": ("", "")}
+#   alert   : 原样（服务内路径已是 /alert/api/*，网关 rewrite=/alert）
+#   job     : 原样（服务内路径已是 /job/api/*，网关 rewrite=/job）
+GW_RULES = {
+    "rbac": ("/rbac", "/api"),
+    "cicd": ("/cicd", ""),
+    "gateway": ("", ""),
+    "alert": ("", ""),
+    "job": ("", ""),
+}
 
 
 def gateway_path(svc: str, path: str) -> str:
@@ -156,7 +183,7 @@ K8S_SUB = {
 
 
 def group_key(route: dict, canon: dict) -> tuple[str, str] | None:
-    res = canon.get(resource_of(route))
+    res = canon.get((route["svc"], resource_of(route)))
     if res is None:
         return None
     if res == "k8s":

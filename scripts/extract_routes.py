@@ -88,10 +88,37 @@ def gateway_routes():
     return out
 
 
-def action_of(method, path):
+def _fastapi_app_routes(repo_dir: str, svc: str, api_prefix: str) -> list[dict]:
+    """抽取单文件 FastAPI (@app.get/post/put/patch/delete) 的业务路由。"""
+    main_py = os.path.join(ROOT, repo_dir, "app", "main.py")
+    if not os.path.exists(main_py):
+        return []
+    src = open(main_py, encoding="utf-8").read()
+    out = []
+    for method, path in re.findall(r'@app\.(get|post|put|patch|delete)\(\s*["\']([^"\']+)', src):
+        if not path.startswith(api_prefix):
+            continue
+        out.append(dict(svc=svc, method=method.upper(), path=path, source="app/main.py"))
+    return out
+
+
+def alert_routes():
+    return _fastapi_app_routes("ZebraAlert", "alert", "/alert/api/")
+
+
+def job_routes():
+    return _fastapi_app_routes("ZebraJob", "job", "/job/api/")
+
+
+def action_of(method, path, svc=""):
     last = [s for s in path.split("/") if s and not s.startswith(":") and not s.startswith("{")]
     tail = last[-1] if last else ""
     has_param = bool(re.search(r'[:{][A-Za-z_]+', path))
+    if svc in ("alert", "job") and tail in (
+        "ack", "ack-batch", "silence", "silence-batch", "close", "run",
+        "preview", "infer", "silence-draft", "lookup", "calendar", "assign",
+    ):
+        return tail.replace("-", "_")
     # 尾部动词段优先（enable/disable/reload/connect/sync/exec/attach/test）
     if tail in ("enable", "disable", "reload", "connect", "sync", "exec", "attach", "test"):
         return tail
@@ -104,7 +131,9 @@ def action_of(method, path):
     return "create"
 
 
-def risk_of(method, path, action):
+def risk_of(method, path, action, svc=""):
+    if svc in ("alert", "job") and action in ("preview", "infer", "silence_draft"):
+        return "read"
     if action in ("exec",):
         return "destructive"
     if method == "DELETE":
@@ -114,17 +143,22 @@ def risk_of(method, path, action):
     return "read"
 
 
-def resource_of(path):
+def resource_of(path, svc=""):
     """perm 的命名空间：取路径里前两个"名词"段（跳过动词与参数）。
 
     /roles/{id}/menus        -> roles:menus      （不是 menus —— 归属错了会导致越权授权）
     /api/k8s/clusters/:id    -> k8s:clusters
     /api/applications/:id    -> applications
+    /alert/api/alerts/{id}   -> alerts           （剥离服务前缀 alert/api）
     """
     parts = [s for s in path.split("/") if s and not s.startswith(":") and not s.startswith("{")]
+    if svc in ("alert", "job") and parts and parts[0] == svc:
+        parts = parts[1:]
     parts = [p for p in parts if p not in ("api", "v1")]
     verbs = {"list", "sync", "connect", "test", "exec", "attach", "tree", "swagger-token",
              "access-token", "refresh-token", "getUserRoutes", "health"}
+    if svc in ("alert", "job"):
+        verbs = verbs | {"run", "close", "preview", "infer", "lookup"}
     nouns = [p.replace("-", "_") for p in parts if p not in verbs]
     if not nouns:
         return "root"
@@ -132,7 +166,7 @@ def resource_of(path):
 
 
 def main():
-    rows = rbac_routes() + cicd_routes() + gateway_routes()
+    rows = rbac_routes() + cicd_routes() + gateway_routes() + alert_routes() + job_routes()
     seen = set()
     final = []
     for r in rows:
@@ -142,22 +176,24 @@ def main():
         if key in seen:
             continue
         seen.add(key)
-        act = action_of(r["method"], r["path"])
-        res = resource_of(r["path"])
+        svc = r["svc"]
+        act = action_of(r["method"], r["path"], svc)
+        res = resource_of(r["path"], svc)
         r["action"] = act
-        r["risk"] = risk_of(r["method"], r["path"], act)
-        r["perm"] = f'{r["svc"]}:{res}:{act}'
+        r["risk"] = risk_of(r["method"], r["path"], act, svc)
+        r["perm"] = f'{svc}:{res}:{act}'
         final.append(r)
 
     by_svc = {}
     for r in final:
         by_svc.setdefault(r["svc"], []).append(r)
 
+    all_svcs = ("rbac", "cicd", "gateway", "alert", "job")
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("# 自动抽取（extract_routes.py），勿手改；改名/新增路由请重跑\n")
         f.write("routes:\n")
-        for svc in ("rbac", "cicd", "gateway"):
+        for svc in all_svcs:
             f.write(f"  # ---- {svc}: {len(by_svc.get(svc, []))} 条 ----\n")
             for r in sorted(by_svc.get(svc, []), key=lambda x: (x["path"], x["method"])):
                 f.write(f'  - {{svc: {svc}, method: {r["method"]}, path: "{r["path"]}", '
@@ -165,7 +201,7 @@ def main():
                         f'source: "{r["source"]}"}}\n')
 
     print(f"total routes: {len(final)}")
-    for svc in ("rbac", "cicd", "gateway"):
+    for svc in all_svcs:
         rs = by_svc.get(svc, [])
         risk = {}
         for r in rs:

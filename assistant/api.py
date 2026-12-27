@@ -305,7 +305,7 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
         # 本轮用量（一次对话可能有多次模型调用：工具往返每次都算），
         # 在 recorder 里累加，stream 结束时以 usage 事件发给前端。
         usage = {"prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0,
-                 "calls": 0, "latency_ms": 0}
+                 "calls": 0, "latency_ms": 0, "fallback_from": "", "fallback_to": ""}
 
         def recorder(rec: dict) -> None:
             try:
@@ -318,6 +318,9 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
             usage["cost"] += float(rec.get("cost") or 0)
             usage["latency_ms"] += int(rec.get("latency_ms") or 0)
             usage["calls"] += 1
+            if rec.get("status") == "ok" and rec.get("fallback_from"):
+                usage["fallback_from"] = str(rec["fallback_from"])
+                usage["fallback_to"] = str(rec.get("model") or "")
 
         try:
             history = sessions.history(session_id, limit=16)      # 先取历史
@@ -348,8 +351,24 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
                 capability.record_skill_use(name, session_id=session_id, trace_id=trace_id,
                                             how="tool", actor=principal.name or principal.sub)
 
-            # 平台开关：管理员关掉写操作后，前端那个「允许写」勾选框不再管用（否则等于没关）
+            # 平台开关 + 预算配额熔断保护：超预算且开启熔断时强制收口为只读并优先切备选低成本模型
             write_ok, write_block_reason = platform_config.write_enabled(bool(body.allow_write))
+            budget_downgrade_note = ""
+            try:
+                from assistant.billing import billing_summary
+                bs = billing_summary(trigger_alert_if_exceeded=True)
+                binfo = bs.get("budget") or {}
+                if binfo.get("exceeded") and binfo.get("exceed_readonly"):
+                    write_ok = False
+                    write_block_reason = f"{binfo.get('reason')}，已自动熔断为只读保护模式"
+                    if gw.cfg.fallback is not None:
+                        primary_name = gw.cfg.model
+                        gw.cfg = apply_max_tokens(gw.cfg.fallback, body.max_tokens)
+                        gw._client.base_url = gw.cfg.base_url
+                        gw._client.api_key = gw.cfg.api_key or "not-needed"
+                        budget_downgrade_note = f"> 💰 预算熔断保护：{binfo.get('reason')}，本轮已自动切换至备选低成本模型 `{gw.cfg.model}`（原 `{primary_name}`）并限制为只读模式。\n\n"
+            except Exception:                          # noqa: BLE001
+                pass
             try:
                 from assistant.mcp_admin import enabled_servers
                 external = enabled_servers(allow_write=False)
@@ -434,6 +453,13 @@ def chat(body: ChatIn, auth: tuple[Principal, str] = Depends(current)) -> Stream
             def worker() -> None:
                 try:
                     answer, _events = run_turn(gw, toolset, messages, emit=emit)
+                    if usage.get("fallback_from"):
+                        answer = (
+                            f"> ⚡ 主模型 `{usage['fallback_from']}` 响应异常（重试后仍失败），"
+                            f"本轮已自动降级至备选模型 `{usage['fallback_to']}` 完成回答。\n\n{answer}"
+                        )
+                    elif budget_downgrade_note:
+                        answer = budget_downgrade_note + answer
                     # 落库放在 worker 里，不要放在生成器里：浏览器中途断流时生成器会被
                     # 关掉（GeneratorExit），放外面就会丢答案，用户只能看到「没有回音」。
                     calls = [ev.payload for ev in _events if ev.kind == "tool_start"]

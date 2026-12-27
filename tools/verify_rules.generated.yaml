@@ -1,5 +1,321 @@
 generated: true
 rules:
+- tool: alert_alerts
+  action: ack_batch
+  strength: weak
+  then:
+    tool: alert_alerts
+    action: list
+  expect:
+    http_status: 200
+  note: 批量确认传 ids 数组，列表接口分页且无单次批量回执查询端点，仅校验告警列表 200
+- tool: alert_alerts
+  action: silence_batch
+  strength: weak
+  then:
+    tool: alert_alerts
+    action: list
+  expect:
+    http_status: 200
+  note: 批量静默传 ids 数组，列表接口分页且无单次批量回执查询端点，仅校验告警列表 200
+- tool: alert_alerts
+  action: ack
+  strength: strong
+  then:
+    tool: alert_alerts
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: ack_at
+    recent_within_seconds: 300
+  note: 确认单条告警后回查详情，ack_at 时间戳必须在近 5 分钟内
+- tool: alert_alerts
+  action: silence
+  strength: strong
+  then:
+    tool: alert_alerts
+    action: get
+    params_from: path
+  expect:
+    http_status: 200
+    json_path: silenced_until
+    recent_within_seconds: 172800
+  note: 静默单条告警后回查详情，silenced_until 时间戳必须合法且落在 48 小时静默窗口内
+- tool: alert_channels
+  action: update
+  strength: strong
+  then:
+    tool: alert_channels
+    action: list_channels
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 回查 items 列表里是否出现刚写入的 name
+- tool: alert_channels
+  action: delete
+  strength: strong
+  then:
+    tool: alert_channels
+    action: list_channels
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除通知通道后回查列表，该 name 不得再出现
+- tool: alert_contacts
+  action: update
+  strength: strong
+  then:
+    tool: alert_contacts
+    action: list
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 回查 items 列表里是否出现刚写入的 name
+- tool: alert_contacts
+  action: delete
+  strength: strong
+  then:
+    tool: alert_contacts
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除通讯录绑定后回查列表，该 name 不得再出现
+- tool: alert_incidents
+  action: close
+  strength: strong
+  then:
+    tool: alert_incidents
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: incident_id
+  note: 关闭聚合事件后回查进行中列表，该 incident_id 必须消失
+- tool: alert_mappings
+  action: update
+  strength: strong
+  then:
+    tool: alert_mappings
+    action: list
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 回查 items 列表里是否出现刚写入的 name
+- tool: alert_mappings
+  action: delete
+  strength: strong
+  then:
+    tool: alert_mappings
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除接入映射模板后回查列表，该 name 不得再出现
+- tool: alert_oncall
+  action: update_oncall
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_oncall
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 保存值班轮换表后回查列表必须出现该排班表 name
+- tool: alert_oncall
+  action: assign
+  strength: weak
+  then:
+    tool: alert_oncall
+    action: list_oncall
+  expect:
+    http_status: 200
+  note: 当前值班人即时指派作用于排班指针，返回结构随班次时间动态计算，仅校验排班接口 200
+- tool: alert_oncall
+  action: update_holidays
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_holidays
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: day
+    from_body: day
+  note: 更新节假日值班后回查节假日列表必须出现该 day
+- tool: alert_oncall
+  action: create_batch
+  strength: weak
+  then:
+    tool: alert_oncall
+    action: list_oncall
+  expect:
+    http_status: 200
+  note: 节假日批量导入传多日期数组，回查需跨月窗口过滤，仅校验排班接口 200
+- tool: alert_oncall
+  action: create_overrides
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_overrides
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: user_name
+    from_body: user_name
+  note: 创建临时换班后回查换班列表必须出现该 user_name
+- tool: alert_oncall
+  action: delete_one
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_holidays
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: day
+      param: day
+  note: 删除节假日排班后回查列表，该 day 不得再出现
+- tool: alert_oncall
+  action: delete_one_2
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_overrides
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: override_id
+  note: 删除临时换班后回查列表，该 override_id 不得再出现
+- tool: alert_oncall
+  action: delete_one_3
+  strength: strong
+  then:
+    tool: alert_oncall
+    action: list_oncall
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除值班表后回查列表，该 name 不得再出现
+- tool: alert_playbooks
+  action: create
+  strength: strong
+  then:
+    tool: alert_playbooks
+    action: list
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 回查 items 列表里是否出现刚写入的 name
+- tool: alert_playbooks
+  action: delete
+  strength: strong
+  then:
+    tool: alert_playbooks
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: playbook_id
+  note: 删除处置预案后回查列表，该 playbook_id 不得再出现
+- tool: alert_probes
+  action: create
+  strength: strong
+  then:
+    tool: alert_probes
+    action: list
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 回查 items 列表里是否出现刚写入的 name
+- tool: alert_probes
+  action: update
+  strength: strong
+  then:
+    tool: alert_probes
+    action: list
+    params_from: path
+  expect:
+    http_status: 200
+    list_item_equals_from_body:
+      list_path: items
+      match_field: id
+      match_from_param: probe_id
+      fields:
+      - name
+      - enabled
+      - interval_s
+  note: 更新探针配置后在列表定位该 id 并核对 name/enabled/interval_s
+- tool: alert_probes
+  action: delete
+  strength: strong
+  then:
+    tool: alert_probes
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: probe_id
+  note: 删除主动探针后回查列表，该 probe_id 不得再出现
+- tool: alert_routes
+  action: update
+  strength: strong
+  then:
+    tool: alert_routes
+    action: list
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 回查 items 列表里是否出现刚写入的 name
+- tool: alert_routes
+  action: delete
+  strength: strong
+  then:
+    tool: alert_routes
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除通知路由后回查列表，该 name 不得再出现
 - tool: cicd_applications
   action: create_template
   strength: medium
@@ -15,25 +331,27 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_applications
   action: update_one
-  strength: weak
   then:
     tool: cicd_applications
     action: get_one
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.health_check_url
+    equals_from_body: health_check_url
+  strength: strong
 - tool: cicd_applications
   action: create_copy
-  strength: weak
   then:
     tool: cicd_applications
-    action: list_template
+    action: get_one
+    id_from_result: true
+    id_path: data.id
   expect:
     http_status: 200
-  note: 没有子列表可回查
+    json_path: data.id
+    equals_from_result_id: data.id
+  strength: strong
 - tool: cicd_applications
   action: create_applications
   strength: medium
@@ -49,16 +367,15 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_applications
   action: update_one_2
-  strength: strong
   then:
     tool: cicd_applications
     action: get_one_2
     params_from: path
   expect:
     http_status: 200
-    json_path: data.description
-    equals_from_body: description
-  note: 回查 data.description 是否等于写入值
+    json_path: data.health_check_url
+    equals_from_body: health_check_url
+  strength: strong
 - tool: cicd_applications
   action: delete_one
   strength: strong
@@ -93,50 +410,43 @@ rules:
     equals_from_result_id: data.id
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_deploys
-  action: create_approve
-  strength: weak
-  then:
-    tool: cicd_deploys
-    action: list_deploys
-  expect:
-    http_status: 200
-  note: 没有子列表可回查
-- tool: cicd_deploys
   action: create_cancel
-  strength: weak
+  strength: strong
   then:
     tool: cicd_deploys
-    action: list_deploys
+    action: get_one
+    params_from: path
   expect:
     http_status: 200
-  note: 没有子列表可回查
+    json_path: data.status
+    equals: CANCELLED
+  note: 取消发布任务后回查详情 data.status 必须等于 CANCELLED
 - tool: cicd_deploys
   action: create_redeploy
-  strength: weak
+  strength: medium
   then:
     tool: cicd_deploys
-    action: list_deploys
+    action: get_one
+    id_from_result: true
+    id_path: data.id
   expect:
     http_status: 200
-  note: 没有子列表可回查
-- tool: cicd_deploys
-  action: create_reject
-  strength: weak
-  then:
-    tool: cicd_deploys
-    action: list_deploys
-  expect:
-    http_status: 200
-  note: 没有子列表可回查
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 重发后按返回的新任务 data.id 回查发布单对象一致
 - tool: cicd_deploys
   action: create_rollback
-  strength: weak
+  strength: medium
   then:
     tool: cicd_deploys
-    action: list_deploys
+    action: get_one
+    id_from_result: true
+    id_path: data.id
   expect:
     http_status: 200
-  note: 没有子列表可回查
+    json_path: data.id
+    equals_from_result_id: data.id
+  note: 回滚后按返回的新回滚任务 data.id 回查发布单对象一致
 - tool: cicd_deploys
   action: create_batch
   strength: medium
@@ -154,40 +464,41 @@ rules:
   action: create_cancel_2
   strength: weak
   then:
-    tool: cicd_deploys
-    action: list_deploys
+    tool: cicd_deploy_operations
+    action: get_one
+    params_map:
+      batch_id: batchID
   expect:
     http_status: 200
-  note: 没有子列表可回查
+    json_path: data
+    must_be_non_empty: true
+  note: 取消批次后必须能查到 cancel 记录（batchID 在路径里）
 - tool: cicd_deploys
   action: create_reorder
   strength: weak
   then:
-    tool: cicd_deploys
-    action: list_deploys
+    tool: cicd_deploy_operations
+    action: get_one
+    params_map:
+      batch_id: batchID
   expect:
     http_status: 200
-  note: 没有子列表可回查
+    json_path: data
+    must_be_non_empty: true
+  note: 重排后必须能查到 reorder 记录
 - tool: cicd_deploys
   action: create_retry
   strength: weak
   then:
-    tool: cicd_deploys
-    action: list_deploys
+    tool: cicd_deploy_operations
+    action: get_one_2
+    id_from_result: true
+    id_path: data.first_task_id
   expect:
     http_status: 200
-  note: 没有子列表可回查
-- tool: cicd_deploys
-  action: create_preview
-  strength: weak
-  then:
-    tool: cicd_deploys
-    action: list_deploys
-  expect:
-    http_status: 200
-    json_path: data.id
+    json_path: data
     must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+  note: 重试后必须能按首个重试任务的 task_id 查到 retry 记录
 - tool: cicd_environments
   action: create
   strength: medium
@@ -225,25 +536,31 @@ rules:
   note: 删除后回查，期望 404
 - tool: cicd_git_servers
   action: create_git-servers
-  strength: weak
   then:
     tool: cicd_git_servers
     action: list
   expect:
     http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+    list_path: data.records
+    list_field: name
+    from_body: name
+  note: 回查列表里必须出现刚建的 Git 服务（列表是分页结构 data.records）
+  strength: strong
 - tool: cicd_git_servers
   action: update
-  strength: weak
   then:
     tool: cicd_git_servers
     action: list
-    params_from: path
   expect:
     http_status: 200
-  note: 没有单条查询接口，回查父级列表仍可用
+    list_item_equals_from_body:
+      list_path: data.records
+      match_field: id
+      match_from_param: id
+      fields:
+      - name
+      - description
+  strength: strong
 - tool: cicd_git_servers
   action: create_import-repos
   strength: weak
@@ -252,7 +569,7 @@ rules:
     action: list
   expect:
     http_status: 200
-  note: 没有子列表可回查
+  note: 批量导入远端仓库受外部 Git 平台实时仓库列表影响，仅校验服务列表可用
 - tool: cicd_git_servers
   action: create_sync-repos
   strength: weak
@@ -261,36 +578,20 @@ rules:
     action: list
   expect:
     http_status: 200
-  note: 没有子列表可回查
-- tool: cicd_git_servers
-  action: test_test
-  strength: weak
-  then:
-    tool: cicd_git_servers
-    action: list
-  expect:
-    http_status: 200
-  note: 没有子列表可回查
-- tool: cicd_git_servers
-  action: test_test_2
-  strength: weak
-  then:
-    tool: cicd_git_servers
-    action: list
-  expect:
-    http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+  note: 异步/增量同步远端仓库无固定单字段可与空请求体比对，仅校验服务列表可用
 - tool: cicd_git_servers
   action: delete
-  strength: weak
   then:
     tool: cicd_git_servers
     action: list
+    params_from: path
   expect:
     http_status: 200
-  note: 没有对应查询接口，只确认列表仍可用
+    list_not_contains_from_params:
+      list_path: data.records
+      list_field: id
+      param: id
+  strength: strong
 - tool: cicd_image_registries
   action: create
   strength: medium
@@ -328,16 +629,15 @@ rules:
   note: 删除后回查，期望 404
 - tool: cicd_k8s_cluster
   action: update
-  strength: weak
   then:
     tool: cicd_k8s_cluster
     action: get_one
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  strength: strong
 - tool: cicd_k8s_cluster
   action: delete
   strength: strong
@@ -350,72 +650,73 @@ rules:
   note: 删除后回查，期望 404
 - tool: cicd_k8s_clusters
   action: create_clusters
-  strength: weak
   then:
-    tool: cicd_k8s_clusters
-    action: list_clusters
+    tool: cicd_k8s_cluster
+    action: get_one
+    id_from_result: true
+    id_path: data.id
   expect:
     http_status: 200
     json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
-- tool: cicd_k8s_clusters
-  action: create_parse-kubeconfig
-  strength: weak
-  then:
-    tool: cicd_k8s_clusters
-    action: list_clusters
-  expect:
-    http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+    equals_from_result_id: data.id
+  strength: strong
 - tool: cicd_k8s_configmaps
   action: update
-  strength: weak
   then:
     tool: cicd_k8s_configmaps
     action: get_one
     params_from: path
+    query_from_params:
+    - namespace
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.data
+    equals_from_body: data
+  strength: strong
 - tool: cicd_k8s_hpas
   action: update
-  strength: weak
   then:
     tool: cicd_k8s_hpas
     action: get
     params_from: path
+    query_from_params:
+    - namespace
   expect:
     http_status: 200
-  note: 没有单条查询接口，回查父级列表仍可用
+    list_item_equals_from_body:
+      list_path: data
+      match_field: name
+      match_from_param: name
+      fields:
+      - min_replicas
+      - max_replicas
+  note: 回查列表中该 HPA 的 min/max 副本数是否等于写入值
+  strength: strong
 - tool: cicd_k8s_secrets
   action: update
-  strength: weak
   then:
     tool: cicd_k8s_secrets
     action: get_one
     params_from: path
+    query_from_params:
+    - namespace
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.data
+    equals_from_body: data
+  strength: strong
 - tool: cicd_k8s_workloads
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: cicd_k8s_workloads
     action: get_resources
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.cpu_limit
+    equals_from_body: cpu_limit
+  note: 更新工作负载资源配额后回查 data.cpu_limit 等于写入值
 - tool: cicd_languages
   action: create
   strength: medium
@@ -477,26 +778,6 @@ rules:
     equals_from_body: name
   note: 回查 data.name 是否等于写入值
 - tool: cicd_linux_machines
-  action: create_one
-  strength: weak
-  then:
-    tool: cicd_linux_machines
-    action: list
-  expect:
-    http_status: 200
-  note: 没有子列表可回查
-- tool: cicd_linux_machines
-  action: create_batch-command
-  strength: weak
-  then:
-    tool: cicd_linux_machines
-    action: list
-  expect:
-    http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
-- tool: cicd_linux_machines
   action: delete
   strength: strong
   then:
@@ -521,16 +802,16 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_param_templates
   action: update
-  strength: weak
+  strength: strong
   then:
     tool: cicd_param_templates
     action: get_one
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  note: 更新参数模板后回查详情 data.name 等于写入值
 - tool: cicd_param_templates
   action: create_restore
   strength: weak
@@ -539,7 +820,7 @@ rules:
     action: list
   expect:
     http_status: 200
-  note: 没有子列表可回查
+  note: 历史版本恢复的写入值存于服务端历史快照而非本次请求体，无法做 from_body 断言
 - tool: cicd_param_templates
   action: delete
   strength: strong
@@ -600,16 +881,15 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_templates
   action: update_one
-  strength: weak
   then:
     tool: cicd_templates
     action: get_one
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  strength: strong
 - tool: cicd_templates
   action: create_one
   strength: weak
@@ -620,7 +900,7 @@ rules:
     http_status: 200
     json_path: data.id
     must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+  note: 构建模板详情未单独暴露独立 get_repos 子列表，仅校验构建模板列表 200
 - tool: cicd_templates
   action: create_deployment
   strength: medium
@@ -636,37 +916,38 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_templates
   action: update_one_2
-  strength: weak
   then:
     tool: cicd_templates
     action: get_one_2
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  strength: strong
 - tool: cicd_templates
   action: create_one_2
-  strength: weak
+  strength: strong
   then:
     tool: cicd_templates
-    action: list_build
+    action: get_repos
+    params_from: path
   expect:
     http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+    list_contains_from_params:
+      list_path: data
+      list_field: id
+      param: repoId
+  note: 绑定部署模板与项目后回查 get_repos 必须包含该 repoId
 - tool: cicd_templates
   action: delete_one
-  strength: strong
   then:
     tool: cicd_templates
     action: get_one
     params_from: path
   expect:
     http_status: 404
-  note: 删除后回查，期望 404
+  strength: strong
 - tool: cicd_templates
   action: delete_one_2
   strength: weak
@@ -675,26 +956,30 @@ rules:
     action: list_build
   expect:
     http_status: 200
-  note: 没有对应查询接口，只确认列表仍可用
+  note: 构建模板详情未单独暴露独立 get_repos 子列表，仅校验构建模板列表 200
 - tool: cicd_templates
   action: delete_one_3
-  strength: strong
   then:
     tool: cicd_templates
     action: get_one_2
     params_from: path
   expect:
     http_status: 404
-  note: 删除后回查，期望 404
+  strength: strong
 - tool: cicd_templates
   action: delete_one_4
-  strength: weak
+  strength: strong
   then:
     tool: cicd_templates
-    action: list_build
+    action: get_repos
+    params_from: path
   expect:
     http_status: 200
-  note: 没有对应查询接口，只确认列表仍可用
+    list_not_contains_from_params:
+      list_path: data
+      list_field: id
+      param: repoId
+  note: 解绑部署模板与项目后回查 get_repos 不得再包含该 repoId
 - tool: cicd_vendors
   action: create
   strength: medium
@@ -710,16 +995,15 @@ rules:
   note: 用创建返回的 id 回查该对象，id 必须一致
 - tool: cicd_vendors
   action: update
-  strength: weak
   then:
     tool: cicd_vendors
     action: get
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.name
+    equals_from_body: name
+  strength: strong
 - tool: cicd_vendors
   action: delete
   strength: strong
@@ -744,14 +1028,18 @@ rules:
   note: 回查列表里是否出现 prefix（字段名已用真实数据核对）
 - tool: gateway_admin
   action: update
-  strength: weak
   then:
     tool: gateway_admin
     action: list_routes
-    params_from: path
   expect:
     http_status: 200
-  note: 没有单条查询接口，回查父级列表仍可用
+    list_item_equals_from_body:
+      list_path: data
+      match_field: prefix
+      match_from_body: prefix
+      fields:
+      - target
+  strength: strong
 - tool: gateway_admin
   action: disable
   strength: strong
@@ -781,10 +1069,10 @@ rules:
   strength: weak
   then:
     tool: gateway_admin
-    action: list_logs
+    action: list_routes
   expect:
     http_status: 200
-  note: 同步/重载后列表接口仍正常
+  note: 网关内存路由缓存热重载不改表记录，仅校验路由列表接口仍返回 200
 - tool: gateway_admin
   action: create_whitelists
   strength: strong
@@ -799,22 +1087,95 @@ rules:
   note: 回查列表里是否出现 path（字段名已用真实数据核对）
 - tool: gateway_admin
   action: delete_one
-  strength: weak
   then:
     tool: gateway_admin
-    action: list_logs
+    action: list_routes
   expect:
     http_status: 200
-  note: 没有对应查询接口，只确认列表仍可用
+    list_not_contains_from_params:
+      list_path: data
+      list_field: id
+      param: id
+  strength: strong
 - tool: gateway_admin
   action: delete_one_2
-  strength: weak
   then:
     tool: gateway_admin
-    action: list_logs
+    action: list_whitelists
   expect:
     http_status: 200
-  note: 没有对应查询接口，只确认列表仍可用
+    list_not_contains_from_params:
+      list_path: data
+      list_field: id
+      param: id
+  strength: strong
+- tool: job_approval_rules
+  action: update
+  strength: strong
+  then:
+    tool: job_approval_rules
+    action: list
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 回查 items 列表里是否出现刚写入的 name
+- tool: job_approval_rules
+  action: delete
+  strength: strong
+  then:
+    tool: job_approval_rules
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: name
+      param: name
+  note: 删除编排审批规则后回查列表，该 name 不得再出现
+- tool: job_jobs
+  action: create
+  strength: strong
+  then:
+    tool: job_jobs
+    action: list
+  expect:
+    http_status: 200
+    list_path: items
+    list_field: name
+    from_body: name
+  note: 回查 items 列表里是否出现刚写入的 name
+- tool: job_jobs
+  action: update
+  strength: strong
+  then:
+    tool: job_jobs
+    action: list
+    params_from: path
+  expect:
+    http_status: 200
+    list_item_equals_from_body:
+      list_path: items
+      match_field: id
+      match_from_param: job_id
+      fields:
+      - name
+      - enabled
+  note: 更新任务配置后在列表定位该 job_id 并核对 name/enabled
+- tool: job_jobs
+  action: delete
+  strength: strong
+  then:
+    tool: job_jobs
+    action: list
+  expect:
+    http_status: 200
+    list_not_contains_from_params:
+      list_path: items
+      list_field: id
+      param: job_id
+  note: 删除定时/编排任务后回查列表，该 job_id 不得再出现
 - tool: rbac_components
   action: create
   strength: strong
@@ -835,7 +1196,7 @@ rules:
     action: list
   expect:
     http_status: 200
-  note: 同步/重载后列表接口仍正常
+  note: 全量幂等同步组件清单（请求体为批量数组），仅确认同步后列表接口 200
 - tool: rbac_components
   action: update
   strength: strong
@@ -868,7 +1229,7 @@ rules:
     http_status: 200
     json_path: data.id
     must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+  note: 批量重排收藏传标量数组，仅确认收藏列表接口 200
 - tool: rbac_favorites
   action: update_favorites_2
   strength: weak
@@ -879,7 +1240,7 @@ rules:
     http_status: 200
     json_path: data.id
     must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+  note: 兼容尾斜杠的批量收藏更新接口，仅确认收藏列表接口 200
 - tool: rbac_favorites
   action: create
   strength: weak
@@ -890,7 +1251,7 @@ rules:
     http_status: 200
     json_path: data.id
     must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+  note: 个人收藏按当前登录态隔离且返回标量 key 数组，仅确认收藏列表接口 200
 - tool: rbac_favorites
   action: delete
   strength: weak
@@ -899,7 +1260,7 @@ rules:
     action: list_favorites
   expect:
     http_status: 200
-  note: 没有对应查询接口，只确认列表仍可用
+  note: 个人收藏按当前登录态隔离且返回标量 key 数组，仅确认收藏列表接口 200
 - tool: rbac_functions
   action: create
   strength: strong
@@ -920,7 +1281,7 @@ rules:
     action: list
   expect:
     http_status: 200
-  note: 同步/重载后列表接口仍正常
+  note: 全量幂等同步功能权限清单（请求体为批量数组），仅确认同步后列表接口 200
 - tool: rbac_functions
   action: update
   strength: strong
@@ -979,7 +1340,6 @@ rules:
   note: 删除后回查，期望 404
 - tool: rbac_jobs
   action: create_jobs
-  strength: strong
   then:
     tool: rbac_jobs
     action: list
@@ -988,7 +1348,7 @@ rules:
     list_path: data.records
     list_field: job_name
     from_body: job_name
-  note: 回查列表里是否出现 job_name（字段名已用真实数据核对）
+  strength: strong
 - tool: rbac_jobs
   action: update
   strength: strong
@@ -1003,15 +1363,18 @@ rules:
   note: 回查 data.job_name 是否等于写入值
 - tool: rbac_jobs
   action: create_one
-  strength: weak
   then:
     tool: rbac_jobs
-    action: list
+    action: get_users
+    params_from: path
   expect:
     http_status: 200
-    json_path: data.id
-    must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+    list_contains_from_params:
+      list_path: data
+      field: user_id
+      list_field: user_id
+      param: user_id
+  strength: strong
 - tool: rbac_jobs
   action: delete_one
   strength: weak
@@ -1020,7 +1383,7 @@ rules:
     action: list
   expect:
     http_status: 200
-  note: 没有对应查询接口，只确认列表仍可用
+  note: 按 user_id 清理岗位关联无单用户岗位子查询接口，仅确认岗位列表 200
 - tool: rbac_jobs
   action: delete_one_2
   strength: strong
@@ -1051,7 +1414,7 @@ rules:
     action: list_menus
   expect:
     http_status: 200
-  note: 同步/重载后列表接口仍正常
+  note: 全量幂等同步菜单树清单（请求体为批量数组），仅确认同步后列表接口 200
 - tool: rbac_menus
   action: update
   strength: strong
@@ -1088,16 +1451,15 @@ rules:
   note: 回查列表里是否出现 org_name（字段名已用真实数据核对）
 - tool: rbac_organizations
   action: update
-  strength: weak
   then:
     tool: rbac_organizations
     action: get
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.org_name
+    equals_from_body: org_name
+  strength: strong
 - tool: rbac_organizations
   action: delete
   strength: strong
@@ -1156,84 +1518,91 @@ rules:
   note: 回查列表里是否出现 role_name（字段名已用真实数据核对）
 - tool: rbac_roles
   action: update_one
-  strength: weak
   then:
     tool: rbac_roles
     action: get_one
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    json_path: data.role_name
+    equals_from_body: role_name
+  strength: strong
 - tool: rbac_roles
   action: update_collections
-  strength: weak
+  strength: strong
   then:
     tool: rbac_roles
     action: get_collections
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    list_contains_any_from_body:
+      list_path: data.collection_ids
+      body_field: collection_ids
+      list_field: null
+  note: 更新角色知识库集合权限后回查 data.collection_ids 必须全部包含请求值
 - tool: rbac_roles
   action: create_components
-  strength: weak
   then:
     tool: rbac_roles
     action: get_components
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: true
-  note: 绑定类：子列表非空
+    list_contains_any_from_body_list:
+      list_path: data
+      list_field: component_id
+  strength: strong
 - tool: rbac_roles
   action: create_functions
-  strength: weak
   then:
     tool: rbac_roles
     action: get_functions
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: true
-  note: 绑定类：子列表非空
+    list_contains_any_from_body_list:
+      list_path: data
+      list_field: func_id
+  strength: strong
 - tool: rbac_roles
   action: create_menus
-  strength: weak
   then:
     tool: rbac_roles
     action: get_menus
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: true
-  note: 绑定类：子列表非空
+    list_contains_any_from_body_list:
+      list_path: data
+      list_field: menu_id
+  strength: strong
 - tool: rbac_roles
   action: update_repos
-  strength: weak
+  strength: strong
   then:
     tool: rbac_roles
     action: get_repos
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    list_contains_any_from_body:
+      list_path: data.repo_ids
+      body_field: repo_ids
+      list_field: null
+  note: 回查 get_repos 是否包含请求体里的每个 repo_id
 - tool: rbac_roles
   action: create_users
-  strength: weak
   then:
     tool: rbac_roles
     action: get_users
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: true
-  note: 绑定类：子列表非空
+    list_contains_any_from_body_list:
+      list_path: data
+      list_field: user_id
+  strength: strong
 - tool: rbac_roles
   action: delete_one
   strength: strong
@@ -1246,48 +1615,52 @@ rules:
   note: 删除后回查，期望 404
 - tool: rbac_roles
   action: delete_components
-  strength: weak
   then:
     tool: rbac_roles
     action: get_components
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: false
-  note: 删除绑定：子列表仍可读（未做精确断言）
+    list_not_contains_any_from_body_list:
+      list_path: data
+      list_field: component_id
+  strength: strong
 - tool: rbac_roles
   action: delete_functions
-  strength: weak
   then:
     tool: rbac_roles
     action: get_functions
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: false
-  note: 删除绑定：子列表仍可读（未做精确断言）
+    list_not_contains_any_from_body_list:
+      list_path: data
+      list_field: func_id
+  strength: strong
 - tool: rbac_roles
   action: delete_menus
-  strength: weak
   then:
     tool: rbac_roles
     action: get_menus
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: false
-  note: 删除绑定：子列表仍可读（未做精确断言）
+    list_not_contains_any_from_body_list:
+      list_path: data
+      list_field: menu_id
+  strength: strong
 - tool: rbac_roles
   action: delete_users
-  strength: weak
   then:
     tool: rbac_roles
     action: get_users
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: false
-  note: 删除绑定：子列表仍可读（未做精确断言）
+    list_not_contains_any_from_body_list:
+      list_path: data
+      list_field: user_id
+  strength: strong
 - tool: rbac_users
   action: create_users
   strength: strong
@@ -1310,7 +1683,7 @@ rules:
     http_status: 200
     json_path: data.id
     must_be_non_empty: true
-  note: 没有可回查的列表/详情，只断言响应里有 id
+  note: 当前登录人头像更新路径不含 user_id，无法映射至单用户详情回查
 - tool: rbac_users
   action: update_one
   strength: strong
@@ -1325,73 +1698,112 @@ rules:
   note: 回查 data.username 是否等于写入值
 - tool: rbac_users
   action: update_grants
-  strength: weak
+  strength: strong
   then:
     tool: rbac_users
     action: get_grants
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    list_contains_any_from_body:
+      list_path: data.repo_ids
+      body_field: repo_ids
+      list_field: null
+  note: 更新用户附加项目授权后回查 data.repo_ids 必须全部包含请求值
 - tool: rbac_users
   action: create_roles
-  strength: weak
   then:
     tool: rbac_users
     action: get_roles
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: true
-  note: 绑定类：子列表非空
+    list_contains_any_from_body_list:
+      list_path: data
+      list_field: role_id
+  strength: strong
 - tool: rbac_users
   action: update_roles
-  strength: weak
   then:
     tool: rbac_users
     action: get_roles
     params_from: path
   expect:
     http_status: 200
-    json_path: data
-    must_be_non_empty: true
-  note: 对象仍可读（未做字段级断言）
+    list_contains_any_from_body_list:
+      list_path: data
+      list_field: role_id
+  strength: strong
 - tool: rbac_users
   action: delete_one
-  strength: strong
   then:
     tool: rbac_users
     action: get_one
     params_from: path
   expect:
     http_status: 404
-  note: 删除后回查，期望 404
+  strength: strong
 - tool: rbac_users
   action: delete_roles
-  strength: weak
   then:
     tool: rbac_users
     action: get_roles
     params_from: path
   expect:
     http_status: 200
-    must_be_non_empty: false
-  note: 删除绑定：子列表仍可读（未做精确断言）
+    list_not_contains_any_from_body_list:
+      list_path: data
+      list_field: role_id
+  strength: strong
 unverifiable:
+- tool: alert_digest
+  action: create
+  reason: 即时触发发送每日摘要通知，属外部通道瞬时投递动作，无持久化资源可回查
+- tool: alert_mappings
+  action: test
+  reason: 用样例测试已保存映射模板，纯计算试跑不改库，无状态变更可断言
+- tool: alert_probes
+  action: run
+  reason: 手动立即触发一次探针拨测，结果随外部目标实时变化，不在静态持久化断言范围
+- tool: alert_silences
+  action: create
+  reason: 创建规则级静默不设独立 GET /silences 列表，命中效果体现在后续告警 silenced_until
+- tool: cicd_deploys
+  action: create_preview
+  reason: 发布前 dry-run 渲染预览，纯计算不落库、不改集群，无持久化状态可回查
+- tool: cicd_git_servers
+  action: test_test
+  reason: 测试已登记 Git 服务网络与凭据连通性，瞬时探测不改库
+- tool: cicd_git_servers
+  action: test_test_2
+  reason: 测试未保存 Git 凭据连通性，瞬时探测不改库
 - tool: cicd_k8s_cluster
   action: connect
   reason: 建立连接是瞬时动作，集群状态没有字段可断言
+- tool: cicd_k8s_clusters
+  action: create_parse-kubeconfig
+  reason: 纯解析 kubeconfig 文本辅助前端填表，不写入数据库，无状态可回查
 - tool: cicd_k8s_pods
   action: exec
   reason: 在 Pod 里执行命令，效果只在命令输出里，接口没有可回查的状态
 - tool: cicd_linux_machines
   action: connect
   reason: 建立连接是瞬时动作，机器状态没有字段可断言
+- tool: cicd_linux_machines
+  action: create_one
+  reason: 在单台 Linux 主机对容器执行瞬时控制指令，无单条持久化资源读接口可断言
+- tool: cicd_linux_machines
+  action: create_batch-command
+  reason: 在多台 Linux 主机执行一次性命令，效果仅在输出流中，无持久化字段可回查
 - tool: cicd_servers
   action: exec
   reason: 在容器里执行命令，效果只在命令输出里，接口没有可回查的状态
+- tool: job_jobs
+  action: run_run
+  reason: 按名称手动触发一次任务执行，异步或瞬时步骤结果直接包含在本次返回体中
+- tool: job_jobs
+  action: run_run_2
+  reason: 按 ID 手动触发一次任务执行，异步或瞬时步骤结果直接包含在本次返回体中
 - tool: rbac_user_organizations
   action: update
   reason: 接口只给 user_org_id，读接口要 user_id；请求体里也没有 user_id，无法定位回该用户的组织列表（补一个 user_id

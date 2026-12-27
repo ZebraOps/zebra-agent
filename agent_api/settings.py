@@ -26,12 +26,14 @@ GROUP_ORDER = ["模型与向量", "检索与答案", "入库与切片", "发布�
 # 分组内的展示顺序：常用的排前面。按 key 字母序排会把「最大回答长度」排在「相似度阈值」前面，
 # 用户找阈值要往下翻 —— 顺序也是信息。
 KEY_ORDER = [
+    "feature.agent.daily_budget_yuan", "feature.agent.monthly_budget_yuan",
     "rag.min_score", "rag.top_k", "rag.llm.temperature", "rag.llm.max_tokens",
     "rag.llm.model", "rag.llm.endpoint", "rag.llm.api_key",
     "rag.embedding.model", "rag.embedding.api_base", "rag.embedding.dim",
     "rag.rerank.model", "rag.rerank.enabled",
     "rag.version_keep", "rag.rate_limit.query_per_min", "rag.rate_limit.ingest_per_hour",
     "rag.chunk_size", "rag.chunk_overlap", "rag.upload.max_mb", "rag.upload.max_zip_entries",
+    "cicd.deploy.watch_window_minutes", "cicd.deploy.watch_auto_approval",
     "cicd.deploy.max_batch_size", "cicd.task.stale_timeout_minutes",
     "rbac.password.min_length", "rbac.access_token_expire_minutes",
 ]

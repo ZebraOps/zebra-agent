@@ -54,27 +54,33 @@ def _conn():
 
 def add(provider: str, model: str, base_url: str, key: str | None,
         cost_in: float = 0.0, cost_out: float = 0.0, max_tokens: int = 2048,
-        cost_cache_in: float = 0.0, peak_pricing: bool = False) -> int:
+        cost_cache_in: float = 0.0, peak_pricing: bool = False,
+        fallback_model_id: int | None = None) -> int:
+    from assistant.billing import ensure_billing_schema
+    ensure_billing_schema()
     cipher = crypto.encrypt(key) if key else None
     with _conn() as conn, conn.cursor() as cur:
         cur.execute(
             """INSERT INTO agent_model (provider, model, base_url, key_cipher, cost_in, cost_out, max_tokens,
-                                         cost_cache_in, peak_pricing)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                         cost_cache_in, peak_pricing, fallback_model_id)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                ON CONFLICT (provider, model) DO UPDATE
                  SET base_url=EXCLUDED.base_url, key_cipher=EXCLUDED.key_cipher,
                      cost_in=EXCLUDED.cost_in, cost_out=EXCLUDED.cost_out, max_tokens=EXCLUDED.max_tokens,
-                     cost_cache_in=EXCLUDED.cost_cache_in, peak_pricing=EXCLUDED.peak_pricing
+                     cost_cache_in=EXCLUDED.cost_cache_in, peak_pricing=EXCLUDED.peak_pricing,
+                     fallback_model_id=EXCLUDED.fallback_model_id
                RETURNING id""",
             (provider, model, base_url, cipher, Decimal(str(cost_in)), Decimal(str(cost_out)), max_tokens,
-             Decimal(str(cost_cache_in)), peak_pricing),
+             Decimal(str(cost_cache_in)), peak_pricing, fallback_model_id),
         )
         return int(cur.fetchone()[0])
 
 
 def list_models(only_enabled: bool = False) -> list[dict]:
+    from assistant.billing import ensure_billing_schema
+    ensure_billing_schema()
     sql = ("SELECT id, provider, model, base_url, key_cipher, cost_in, cost_out, cost_cache_in,"
-           " max_tokens, enabled, is_default, peak_pricing FROM agent_model")
+           " max_tokens, enabled, is_default, peak_pricing, fallback_model_id FROM agent_model")
     if only_enabled:
         sql += " WHERE enabled"
     sql += " ORDER BY id"
@@ -133,31 +139,49 @@ def _platform_key(base_url: str | None) -> str | None:
         return None
     return None
 
+def _row_to_cfg(row: dict, *, load_fallback: bool = True) -> ModelConfig:
+    key = _platform_key(row["base_url"]) or (crypto.decrypt(row["key_cipher"]) if row["key_cipher"] else None)
+    fb_cfg = None
+    fb_id = row.get("fallback_model_id")
+    if load_fallback and fb_id and int(fb_id) != int(row["id"]):
+        try:
+            with _conn() as conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("SELECT * FROM agent_model WHERE id = %s AND enabled", (int(fb_id),))
+                fb_row = cur.fetchone()
+            if fb_row:
+                fb_cfg = _row_to_cfg(dict(fb_row), load_fallback=False)
+        except Exception:  # noqa: BLE001
+            fb_cfg = None
+    return ModelConfig(
+        row["provider"], row["model"], row["base_url"], key,
+        float(row["cost_in"]), float(row["cost_out"]), row["max_tokens"],
+        cost_cache_in=float(row["cost_cache_in"]),
+        peak_pricing=bool(row["peak_pricing"]),
+        fallback=fb_cfg,
+    )
+
+
 def default_config() -> ModelConfig:
+    from assistant.billing import ensure_billing_schema
+    ensure_billing_schema()
     with _conn() as conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute("""SELECT * FROM agent_model WHERE enabled
                        ORDER BY is_default DESC, id LIMIT 1""")
         row = cur.fetchone()
     if not row:
         raise RuntimeError("没有可用的模型配置，请先 add 一个并 set-default")
-    key = _platform_key(row["base_url"]) or (crypto.decrypt(row["key_cipher"]) if row["key_cipher"] else None)
-    return ModelConfig(row["provider"], row["model"], row["base_url"], key,
-                       float(row["cost_in"]), float(row["cost_out"]), row["max_tokens"],
-                       cost_cache_in=float(row["cost_cache_in"]),
-                       peak_pricing=bool(row["peak_pricing"]))
+    return _row_to_cfg(dict(row))
 
 
 def config_for(model_id: int) -> ModelConfig:
+    from assistant.billing import ensure_billing_schema
+    ensure_billing_schema()
     with _conn() as conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
         cur.execute("SELECT * FROM agent_model WHERE id = %s", (model_id,))
         row = cur.fetchone()
     if not row:
         raise RuntimeError(f"模型 {model_id} 不存在")
-    key = _platform_key(row["base_url"]) or (crypto.decrypt(row["key_cipher"]) if row["key_cipher"] else None)
-    return ModelConfig(row["provider"], row["model"], row["base_url"], key,
-                       float(row["cost_in"]), float(row["cost_out"]), row["max_tokens"],
-                       cost_cache_in=float(row["cost_cache_in"]),
-                       peak_pricing=bool(row["peak_pricing"]))
+    return _row_to_cfg(dict(row))
 
 
 def main() -> None:

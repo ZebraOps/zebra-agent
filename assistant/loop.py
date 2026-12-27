@@ -29,6 +29,18 @@ def _short(obj) -> str:
     return text if len(text) <= MAX_RESULT_CHARS else text[:MAX_RESULT_CHARS] + "…[截断]"
 
 
+def _extract_answer(res) -> str:
+    """思考模型在 max_tokens 耗尽时可能只有 reasoning_content 而 content 为空。"""
+    content = (getattr(res, "content", None) or "").strip()
+    if content:
+        return res.content or content
+    reasoning = (getattr(res, "reasoning_content", None) or "").strip()
+    if reasoning:
+        tail = reasoning[-1200:] if len(reasoning) > 1200 else reasoning
+        return f"（本轮推理触及输出长度上限，以下为推理摘要）\n\n{tail}"
+    return ""
+
+
 def run_turn(gw, toolset, messages: list[dict], max_steps: int = 10,
              emit: Callable[[Event], None] | None = None) -> tuple[str, list[Event]]:
     events: list[Event] = []
@@ -55,7 +67,7 @@ def run_turn(gw, toolset, messages: list[dict], max_steps: int = 10,
         calls = (result.tool_calls or [])[:MAX_CALLS_PER_STEP]
 
         if not calls:
-            answer = result.content or ""
+            answer = _extract_answer(result)
             fire("answer", content=answer)
             return answer, events
 
@@ -117,11 +129,14 @@ def run_turn(gw, toolset, messages: list[dict], max_steps: int = 10,
     # 到顶：给模型最后一次不带工具的机会，把已查到的东西说清楚
     fire("limit", steps=max_steps)
     closing = convo + [{"role": "user", "content":
-                        "已达到本轮工具调用上限。请只依据上面已经查到的结果回答，"
-                        "说明还缺什么信息，不要再调用工具。"}]
+                        "已达到本轮工具调用上限。请收敛思考篇幅，只依据上面已经查到的结果直接给出结论"
+                        "（已确认事实、根因判断、下一步建议与仍缺的信息），不要再调用工具。"}]
     try:
-        final = gw.chat(closing, tools=None)
-        answer = final.content or ""
+        try:
+            final = gw.chat(closing, tools=None, max_tokens_override=4096)
+        except TypeError:
+            final = gw.chat(closing, tools=None)
+        answer = _extract_answer(final) or "已达到本轮工具调用上限，但模型未返回正文结论，请追问「请汇总上述工具排查结论」。"
     except Exception as exc:            # noqa: BLE001 - 收尾失败也要有可读结果
         answer = f"达到工具调用上限，且收尾失败：{exc}"
     fire("answer", content=answer, limited=True)

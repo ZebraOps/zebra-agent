@@ -32,6 +32,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "tools" / "catalog.yaml"
 HINTS = ROOT / "tools" / "schema_hints.yaml"
+HAND = ROOT / "tools" / "verify_rules.yaml"
 OUT = ROOT / "tools" / "verify_rules.generated.yaml"
 SHAPES = ROOT / "tools" / "list_shapes.json"
 
@@ -53,7 +54,58 @@ UNVERIFIABLE = {
     ("rbac_user_organizations", "update"): "接口只给 user_org_id，读接口要 user_id；请求体里也没有 user_id，"
                                            "无法定位回该用户的组织列表（补一个 user_id 字段即可验证）",
     ("rbac_user_organizations", "delete"): "同上：只有 user_org_id，没有 user_id，回查不到该用户的组织列表",
+    ("alert_digest", "create"): "即时触发发送每日摘要通知，属外部通道瞬时投递动作，无持久化资源可回查",
+    ("alert_mappings", "test"): "用样例测试已保存映射模板，纯计算试跑不改库，无状态变更可断言",
+    ("alert_silences", "create"): "创建规则级静默不设独立 GET /silences 列表，命中效果体现在后续告警 silenced_until",
+    ("alert_probes", "run"): "手动立即触发一次探针拨测，结果随外部目标实时变化，不在静态持久化断言范围",
+    ("job_jobs", "run_run"): "按名称手动触发一次任务执行，异步或瞬时步骤结果直接包含在本次返回体中",
+    ("job_jobs", "run_run_2"): "按 ID 手动触发一次任务执行，异步或瞬时步骤结果直接包含在本次返回体中",
+    ("cicd_deploys", "create_preview"): "发布前 dry-run 渲染预览，纯计算不落库、不改集群，无持久化状态可回查",
+    ("cicd_k8s_clusters", "create_parse-kubeconfig"): "纯解析 kubeconfig 文本辅助前端填表，不写入数据库，无状态可回查",
+    ("cicd_git_servers", "test_test"): "测试已登记 Git 服务网络与凭据连通性，瞬时探测不改库",
+    ("cicd_git_servers", "test_test_2"): "测试未保存 Git 凭据连通性，瞬时探测不改库",
+    ("cicd_linux_machines", "create_batch-command"): "在多台 Linux 主机执行一次性命令，效果仅在输出流中，无持久化字段可回查",
+    ("cicd_linux_machines", "create_one"): "在单台 Linux 主机对容器执行瞬时控制指令，无单条持久化资源读接口可断言",
 }
+
+WEAK_REASONS = {
+    ("alert_alerts", "ack_batch"): "批量确认传 ids 数组，列表接口分页且无单次批量回执查询端点，仅校验告警列表 200",
+    ("alert_alerts", "silence_batch"): "批量静默传 ids 数组，列表接口分页且无单次批量回执查询端点，仅校验告警列表 200",
+    ("alert_oncall", "assign"): "当前值班人即时指派作用于排班指针，返回结构随班次时间动态计算，仅校验排班接口 200",
+    ("alert_oncall", "create_batch"): "节假日批量导入传多日期数组，回查需跨月窗口过滤，仅校验排班接口 200",
+    ("cicd_git_servers", "create_import-repos"): "批量导入远端仓库受外部 Git 平台实时仓库列表影响，仅校验服务列表可用",
+    ("cicd_git_servers", "create_sync-repos"): "异步/增量同步远端仓库无固定单字段可与空请求体比对，仅校验服务列表可用",
+    ("cicd_param_templates", "create_restore"): "历史版本恢复的写入值存于服务端历史快照而非本次请求体，无法做 from_body 断言",
+    ("cicd_templates", "create_one"): "构建模板详情未单独暴露独立 get_repos 子列表，仅校验构建模板列表 200",
+    ("cicd_templates", "delete_one_2"): "构建模板详情未单独暴露独立 get_repos 子列表，仅校验构建模板列表 200",
+    ("rbac_components", "sync"): "全量幂等同步组件清单（请求体为批量数组），仅确认同步后列表接口 200",
+    ("rbac_functions", "sync"): "全量幂等同步功能权限清单（请求体为批量数组），仅确认同步后列表接口 200",
+    ("rbac_menus", "sync"): "全量幂等同步菜单树清单（请求体为批量数组），仅确认同步后列表接口 200",
+    ("rbac_favorites", "create"): "个人收藏按当前登录态隔离且返回标量 key 数组，仅确认收藏列表接口 200",
+    ("rbac_favorites", "delete"): "个人收藏按当前登录态隔离且返回标量 key 数组，仅确认收藏列表接口 200",
+    ("rbac_favorites", "update_favorites"): "批量重排收藏传标量数组，仅确认收藏列表接口 200",
+    ("rbac_favorites", "update_favorites_2"): "兼容尾斜杠的批量收藏更新接口，仅确认收藏列表接口 200",
+    ("rbac_jobs", "delete_one"): "按 user_id 清理岗位关联无单用户岗位子查询接口，仅确认岗位列表 200",
+    ("rbac_users", "update_avatar"): "当前登录人头像更新路径不含 user_id，无法映射至单用户详情回查",
+}
+
+
+def _has_concrete_expect(expect: dict) -> bool:
+    return bool(
+        "equals" in expect
+        or "equals_from_body" in expect
+        or "list_field" in expect
+        or expect.get("http_status") == 404
+        or "list_contains_from_params" in expect
+        or "list_contains_any_from_body" in expect
+        or "list_contains_any_from_body_list" in expect
+        or "list_not_contains_any_from_body_list" in expect
+        or "list_item_equals_from_body" in expect
+        or "list_not_contains_from_params" in expect
+        or "equals_from_result_id" in expect
+        or "recent_within_seconds" in expect
+        or "body_code" in expect
+    )
 
 
 def norm(path: str) -> str:
@@ -133,8 +185,8 @@ def build() -> tuple[list[dict], list[dict]]:
                                   "note": "没有对应查询接口，只确认列表仍可用"})
                 continue
 
-            # ---------- PUT 更新 ----------
-            if a["method"] == "PUT" and params:
+            # ---------- PUT / PATCH 更新 ----------
+            if a["method"] in ("PUT", "PATCH") and params:
                 target = by_shape.get(shape)
                 field = identity_field(hint)
                 detail_keys = ((shapes.get(f'{name}.{target["id"]}') or {}).get("keys") or []) if target else []
@@ -223,11 +275,30 @@ def build() -> tuple[list[dict], list[dict]]:
                                              "equals_from_result_id": "data.id"},
                                   "note": "用创建返回的 id 回查该对象，id 必须一致"})
                 else:
-                    rules.append({"tool": name, "action": a["id"], "strength": "weak",
-                                  "then": {"tool": name, "action": first_list or ""},
-                                  "expect": {"http_status": 200, "json_path": "data.id",
-                                             "must_be_non_empty": True},
-                                  "note": "没有可回查的列表/详情，只断言响应里有 id"})
+                    if tool.get("service") in ("alert", "job"):
+                        # ZebraAlert / ZebraJob 为裸 JSON（列表结构为 {"items": [...]}，不含 data.id 包壳）
+                        name_tools = {
+                            "alert_probes", "alert_playbooks", "alert_channels",
+                            "alert_routes", "alert_mappings", "alert_contacts",
+                            "job_jobs", "job_approval_rules",
+                        }
+                        if name in name_tools and first_list:
+                            rules.append({"tool": name, "action": a["id"], "strength": "strong",
+                                          "then": {"tool": name, "action": first_list},
+                                          "expect": {"http_status": 200, "list_path": "items",
+                                                     "list_field": "name", "from_body": "name"},
+                                          "note": "回查 items 列表里是否出现刚写入的 name"})
+                        else:
+                            rules.append({"tool": name, "action": a["id"], "strength": "weak",
+                                          "then": {"tool": name, "action": first_list or ""},
+                                          "expect": {"http_status": 200},
+                                          "note": "裸 JSON 批量/子对象写入后确认列表接口返回 200"})
+                    else:
+                        rules.append({"tool": name, "action": a["id"], "strength": "weak",
+                                      "then": {"tool": name, "action": first_list or ""},
+                                      "expect": {"http_status": 200, "json_path": "data.id",
+                                                 "must_be_non_empty": True},
+                                      "note": "没有可回查的列表/详情，只断言响应里有 id"})
 
     # 兜底：`then.action` 为空的规则运行时永远匹配不上，等于假装验证过。
     # 与其留一条假覆盖，不如如实标成「不可验证」——判据在 tests/test_verify_coverage.py。
@@ -238,7 +309,35 @@ def build() -> tuple[list[dict], list[dict]]:
                                     "reason": "无可用回查读动作（生成器没能确定 then.action）"}
                                    for r in empty]
 
-    return rules, skipped
+    # 融合人工核实的 tools/verify_rules.yaml 强/中规则（与运行时 registry 加载优先级一致），
+    # 并为仍保留 weak 的少量规则补齐客观原因说明。
+    hand_map: dict[tuple[str, str], dict] = {}
+    if HAND.exists():
+        raw_hand = yaml.safe_load(HAND.read_text(encoding="utf-8")) or {}
+        for hr in raw_hand.get("rules") or []:
+            hk = (hr["tool"], hr["action"])
+            exp = hr.get("expect") or {}
+            st = hr.get("strength")
+            if not st:
+                st = "strong" if _has_concrete_expect(exp) else "weak"
+            elif st in ("strong", "medium") and not _has_concrete_expect(exp):
+                st = "weak"
+            hand_map[hk] = {**hr, "strength": st}
+
+    merged_rules: list[dict] = []
+    for r in rules:
+        rk = (r["tool"], r["action"])
+        if rk in hand_map:
+            hr = hand_map[rk]
+            # 只有人工规则不弱于自动规则时才覆盖，避免旧的简写弱规则把自动推导出的强规则降级
+            rank = {"strong": 3, "medium": 2, "weak": 1}
+            if rank.get(hr["strength"], 1) >= rank.get(r["strength"], 1):
+                r = hr
+        if r.get("strength") == "weak" and rk in WEAK_REASONS:
+            r = {**r, "note": WEAK_REASONS[rk]}
+        merged_rules.append(r)
+
+    return merged_rules, skipped
 
 
 def main() -> int:

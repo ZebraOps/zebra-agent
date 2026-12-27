@@ -86,6 +86,12 @@ INSERT INTO platform_config (key, group_key, label, value, default_value, value_
    '关闭后知识库的检索与上传禁用，已入库文档仍可浏览。'),
   ('feature.agent.write_enabled', '功能开关', '允许助手执行写操作', NULL, 'true', 'bool', false,
    '关闭后小马只能读，所有写操作直接拒绝（审批流程仍保留）。'),
+  ('feature.agent.daily_budget_yuan', '模型与向量', 'AI 每日费用预算（元）', NULL, '50', 'float', false,
+   '统计小马对话与知识库 RAG（含流式问答）当日总费用；超过阈值自动向告警中心发送 ModelBudgetExceeded 告警，0 表示不限。'),
+  ('feature.agent.monthly_budget_yuan', '模型与向量', 'AI 每月费用预算（元）', NULL, '500', 'float', false,
+   '统计小马与知识库当月总费用预算；0 表示不限。'),
+  ('feature.agent.budget_exceed_readonly', '功能开关', '超预算自动熔断为只读并降级', NULL, 'true', 'bool', false,
+   '开启后，一旦当日或当月费用达到预算阈值，小马自动切回只读模式并优先使用备选低成本模型。'),
   ('feature.deploy.auto_rollback_default', '功能开关', '新建部署默认自动回滚', NULL, 'false', 'bool', false,
    '只影响新建的应用×环境配置的默认值，不改动已有配置。')
 ON CONFLICT (key) DO NOTHING;
@@ -96,6 +102,10 @@ ON CONFLICT (key) DO NOTHING;
 ALTER TABLE platform_config ADD COLUMN IF NOT EXISTS restart_required boolean NOT NULL DEFAULT false;
 
 INSERT INTO platform_config (key, group_key, label, value, default_value, value_type, secret, description, restart_required) VALUES
+  ('cicd.deploy.watch_window_minutes', '发布策略', '发布后观察窗时长（分钟）', NULL, '10', 'int', false,
+   '发布任务成功后盯防同服务未静默 P0/P1 告警的观察期时长；设为 0 关闭观察窗守卫。', false),
+  ('cicd.deploy.watch_auto_approval', '发布策略', '观察期告警自动建回滚审批单', NULL, 'true', 'bool', false,
+   '观察窗内捕获同服务 P0/P1 告警时，自动关联上一成功版本快照拉起人工回滚审批单（仍须人工批准才执行）。', false),
   ('cicd.deploy.max_batch_size', '发布策略', '批量发布上限（个应用）', NULL, '20', 'int', false,
    '一次批量发布最多包含多少个应用。超过直接拒绝并提示拆批——串行执行时大批次会长时间占住队列。', false),
   ('cicd.task.stale_timeout_minutes', '发布策略', '僵死任务判定（分钟）', NULL, '40', 'int', false,

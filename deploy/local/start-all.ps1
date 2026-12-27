@@ -257,6 +257,10 @@ $pyServices = @(
      Env = @("ZEBRA_ALERT_DSN=postgresql://$($env:PG_USER):$($env:PG_PASSWORD)@$($env:PG_SERVER)/zebra_alert",
              "ZEBRA_ALERT_CICD_DSN=postgresql://$($env:PG_USER):$($env:PG_PASSWORD)@$($env:PG_SERVER)/zebra_cicd",
              "ZEBRA_ALERT_JOB_URL=http://127.0.0.1:4128",
+             "ZEBRA_ALERT_TOPOLOGY_URL=http://127.0.0.1:4125/api/topology",
+             "ZEBRA_ALERT_RBAC_URL=http://127.0.0.1:4121",
+             "ZEBRA_ALERT_SVC_USER=$(if ($env:ADMIN_USER) { $env:ADMIN_USER } else { 'admin' })",
+             "ZEBRA_ALERT_SVC_PASSWORD=$(if ($env:ADMIN_PASS) { $env:ADMIN_PASS } else { 'admin123' })",
              "ZEBRA_ALERT_INTERNAL_SCHED=0") },
   @{ Key = 'job_a';     Name = 'ZebraJob-A'; Port = 4128; Py = $PyOps; WorkDir = (Join-Path $Root 'ZebraJob');   Mod = 'app.main:app'; PgDb = 'zebra_job';
      Env = @("ZEBRA_JOB_DSN=postgresql://$($env:PG_USER):$($env:PG_PASSWORD)@$($env:PG_SERVER)/zebra_job",

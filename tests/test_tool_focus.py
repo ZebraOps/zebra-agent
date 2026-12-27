@@ -34,6 +34,10 @@ def test_business_pages_map_to_expected_domain():
         "/publish/config/env": "cicd", "/publish/container/k8s": "cicd",
         "/publish/container/linux": "cicd",
         "/gateway/routes": "gateway", "/gateway/whitelist": "gateway",
+        "/governance/logs": "gateway",
+        "/alerts": "alert", "/playbooks": "alert",
+        "/mappings": "alert", "/notification": "alert",
+        "/jobs": "job",
     }
     for path, want in cases.items():
         assert domain_for_path(path) == want, f"{path} 应归到 {want}"

@@ -27,12 +27,29 @@ TRANSITIONS: dict[str, set[str]] = {
     "observe": {"hypothesize", "aborted"},
     "hypothesize": {"plan", "aborted"},
     "plan": {"awaiting_approval", "aborted"},
-    "awaiting_approval": {"acting", "aborted"},
+    "awaiting_approval": {"acting", "plan", "aborted"},  # 审批被驳回时允许退回 plan 修订方案
     "acting": {"verifying", "aborted"},
     "verifying": {"closed", "plan", "aborted"},      # 验证失败回到 plan
     "closed": set(),
     "aborted": set(),
 }
+
+_COLS_READY = False
+
+
+def ensure_extra_columns(conn) -> None:
+    """幂等补齐双事件关联与复盘草稿字段，无需手工跑迁移脚本。"""
+    global _COLS_READY
+    if _COLS_READY:
+        return
+    with conn.cursor() as cur:
+        cur.execute(
+            """ALTER TABLE agent_incident
+               ADD COLUMN IF NOT EXISTS alert_incident_id BIGINT,
+               ADD COLUMN IF NOT EXISTS source_alert_id BIGINT,
+               ADD COLUMN IF NOT EXISTS postmortem_doc_id BIGINT"""
+        )
+    _COLS_READY = True
 
 # 进入某状态必须提供的字段
 REQUIRED: dict[str, tuple[str, ...]] = {
