@@ -30,9 +30,9 @@ ZebraOps 的 **AI Native 层**：受治理的 MCP 工具面 + Incident 状态机
 
 | 目标 | 现状 |
 |---|---|
-| 整个平台 AI Native，可接不同模型 | ✅ 模型存 DB（Fernet 密文），`/agent/models` 可切；默认 `deepseek-flash`，实测跑通 `glm-5.2`（百炼兼容模式）与本地桩 `stub-1` |
-| 全局可召唤运维助手小马 | ✅ 侧边抽屉全局可用，按用户隔离会话；46 个契约工具（270 个动作）+ 4 个控制面工具 + 1 个 `rag_query` = 51 个 MCP 工具 |
-| 可管理 skill / MCP / 模型 / 配置 | ✅ 能力管理（skill + 工具白名单）、外部 MCP 常驻会话接入、模型管理、平台配置中心 `/settings`（30 项） |
+| 整个平台 AI Native，可接不同模型 | ✅ 模型存 DB（Fernet 密文），`/agent/models` 可热切并配主备容灾（`fallback_model_id`，429/5xx 自动降级重试）；默认 `deepseek-flash`，实测跑通 `glm-5.2`（百炼兼容模式）与本地桩 `stub-1` |
+| 全局可召唤运维助手小马 | ✅ 侧边抽屉全局可用（支持四类现场带 `[现场证据]` 一键唤起排障），按用户隔离会话；67 个契约工具（338 个动作）+ 4 个控制面工具 + 1 个 `rag_query` = 72 个 MCP 工具 |
+| 可管理 skill / MCP / 模型 / 配置 | ✅ 能力管理（11 项内置 Skill + 工具白名单 + 四层权限爆炸半径透视）、20 套标准预案资产包与干跑演练、外部 MCP 常驻会话、全渠道账单预算熔断、平台配置中心 `/settings`（35 项） |
 
 ## ❓ 它解决什么问题
 
@@ -52,8 +52,8 @@ ZebraAdmin ──▶│ 小马 (assistant :4126)         │
    Drawer)    └───────────┬───────────────────┘
                           │ MCP (stdio)
               ┌───────────▼───────────────────┐        ┌────────────────────┐
-              │ MCP server (51 MCP tools)     │◀──────▶│ 外部 MCP 服务器     │
-              │ 46 契约/270 动作 + 4 控制 + 1 │常驻会话│ stdio / http       │
+              │ MCP server (72 MCP tools)     │◀──────▶│ 外部 MCP 服务器     │
+              │ 67 契约/338 动作 + 4 控制 + 1 │常驻会话│ stdio / http       │
               └───────────┬───────────────────┘        │ 工具名 mcp_<srv>__x│
                           │ on-behalf-of JWT           └────────────────────┘
               ┌───────────▼───────────────────┐
@@ -63,7 +63,7 @@ ZebraAdmin ──▶│ 小马 (assistant :4126)         │
                           │
               ┌───────────▼───────────────────┐        ┌────────────────────┐
               │ agent_api :4125 (控制面)       │◀──────▶│ platform_config    │
-              │ incident / approval / settings│        │ 30 项，30s 热生效   │
+              │ 事件/审批/拓扑/观察窗/预案/设置│        │ 35 项，30s 热生效   │
               └───────────────────────────────┘        └────────────────────┘
 ```
 
@@ -71,11 +71,11 @@ ZebraAdmin ──▶│ 小马 (assistant :4126)         │
 
 ```text
 ZebraAgent/
-├── assistant/            # 小马 runtime：loop / context / tools / 会话 / 记忆 / 计费 / 能力 / 平台配置读取
+├── assistant/            # 小马 runtime：loop / context / tools / 会话 / 记忆 / 全渠道计费与预算 / 爆炸半径透视 / 平台配置
 ├── mcp_server/zebra_mcp/ # MCP 工具面：registry / store / approvals / rollback / catalog
 │   ├── control_tools.py  #   控制面工具（4 个：incident_list / incident_open / incident_advance / approval_list）
 │   └── knowledge_tools.py#   知识库工具（1 个：仅 rag_query）
-├── agent_api/            # 控制面 HTTP：incident、approval、writes 对账、resume、/api/settings
+├── agent_api/            # 控制面 HTTP：事件升级与复盘草稿、审批、动态服务拓扑、发布观察窗守卫、标准预案资产包与干跑、/api/settings
 ├── contracts/            # 路由与权限契约（routes_actual.yaml + check_contracts.py 校验）
 ├── scripts/              # extract_routes.py 等跨仓路由抽取脚本
 ├── db/                   # 审计、能力、记忆、审批、事件、platform_config 等建表脚本
@@ -83,11 +83,11 @@ ZebraAgent/
 │                         # + stub_model_server.py（本地 OpenAI 兼容桩，含向量与 rerank 接口）
 ├── deploy/
 │   ├── local/start-all.ps1   # 本地全栈一条命令起（约 40–45s，端口见下表）
-│   ├── scripts/              # check-all / kb-eval / kb_corpus / check-settings-keys / gen-system-map …
+│   ├── scripts/              # check-all / agent-eval / seed-playbooks-and-skills / kb-eval / kb_corpus / check-settings-keys …
 │   └── docker-compose.*.yml  # infra / services
 ├── eval/                 # 小马评测集
-├── tests/                # pytest（单测，部分需 JWT_SECRET 等环境变量）
-├── skills/               # 技能示例（技能正文以 DB 为准）
+├── tests/                # pytest（127 个单测，部分需 JWT_SECRET 等环境变量）
+├── skills/               # 11 项内置排障技能（可通过 seed-playbooks-and-skills.py 同步至 DB）
 └── docs/                 # ARCHITECTURE / AI-NATIVE / CAPABILITY-PLAN / SYSTEM-MAP / KNOWN-ISSUES
 ```
 
@@ -129,7 +129,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/start-all.ps1
 | 4122 | ZebraRBAC | 身份与权限 |
 | 4123 | ZebraCICD | 发布 / K8s（容器 `zebra-cicd`） |
 | 4124 | ZebraRAG | 知识库（切片 / 检索 / 流式问答） |
-| 4125 | agent_api | 控制面：incident / approval / settings |
+| 4125 | agent_api | 控制面：事件升级 / 审批 / 动态拓扑 / 发布观察窗 / 预案干跑 / 复盘沉淀 / settings |
 | 4126 | 小马 | assistant runtime（SSE） |
 | 4127 | ZebraAlert | 告警接入 / 归一 / 降噪 / 值班 / 预案点火 |
 | 4128 | ZebraJob | 调度内核：cron / 多步编排 / 审批 / 风险定档 |
@@ -176,6 +176,7 @@ rag_query(question: "重启服务的步骤是什么", collection_ids?: number[],
 | 切片 | **按结构切不按字符切**：保留 Markdown 标题层级 / 代码块 / 表格，块前带 `heading_path`（`重启服务 SOP > 执行步骤`） |
 | 增量索引 | 按 `content` 精确匹配复用已有块，只嵌变化的。实测改一节 4 块 → 复用 3 / 新嵌 1；回滚后 3 块全复用 |
 | 版本 | 每次写入存全量快照（表 `document_versions`），按 `rag.version_keep` 保留最近版本，可看可回滚；**首次改动前补 `backfill` 快照** |
+| 草稿隔离 | 已结案 Incident 或审计 Trace 可一键沉淀 `status="draft"` 复盘草稿至 RAG；**在线检索自动过滤 `draft` 与 `archived`**，人工审核发布为 `published` 后才进入小马问答召回 |
 | 阈值 | 0.45。价值不是提拒答率（GLM-5.2 自己会拒答），而是**省一次模型调用 + 不依赖模型自觉 + 给出可解释理由** |
 | 排序确定性 | `order_by(distance, chunk_id)`；否则同距离行顺序由 PG 决定，任何「A 比 B 好」的结论都可能是噪声 |
 | 嵌入失败 | **绝不零向量兜底** —— 必须冒泡，否则「文档录进去了搜不到」且不报错 |
@@ -218,17 +219,17 @@ GET  /api/search · /api/queries         # 召回调试（只检索不调 LLM）
 
 ## ⚙️ 平台配置中心（`/settings`）
 
-散在各微服务里的控制开关统一到 `platform_config`（**30 项 / 7 组**），默认 **30 秒热生效**（标 `restart_required=true` 的项需重启对应服务）。
+散在各微服务里的控制开关统一到 `platform_config`（**35 项 / 7 组**），默认 **30 秒热生效**（标 `restart_required=true` 的项需重启对应服务）。
 
 | 分组 | 项数 | 配置项 | 消费者 |
 |---|---|---|---|
-| 模型与向量 | 7 | `rag.llm.endpoint` / `model` / `api_key`（只写不读）、`rag.embedding.{api_base,model,dim}`、`rag.rerank.model` | RAG、小马 |
+| 模型与向量 | 9 | `rag.llm.endpoint` / `model` / `api_key`（只写不读）、`rag.embedding.{api_base,model,dim}`、`rag.rerank.model`、`feature.agent.{daily_budget_yuan,monthly_budget_yuan}` | RAG、小马、计费守卫 |
 | 检索与答案 | 6 | `rag.rerank.enabled` / `rag.min_score` / `rag.top_k` / `rag.llm.{temperature,max_tokens}` / `rag.rate_limit.query_per_min` | RAG |
 | 入库与切片 | 6 | `rag.chunk_size` / `chunk_overlap` / `rag.upload.{max_mb,max_zip_entries}` / `rag.version_keep` / `rag.rate_limit.ingest_per_hour` | RAG |
-| 发布策略 | 3 | `cicd.deploy.max_batch_size`、`cicd.approval.timeout_minutes`、`cicd.task.stale_timeout_minutes`（每 10 分钟巡检动态读取） | CICD |
+| 发布策略 | 5 | `cicd.deploy.max_batch_size`、`cicd.approval.timeout_minutes`、`cicd.task.stale_timeout_minutes`、`cicd.deploy.{watch_window_minutes,watch_auto_approval}` | CICD、发布观察窗守卫 |
 | 通知 | 3 | `cicd.notify.feishu_webhook` / `feishu_secret`（只写不读）/ `on_finish` | CICD |
 | 权限与会话 | 2 | `rbac.password.min_length` / `rbac.access_token_expire_minutes` | RBAC |
-| 功能开关 | 3 | `feature.agent.write_enabled` / `feature.deploy.auto_rollback_default` / `feature.rag.enabled` | 小马、CICD、RAG |
+| 功能开关 | 4 | `feature.agent.write_enabled` / `feature.agent.budget_exceed_readonly` / `feature.deploy.auto_rollback_default` / `feature.rag.enabled` | 小马、CICD、RAG |
 
 分层口径（**不是所有配置都该进页面**）：
 
@@ -241,18 +242,18 @@ GET  /api/search · /api/queries         # 召回调试（只检索不调 LLM）
 
 `deploy/scripts/check-settings-keys.py` 做**双向**校验：「库里有行但没人读」「代码读了但库里没行」都会失败。
 
-## 🧰 工具面（51 个 MCP 工具：46 契约生成 + 4 控制面 + 1 知识库）
+## 🧰 工具面（72 个 MCP 工具：67 契约生成 + 4 控制面 + 1 知识库）
 
 | 来源 | 数量 | 说明 |
 |---|---|---|
-| 契约自动生成 | 46 | 由 `contracts/routes_actual.yaml`（287 条业务路由，排除 17 条后暴露 270 个动作）生成，走网关，受 RBAC 约束 |
+| 契约自动生成 | 67 | 由 `contracts/routes_actual.yaml`（367 条业务路由：`cicd 177 / rbac 93 / alert 63 / gateway 17 / job 17`，排除 29 条后暴露 338 个动作）生成，覆盖 `cicd(32) / alert(15) / rbac(13) / job(6) / gateway(1)`，走网关，受 RBAC 约束 |
 | 控制面手工登记 | 4 | `incident_list` / `incident_open` / `incident_advance` / `approval_list`（`control_tools.py`） |
 | 知识库问答工具 | 1 | `rag_query`（`knowledge_tools.py`，经网关 `/rag/query` 带发起人 JWT 检索） |
 | 外部 MCP | 动态 | 登记并启用后通过常驻会话按 `mcp_<server>__<tool>` 前缀挂载 |
 
-46 个契约工具按风险上限（`risk_max`）分布：**13 个纯只读（`read`）**、**8 个含写动作（`write`）**、**25 个含高危动作（`destructive`）**；展开共 **270 个动作**（`read 126 / write 107 / destructive 37`）。
+67 个契约工具按风险上限（`risk_max`）分布：**21 个纯只读（`read`）**、**12 个含写动作（`write`）**、**34 个含高危动作（`destructive`）**；展开共 **338 个动作**（`read 159 / write 131 / destructive 48`）。
 
-**边界**：`approval_decide` 不存在（审批必须人工）；只读模式下按动作风险直接从各工具的 `action` 枚举中裁掉写 / 高危动作（无可读动作时才隐藏整个工具）；destructive 动作即使在写模式下也不下发给模型；`feature.agent.write_enabled=false` 时全局强制裁到只读。
+**边界**：任何人工审批决定端点（`/approve`、`/reject`、`/decide`，以及 `approval_decide`）在契约生成阶段全局硬排除（审批必须人工）；只读模式下按动作风险直接从各工具的 `action` 枚举中裁掉写 / 高危动作（无可读动作时才隐藏整个工具，此时暴露 65 个契约工具 / 70 个 MCP 工具）；destructive 动作即使在写模式下也不下发给模型；`feature.agent.write_enabled=false`（或预算超限触发 `budget_exceed_readonly`）时全局强制裁到只读。
 
 ## 🔁 改了接口之后：工具目录要跟着更新
 
@@ -269,7 +270,7 @@ curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Beare
 三条规则：
 
 1. **分组按资源走**：`cicd:k8s` 这种粗前缀会把几十个动作塞进一个工具；`gen_catalog.py` 对 K8s 路径额外按 `/clusters/{id}/<sub>` 拆成 `cicd_k8s_pods` / `cicd_k8s_workloads` / `cicd_k8s_cluster` 等 15 个精细子工具。
-2. **模型用不了的接口不要暴露**：`/terminal`（WebSocket）、`/download`（tar 流）、`/upload`（multipart）及登录/内部端点共 17 条在抽取/生成规则中排除。
+2. **模型用不了或不该调的接口不要暴露**：`/terminal`（WebSocket）、`/download`（tar 流）、`/upload`（multipart）、登录/内部端点以及所有 `/approve`、`/reject`、`/decide` 人工审批端点共 29 条在抽取/生成规则中排除。
 3. **同步会清理过期工具**：改分组后旧工具行自动清理，避免模型同时看到新旧两套。
 
 ## 🔐 权限（四道门 + 默认拒绝）
@@ -279,41 +280,53 @@ curl -X POST localhost:4126/assistant/capabilities/sync -H "Authorization: Beare
 | 功能点 | `functions` 表 + 网关 | 这个接口能不能调（无权限**不渲染按钮**，不是置灰） |
 | 项目级 | `role_repos` / `user_grants` | 角色或用户能看见哪些项目（应用只看自己名下） |
 | 知识库集合级 | `role_collections` | 能检索哪些集合（文档 / 检索 / 问答都要过） |
-| 能力层 | `/agent/capabilities` | 模型**能看见**哪些工具 / 技能（无绑定 = 全部只读） |
+| 能力层 | `/agent/capabilities` | 模型**能看见**哪些工具 / 技能，并支持**四层权限与爆炸半径透视**（`GET /assistant/capabilities/blast-radius` 按用户/角色模拟 UI 菜单、数据范围、AI 只读面与写操作爆炸半径） |
 
 四层都过才执行。权限为空 = 看不到任何项目 / 集合（**默认拒绝**，与常见 PaaS 相反，有意为之）。
 网关授权缓存 TTL 300 秒：改角色 / 项目 / 功能点后要么等 TTL 过期，要么触发内部刷新 / 重启网关。
 
-## ✅ 写操作验证
+## ✅ 写操作验证与自治闭环
 
-`tools/catalog.yaml` 共有 **46 个契约工具 / 270 个动作**（`126 read / 107 write / 37 destructive`，即 **144 个非只读动作**）。
-生成器基线覆盖全部 144 个写操作：**126 条验证规则**（**`strong 47 / medium 13 / weak 66`**）+ **18 条明确不可验证** = 144（**未覆盖 0**）。
+`tools/catalog.yaml` 共有 **67 个契约工具 / 338 个动作**（`159 read / 131 write / 48 destructive`，即 **179 个非只读动作**）。
+生成器基线覆盖全部 179 个写操作：**149 条验证规则**（**`strong 112 / medium 15 / weak 22`**）+ **30 条明确不可验证** = 179（**未覆盖 0**）。
 
-运行时加载三份规则文件，按优先级合并去重后共 **131 条有效规则**（仅 13 个动作无规则，均在明确不可验证白名单内）：
+运行时加载三份规则文件，按优先级合并去重后共 **154 条有效规则**（其余无规则动作均在明确不可验证白名单内）：
 
 | 文件 | 条数 | 来源 |
 |---|---|---|
-| `tools/verify_rules.yaml` | 56 | 手写（关键路径，断言最具体，优先级最高） |
+| `tools/verify_rules.yaml` | 81（77 个独立动作） | 手写（关键路径，断言最具体，优先级最高） |
 | `tools/verify_rules.auto.yaml` | 18 | 按创建类接口的返回 `id` 自动回查 |
-| `tools/verify_rules.generated.yaml` | 126 | `gen_verify_all.py` 按路径形状全量生成（`strong 47 / medium 13 / weak 66`） |
+| `tools/verify_rules.generated.yaml` | 149 | `gen_verify_all.py` 按路径形状全量生成（`strong 112 / medium 15 / weak 22`） |
 
-`tests/test_verify_coverage.py` 守住四条硬断言：
+`tests/test_verify_coverage.py` 守住七条硬断言（含 `weak <= 25` 永久质量门禁）：
 
 | 测试 | 守什么 |
 |---|---|
 | `test_every_write_action_is_covered` | 每个非只读动作要么有规则，要么明确标注「不可验证」 |
 | `test_unverifiable_has_reason` | 标「不可验证」必须写明原因（如 `cicd_servers.exec`、`cicd_k8s_cluster.connect`、`cicd_linux_machines.connect`） |
-| `test_strong_rules_assert_something_concrete` | strong 规则必须含具体字段断言，不能只判 200 |
+| `test_strong_rules_assert_something_concrete` | strong / medium 规则必须含具体字段断言，不能只判 200 |
 | `test_generated_rules_dry_check` | 生成规则不许引用不存在的 `tool/action` |
+| `test_no_rule_points_at_missing_action` | 三文件合并后不允许出现指向已改名/删除动作的悬空规则 |
+| `test_rule_then_action_exists` | 规则的 `then` 回查动作必须真实存在于 catalog |
+| `test_weak_rules_bounded_at_25` | `weak` 规则总数不得超过 25 条（当前 22 条），且每条必须写明原因 `note` |
 
 没写规则的动作会出现在 `v_unverified_writes` 视图里 —— **宁可让它显眼，也不要假装验证过了**。
+
+在此基础上，控制面（`agent_api`）串起五条跨服务运维闭环：
+
+- **告警一键升级排障事件与自动回退**：`POST /api/incidents/from-alert` 将 `ZebraAlert` 告警或聚合事件升级为 AI 状态机 `Incident`；人工拒绝审批时自动将 `awaiting_approval` 回退至 `plan` 重做方案。
+- **发布后观察窗守卫（`deploy_guard.py`）**：非回滚发布成功后自动进入观察窗（默认 `10` 分钟），期间若关联服务出现未静默 P0/P1 告警，自动比对 `deploy_release_snapshots` YAML diff 并拉起 `cicd_deploys.create_rollback` 人工回滚审批单。
+- **动态服务拓扑（`topology.py`）**：`GET /api/topology` 支持 `业务服务`（自动发现 CICD 应用、kind 工作负载、网关路由、探针与近 6h 发布/活跃告警叠加）、`本地全栈`（18 个本机核心与监控组件实时探活）、`网络架构`、`发布链路` 四视图，供控制台交互式流光拓扑与 `ZebraAlert` 影响面关联消费。
+- **标准预案资产包与无副作用干跑演练（`asset_pack.py`）**：`POST /api/playbooks/seed-pack` 幂等灌入 **20 套标准预案**（`ZebraAlert` 规则 + `ZebraJob` 多步编排）并同步 **11 项排障技能**；`POST /api/playbooks/{id}/drill` 在沙盒中实测只读 `GET` 步骤、拦截写请求与审批闸门，演练记录落库 `alert_playbook_runs`（`drilled` / `drill_failed`）。
+- **结案复盘飞轮（`postmortem.py`）**：`POST /api/incidents/{id}/postmortem` 与 `POST /api/audit/traces/{trace_id}/postmortem` 自动提取时间线与工具证据写入 `ZebraRAG` `draft` 文档，人工审核发布后反哺 `rag_query`。
 
 ## 🩺 自检
 
 ```bash
-python deploy/scripts/check-all.py --fast     # 8 项，约 20 秒
+python deploy/scripts/check-all.py --fast     # 11 项，约 20 秒
 python deploy/scripts/check-all.py            # 加单测与界面断言
 python deploy/scripts/check-all.py --publish  # 额外真跑「发布→回滚」（约 1 分钟）
+python deploy/scripts/agent-eval.py --run     # 30 用例 Agent 行为基准评测（只读诊断/RAG/写 dry-run/安全拒止）
 
 # 每日自检（cron 用的也是这一条链路）：
 python deploy/scripts/daily-check.py          # = check-all --e2e + 活环境验证 + 写操作对账
@@ -349,7 +362,7 @@ ZebraAlert 的 `/alert/api/ingest/alertmanager`，**不装第二套告警路由*
 ## 🧪 测试
 
 ```bash
-# 从仓库根启动（119 个用例）
+# 从仓库根启动（127 个用例）
 python -m pytest tests -q
 ```
 
@@ -380,6 +393,8 @@ python mcp_server/rag_tool_check.py                              # 只验 rag_qu
 python deploy/scripts/rebuild-embeddings.py                      # 换 embedding 模型后全量重建（默认 dry-run，--apply 执行）
 python deploy/scripts/kb_corpus.py                              # 灌评测语料（可重复执行）
 python deploy/scripts/kb-eval.py --run                          # 跑 RAG 评测（64 用例）
+python deploy/scripts/agent-eval.py --run                       # 跑小马 Agent 行为基准评测（30 用例）
+python deploy/scripts/seed-playbooks-and-skills.py              # 幂等灌入 20 套标准预案与 11 项排障技能
 python deploy/scripts/check-settings-keys.py                    # 配置项双向一致性校验
 ```
 
@@ -394,23 +409,23 @@ python deploy/scripts/check-settings-keys.py                    # 配置项双�
 
 实测接入第三方 `@modelcontextprotocol/server-filesystem`（stdio）：探测 14 个工具，调用 `mcp_fs-ext__list_directory` 正常返回目录树。
 
-## 💰 模型与计费
+## 💰 模型、主备容灾与全渠道计费
 
-- 模型配置在 `/agent/models`（DB 存 Fernet 密文，GET 只返回掩码，key 只写不读）。
+- 模型配置在 `/agent/models`（DB 存 Fernet 密文，GET 只返回掩码，key 只写不读），支持绑定**备选降级模型（`fallback_model_id`）**：主模型遇 `429` / `5xx` / 超时自动单次切换备选模型并标记降级审计。
 - 计费按**缓存命中 / 未命中 / 输出**三段计价 + 峰谷半价，实测 4218 prompt（3968 命中 / 250 未命中 / 85 输出）≈ ¥0.0013，比全按未命中省 6.6 倍。
+- **全渠道统一账单与预算熔断（`assistant/billing.py`）**：统一汇总 `zebra_cicd.agent_llm_call`（小马同步与 `include_usage` 流式调用）及 `zebra_rag.query_history`（知识库同步与流式问答），支持日/月预算阈值（超限向 `ZebraAlert` 推送 `ModelBudgetExceeded` 告警，并在开启 `feature.agent.budget_exceed_readonly` 时自动将 AI 降级为只读模式）。
 - RAG 与小马**共用同一把百炼 key**（地址归一化去掉 `/v1` 后相等才统一读 `platform_config`；不同源如 DeepSeek 仍用自己的）。
 
 ## 📌 已知限制
 
 - **destructive 动作不暴露给模型**：写模式只放开 `read` / `write`。
 - **写-记账不是数据库事务**：已做两阶段 + 对账视图，中断窗口内仍可能「值改了、结果没补」。
-- **控制面流式问答不落 `agent_llm_call`**：RAG 流式问答虽已将 token 写入 `zebra_rag.query_history`，但控制面计费表 `agent_llm_call` 目前只统计小马与非流式调用。
 - **换 embedding 模型要全量重建**：现在有 409 拦截 + `/health` 一致性检查，但重建期间检索不可信；换不同维度还要改 `vector(N)` 列。
 - **MMR 默认关闭**：开了会掉 Recall（100%→98%），见评测表。
 - **权限缓存 300 秒**：改权限后最长一个 TTL 才全部生效。
 - **平台级资源不做项目隔离**：模板、环境、K8s 集群、Git 服务器、镜像仓库、审计日志全局可见（取决于功能点）。
-- **生成器基线 126 条验证规则中仍有 66 条 weak**（strong 47 / medium 13）：接口返回 2xx 不等于业务状态对了，仍在继续向 strong 收敛。
-- **真实模型行为分布缺评测**：多 `tool_call`、编造工具名、不按结果继续等缺任务级回归统计。
+- **生成器基线 149 条验证规则中仍保留 22 条 weak**（`strong 112 / medium 15 / weak 22`，由单测硬限制 `<= 25` 且逐条注明客观原因）：主要是无持久副作用的即时连通性测试或一次性触发接口。
+- **Agent 评测集（`agent-eval.py` 30 用例）默认基于确定性桩回归**：真实商业模型在超长多轮会话下的长尾分布仍需结合线上 `agent_tool_call` 持续观测。
 - **CI 覆盖边界**：门面与演示栈仓（`zebraops` / `zebra-demo`）的 GitHub Actions CI 做静态与编排自检，本仓通过 `deploy/scripts/ci-local.sh` 与 pre-push 钩子跑无需活栈的单测与契约检查；完整写操作 / RAG / 小马链路仍靠本地 `check-all.py` / `daily-check.py` 或演示栈 `demo/verify.sh`（13 段断言）验证。
 - **本地模型桩不是真模型**：向量是词袋哈希，答案是把检索内容摘出来，只用来验证链路。
 
